@@ -18,7 +18,7 @@ namespace ui {
         this->title->SetFont(pu::ui::MakeDefaultFontName(40));
         this->title->SetColor(theme.textColor);
         this->title->SetX(640-(this->title->GetWidth()/2));
-        this->errorText = TextBlock::New(600, 625, "Sorry, but you are not permitted to view this content.\nPress B/+ to exit or X to try again!");
+        this->errorText = TextBlock::New(600, 625, "Sorry, but you are not permitted to view this content.\nPress B/+ to exit or X to try again!\nSee sdmc:/switch/ComicNX/pctl_debug.log for details.");
         this->errorText->SetFont(pu::ui::MakeDefaultFontName(40));
         this->errorText->SetColor(theme.textColor);
         this->errorText->SetX(640-(this->errorText->GetWidth()/2));
