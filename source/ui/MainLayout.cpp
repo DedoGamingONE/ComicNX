@@ -119,11 +119,22 @@ namespace ui {
                 break;
             }
             case model::searchMode::TAG:{
-                url+="tagged";
-                url+=seperator;
-                url+="tag_id=";
-                url+=std::to_string(searchTag.id);
-                seperator = '&';
+                if(searchTag.id >= 0){
+                    url+="tagged";
+                    url+=seperator;
+                    url+="tag_id=";
+                    url+=std::to_string(searchTag.id);
+                    seperator = '&';
+                } else {
+                    // Manual tag search (issue #5): typed tag names have no tag_id,
+                    // so express them with the search query syntax "tag:<name>"
+                    // (spaces are already encoded as '+' by getInput)
+                    url+="search";
+                    url+=seperator;
+                    url+="query=tag:";
+                    url+=searchTag.name;
+                    seperator = '&';
+                }
                 break;
             }
         }
@@ -141,7 +152,7 @@ namespace ui {
         displayPage();
     }
     void MainLayout::showOptions() {
-        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tags (TODO)"}, true);
+        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search"}, true);
         if(opts == -1 || opts == -2) return;
         if(opts == 0) {
             mode = model::searchMode::ALL;
@@ -156,10 +167,21 @@ namespace ui {
             }
             popular = !popular;
             page = 1;
+        } else if(opts == 3) {
+            // Manual tag search (issue #5): the user types a tag name instead of
+            // picking one from a comic's tag list; there is no tag_id for it
+            std::string tagName;
+            if(!getInput(tagName)) return;
+            searchTag.name = tagName;
+            searchTag.type = "manual";
+            searchTag.id = -1;
+            searchTag.count = 0;
+            this->page = 1;
+            this->mode = model::searchMode::TAG;
         }
         loadPage();
     }
-    bool MainLayout::search() {
+    bool MainLayout::getInput(std::string &out) {
         if(!utl::canSwkbd()) {
             PRINTF("ERROR: Can't launch swkbd because applet mempool is depleted...\n");
             mainApp->CreateShowDialog("Not possible in this session","You can't access the softwarekeyboard because your CFW doesn't reserve enough memory for it.\n\nIf you use Atmosphère update to at least 0.9.3 or use titleoverride.\n\nIf you use any other CFW use titleoverride (hold down R while starting a game) or switch to Atmosphère.", {"OK"}, true);
@@ -182,9 +204,11 @@ namespace ui {
         for(long unsigned int i = 0; i < sizeof(tmpstring); i++)
             if(tmpstring[i] == ' ')
                 tmpstring[i] = '+';
-        searchString = tmpstring;
-        if(tmpstring[0] != '\0') return true;
-        else return false;
+        out = tmpstring;
+        return tmpstring[0] != '\0';
+    }
+    bool MainLayout::search() {
+        return getInput(searchString);
     }
     void MainLayout::onItemClick() {
         comic = this->comics[this->comicMenu->GetSelectedIndex()];

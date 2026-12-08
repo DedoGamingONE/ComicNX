@@ -20,6 +20,7 @@ namespace ui {
             void openSelectedComic();
             void showOptions();
             bool search();
+            bool getInput(std::string &out);
             void onItemClick();
             Rectangle::Ref topBarRect;
             Image::Ref logo;
