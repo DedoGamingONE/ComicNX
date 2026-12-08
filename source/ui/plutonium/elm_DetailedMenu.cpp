@@ -22,8 +22,10 @@ namespace pu::ui::elm
         this->dtouch = false;
         this->fcs = { 40, 40, 40, 255 };
         this->basestatus = 0;
-        this->basefont = render::LoadDefaultFont((ItemSize/3));
-        this->richfont = render::LoadDefaultFont(ItemSize/4);
+        // Current Plutonium identifies fonts by name; size 40/30 are registered as default fonts
+        // (size 40 is added as an extra default font size in main.cpp, 30 is DefaultFontSize::Medium)
+        this->basefont = pu::ui::MakeDefaultFontName((ItemSize/3));
+        this->richfont = pu::ui::MakeDefaultFontName(ItemSize/4);
     }
 
     s32 RichMenu::GetX()
@@ -174,7 +176,7 @@ namespace pu::ui::elm
         }
     }
 
-    void RichMenu::OnRender(render::Renderer::Ref &Drawer, s32 X, s32 Y)
+    void RichMenu::OnRender(render::Renderer::Ref &Drawer, const s32 X, const s32 Y)
     {
         if(!this->itms.empty())
         {
@@ -188,16 +190,16 @@ namespace pu::ui::elm
             if(this->loadednames.empty()) ReloadItemRenders();
             for(s32 i = this->fisel; i < (its + this->fisel); i++)
             {
-                s32 clrr = this->clr.R;
-                s32 clrg = this->clr.G;
-                s32 clrb = this->clr.B;
+                s32 clrr = this->clr.r;
+                s32 clrg = this->clr.g;
+                s32 clrb = this->clr.b;
                 s32 nr = clrr - 70;
                 if(nr < 0) nr = 0;
                 s32 ng = clrg - 70;
                 if(ng < 0) ng = 0;
                 s32 nb = clrb - 70;
                 if(nb < 0) nb = 0;
-                Color nclr(nr, ng, nb, this->clr.A);
+                Color nclr(nr, ng, nb, this->clr.a);
                 auto loadedidx = i - this->fisel;
                 auto curname = this->loadednames[loadedidx];
                 auto curicon = this->loadedicons[loadedidx];
@@ -208,7 +210,7 @@ namespace pu::ui::elm
                     Drawer->RenderRectangleFill(this->clr, cx, cy, cw, ch);
                     if(this->selfact < 255)
                     {
-                        Drawer->RenderRectangleFill(Color(this->fcs.R, this->fcs.G, this->fcs.B, this->selfact), cx, cy, cw, ch);
+                        Drawer->RenderRectangleFill(Color(this->fcs.r, this->fcs.g, this->fcs.b, this->selfact), cx, cy, cw, ch);
                         this->selfact += 48;
                     }
                     else Drawer->RenderRectangleFill(this->fcs, cx, cy, cw, ch);
@@ -218,7 +220,7 @@ namespace pu::ui::elm
                     Drawer->RenderRectangleFill(this->clr, cx, cy, cw, ch);
                     if(this->pselfact > 0)
                     {
-                        Drawer->RenderRectangleFill(Color(this->fcs.R, this->fcs.G, this->fcs.B, this->pselfact), cx, cy, cw, ch);
+                        Drawer->RenderRectangleFill(Color(this->fcs.r, this->fcs.g, this->fcs.b, this->pselfact), cx, cy, cw, ch);
                         this->pselfact -= 48;
                     }
                     else Drawer->RenderRectangleFill(this->clr, cx, cy, cw, ch);
@@ -247,7 +249,7 @@ namespace pu::ui::elm
                         icw = icw/factor;
                         icx = icx+((this->isize-icw)/2);
                     }
-                    Drawer->RenderTexture(curicon, icx, icy, { -1, icw, ich, -1.0f });
+                    Drawer->RenderTexture(curicon, icx, icy, render::TextureRenderOptions(std::nullopt, icw, ich, std::nullopt, std::nullopt, std::nullopt));
                 }
                 if(!itm->id.empty())
                 {
@@ -272,7 +274,7 @@ namespace pu::ui::elm
                             ricx = ricx+((rich-ricw)/2);
                         }
                         rtx = ricx + ricw + 10;
-                        Drawer->RenderTexture(currichicon, ricx, ricy, { -1, ricw, rich, -1.0f });
+                        Drawer->RenderTexture(currichicon, ricx, ricy, render::TextureRenderOptions(std::nullopt, ricw, rich, std::nullopt, std::nullopt, std::nullopt));
                     }
                     Drawer->RenderTexture(currichname, rtx, rty);
                 }
@@ -281,16 +283,16 @@ namespace pu::ui::elm
             }
             if(this->ishow < this->itms.size())
             {
-                s32 sccr = this->scb.R;
-                s32 sccg = this->scb.G;
-                s32 sccb = this->scb.B;
+                s32 sccr = this->scb.r;
+                s32 sccg = this->scb.g;
+                s32 sccb = this->scb.b;
                 s32 snr = sccr - 30;
                 if(snr < 0) snr = 0;
                 s32 sng = sccg - 30;
                 if(sng < 0) sng = 0;
                 s32 snb = sccb - 30;
                 if(snb < 0) snb = 0;
-                Color sclr(snr, sng, snb, this->scb.A);
+                Color sclr(snr, sng, snb, this->scb.a);
                 s32 scx = this->x + (this->w - 20);
                 s32 scy = this->y;
                 s32 scw = 20;
@@ -304,7 +306,7 @@ namespace pu::ui::elm
         }
     }
 
-    void RichMenu::OnInput(u64 Down, u64 Up, u64 Held, Touch Pos)
+    void RichMenu::OnInput(const u64 Down, const u64 Up, const u64 Held, const pu::ui::TouchPoint Pos)
     {
         if(!this->itms.empty())
         {
@@ -328,7 +330,7 @@ namespace pu::ui::elm
                 if((its + this->fisel) > this->itms.size()) its = this->itms.size() - this->fisel;
                 for(s32 i = this->fisel; i < (this->fisel + its); i++)
                 {
-                    if(((cx + cw) > Pos.X) && (Pos.X > cx) && ((cy + ch) > Pos.Y) && (Pos.Y > cy))
+                    if(((cx + cw) > Pos.x) && (Pos.x > cx) && ((cy + ch) > Pos.y) && (Pos.y > cy))
                     {
                         this->dtouch = true;
                         this->previsel = this->isel;
@@ -352,10 +354,10 @@ namespace pu::ui::elm
             }
             else
             {
-                if((Down & KEY_DDOWN) || (Down & KEY_LSTICK_DOWN) || (Held & KEY_RSTICK_DOWN))
+                if((Down & HidNpadButton_Down) || (Down & HidNpadButton_StickLDown) || (Held & HidNpadButton_StickRDown))
                 {
                     bool move = true;
-                    if(Held & KEY_RSTICK_DOWN)
+                    if(Held & HidNpadButton_StickRDown)
                     {
                         move = false;
                         if(basestatus == 0)
@@ -401,10 +403,10 @@ namespace pu::ui::elm
                         }
                     }
                 }
-                else if((Down & KEY_DUP) || (Down & KEY_LSTICK_UP) || (Held & KEY_RSTICK_UP))
+                else if((Down & HidNpadButton_Up) || (Down & HidNpadButton_StickLUp) || (Held & HidNpadButton_StickRUp))
                 {
                     bool move = true;
-                    if(Held & KEY_RSTICK_UP)
+                    if(Held & HidNpadButton_StickRUp)
                     {
                         move = false;
                         if(basestatus == 0)
@@ -453,7 +455,7 @@ namespace pu::ui::elm
                 }
                 else
                 {
-                        if(Down & KEY_A)
+                        if(Down & HidNpadButton_A)
                         {
                             if(this->icdown) this->icdown = false;
                             else (this->onclick)();
@@ -484,7 +486,7 @@ namespace pu::ui::elm
             this->loadednames.push_back(tex);
             /* icon */
             auto stricon = web::getPath(*itms[i], 1, true);
-            auto icontex = render::LoadImage(stricon);
+            auto icontex = render::LoadImageFromFile(stricon);
             this->loadedicons.push_back(icontex);
             /* rich name */
             auto rstrname = this->itms[i]->id;
@@ -492,7 +494,7 @@ namespace pu::ui::elm
             this->loadedrichnames.push_back(rtex);
             /* rich icon */
             auto rstricon = fs::getFlagPath(itms[i]->language);
-            auto ricontex = render::LoadImage(rstricon);
+            auto ricontex = render::LoadImageFromFile(rstricon);
             this->loadedrichicons.push_back(ricontex);
         }
     }

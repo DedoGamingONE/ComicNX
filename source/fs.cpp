@@ -2,8 +2,10 @@
 
 namespace fs{
     u64 getFreeSpace() {
-        u64 space = 0;
-        fsFsGetFreeSpace(fsdevGetDefaultFileSystem(), "/", &space);
+        s64 space = 0;
+        // libnx: fsdevGetDefaultFileSystem() was replaced by fsdevGetDeviceFileSystem(name);
+        // the app's default device was sdmc. fsFsGetFreeSpace now writes to an s64.
+        fsFsGetFreeSpace(fsdevGetDeviceFileSystem("sdmc"), "/", &space);
         return space;
     }
     std::vector<std::string> listDirectory(std::string path) {

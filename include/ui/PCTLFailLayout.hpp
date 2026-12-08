@@ -8,7 +8,7 @@ namespace ui {
         public:
             PCTLFailLayout();
             PU_SMART_CTOR(PCTLFailLayout)
-            void onInput(u64 Down, u64 Up, u64 Held, pu::ui::Touch Pos);
+            void onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos);
         private:
             Rectangle::Ref topBarRect;
             Rectangle::Ref focusRect;

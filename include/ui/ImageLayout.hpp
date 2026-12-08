@@ -10,7 +10,7 @@ namespace ui {
             PU_SMART_CTOR(ImageLayout)
             void loadComic();
             void loadComicEnd();
-            void onInput(u64 Down, u64 Up, u64 Held, pu::ui::Touch Pos);
+            void onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos);
             void next();
             void prev();
         private:

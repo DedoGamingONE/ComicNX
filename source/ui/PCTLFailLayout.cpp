@@ -11,13 +11,15 @@ namespace ui {
         this->SetBackgroundColor(theme.background);
         this->topBarRect = Rectangle::New(0, 0, 1280, 100, theme.hoverColor);
         this->focusRect = Rectangle::New(40, 120, 1200, 620, theme.hoverColor, 20);
-        this->logo = Image::New(14, 26, "romfs:/logo.png");
+        this->logo = Image::New(14, 26, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/logo.png")));
         this->logo->SetWidth(111);
         this->logo->SetHeight(48);
-        this->title = TextBlock::New(600, 30, "Not permitted", 40);
+        this->title = TextBlock::New(600, 30, "Not permitted");
+        this->title->SetFont(pu::ui::MakeDefaultFontName(40));
         this->title->SetColor(theme.textColor);
         this->title->SetX(640-(this->title->GetWidth()/2));
-        this->errorText = TextBlock::New(600, 625, "Sorry, but you are not permitted to view this content.\nPress B/+ to exit or X to try again!", 40);
+        this->errorText = TextBlock::New(600, 625, "Sorry, but you are not permitted to view this content.\nPress B/+ to exit or X to try again!");
+        this->errorText->SetFont(pu::ui::MakeDefaultFontName(40));
         this->errorText->SetColor(theme.textColor);
         this->errorText->SetX(640-(this->errorText->GetWidth()/2));
         this->errorText->SetY(360-(this->errorText->GetHeight()/2));
@@ -28,11 +30,11 @@ namespace ui {
         this->Add(this->errorText);
     }
     
-    void PCTLFailLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::Touch Pos) {
-        if((Down & KEY_B) || (Down & KEY_PLUS)) {
+    void PCTLFailLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {
+        if((Down & HidNpadButton_B) || (Down & HidNpadButton_Plus)) {
             mainApp->Close();
         }
-        if(Down & KEY_X) {
+        if(Down & HidNpadButton_X) {
             mainApp->checkPermission();
         }
     }

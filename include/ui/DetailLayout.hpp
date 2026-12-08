@@ -8,7 +8,7 @@ namespace ui {
         public:
             DetailLayout();
             PU_SMART_CTOR(DetailLayout)
-            void onInput(u64 Down, u64 Up, u64 Held, pu::ui::Touch Pos);
+            void onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos);
             void showComicDetail();
         private:
             void onItemClick();

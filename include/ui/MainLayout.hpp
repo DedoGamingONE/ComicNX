@@ -10,7 +10,7 @@ namespace ui {
         public:
             MainLayout();
             PU_SMART_CTOR(MainLayout)
-            void onInput(u64 Down, u64 Up, u64 Held, pu::ui::Touch Pos);
+            void onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos);
             void loadPage();
             void tagSearch();
         private:

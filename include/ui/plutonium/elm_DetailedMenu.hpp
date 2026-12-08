@@ -12,7 +12,6 @@
 */
 
 #pragma once
-#include <pu/pu_String.hpp>
 #include <pu/ui/elm/elm_Element.hpp>
 #include <vector>
 #include <chrono>
@@ -52,8 +51,8 @@ namespace pu::ui::elm
             model::comic * GetSelectedItem();
             s32 GetSelectedIndex();
             void SetSelectedIndex(s32 Index);
-            void OnRender(render::Renderer::Ref &Drawer, s32 X, s32 Y);
-            void OnInput(u64 Down, u64 Up, u64 Held, Touch Pos);
+            void OnRender(render::Renderer::Ref &Drawer, const s32 X, const s32 Y);
+            void OnInput(const u64 Down, const u64 Up, const u64 Held, const pu::ui::TouchPoint Pos);
         private:
             void ReloadItemRenders();
             bool dtouch;
@@ -76,11 +75,12 @@ namespace pu::ui::elm
             std::function<void()> onclick;
             std::function<void()> onselch;
             std::vector<model::comic *> itms;
-            render::NativeFont basefont;
-            render::NativeFont richfont;
-            std::vector<render::NativeTexture> loadednames;
-            std::vector<render::NativeTexture> loadedicons;
-            std::vector<render::NativeTexture> loadedrichnames;
-            std::vector<render::NativeTexture> loadedrichicons;
+            // Current Plutonium identifies fonts by name and textures by raw SDL2 handle
+            std::string basefont;
+            std::string richfont;
+            std::vector<sdl2::Texture> loadednames;
+            std::vector<sdl2::Texture> loadedicons;
+            std::vector<sdl2::Texture> loadedrichnames;
+            std::vector<sdl2::Texture> loadedrichicons;
     };
 }

@@ -63,17 +63,20 @@ CXXFLAGS	:= $(CFLAGS) -std=gnu++17 -fno-rtti -fno-exceptions
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LIBS	:= -lSwurl -lcurl -lz -lmbedtls -lmbedx509 -lpu -lmbedcrypto -lnx -lfreetype -lSDL2_ttf \
-			-lSDL2_mixer -lopusfile -lopus -lmodplug -lmpg123 -lvorbisidec -logg \
-			-lSDL2_gfx -lSDL2_image -lSDL2 -lEGL -lGLESv2 -lglapi -ldrm_nouveau \
-			-lpng -ljpeg -lwebp \
-			`sdl2-config --libs` `freetype-config --libs`
+# Library order matters for static linking: everything that *uses* a library must
+# come before it (harfbuzz/zlib/bz2/mbedtls are pulled in by ttf/image/curl, so they
+# go last, mirroring the current Plutonium example's Makefile)
+LIBS	:= -lSwurl -lcurl -lpu -lSDL2_mixer -lopusfile -lopus -lmodplug -lmpg123 -lvorbisidec -logg \
+		 -lSDL2_ttf -lSDL2_gfx -lSDL2_image -lSDL2 -lEGL -lGLESv2 -lglapi -ldrm_nouveau \
+		 -lwebp -lpng -ljpeg \
+		 `sdl2-config --libs` \
+		 -lfreetype -lharfbuzz -lz -lbz2 -lmbedtls -lmbedx509 -lmbedcrypto -lnx 
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing
 # include and lib
 #---------------------------------------------------------------------------------
-LIBDIRS	:= $(PORTLIBS) $(LIBNX) $(CURDIR)/Plutonium/Plutonium/Output $(CURDIR)/swurl/
+LIBDIRS	:= $(PORTLIBS) $(LIBNX) $(CURDIR)/Plutonium/Plutonium $(CURDIR)/swurl/
 
 
 #---------------------------------------------------------------------------------
@@ -171,14 +174,14 @@ all: $(BUILD)
 $(BUILD):
 	@[ -d $@ ] || mkdir -p $@
 	@[ -d $(CURDIR)/out ] || mkdir -p $(CURDIR)/out
-	@$(MAKE) --no-print-directory -C Plutonium/Plutonium -f Makefile
+	@$(MAKE) --no-print-directory -C Plutonium -f Makefile
 	@$(MAKE) --no-print-directory -C swurl -f Makefile
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
 
 #---------------------------------------------------------------------------------
 clean:
 	@echo clean ...
-	@$(MAKE) --no-print-directory -C Plutonium/Plutonium -f Makefile clean
+	@$(MAKE) --no-print-directory -C Plutonium -f Makefile clean
 	@$(MAKE) --no-print-directory -C swurl -f Makefile clean
 	@rm -fr $(BUILD) $(CURDIR)/out
 

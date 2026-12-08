@@ -11,10 +11,13 @@ namespace ui {
     MainLayout::MainLayout() : pu::ui::Layout() {
         this->SetBackgroundColor(theme.background);
         this->topBarRect = Rectangle::New(0, 0, 1280, 100, theme.hoverColor);
-        this->logo = Image::New(14, 26, "romfs:/logo.png");
+        // Current Plutonium's Image takes a texture handle, loaded via SDL2_image
+        this->logo = Image::New(14, 26, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/logo.png")));
         this->logo->SetWidth(111);
         this->logo->SetHeight(48);
-        this->topText = TextBlock::New(600, 30, "loading...", 40);
+        // TextBlock no longer takes a font size in its constructor; set the font by name instead
+        this->topText = TextBlock::New(600, 30, "loading...");
+        this->topText->SetFont(pu::ui::MakeDefaultFontName(40));
         this->topText->SetColor(theme.textColor);
         this->topText->SetHorizontalAlign(HorizontalAlign::Center);
         this->comicMenu = RichMenu::New(40, 120, 1200, theme.hoverColor, 120, 5);
@@ -25,23 +28,24 @@ namespace ui {
         this->Add(this->comicMenu);
     }
 
-    void MainLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::Touch Pos) {
-        if((Down & KEY_PLUS) || (Down & KEY_MINUS)){
+    void MainLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {
+        if((Down & HidNpadButton_Plus) || (Down & HidNpadButton_Minus)){
             mainApp->Close();
         }
-        if(Down & KEY_B) {
-            int opt = mainApp->CreateShowDialog("Exit?", "Do you really want to quit?", {"yes", "no"}, true, "romfs:/shrek.png");
+        if(Down & HidNpadButton_B) {
+            // Dialog icons are texture handles now, not paths
+            int opt = mainApp->CreateShowDialog("Exit?", "Do you really want to quit?", {"yes", "no"}, true, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/shrek.png")));
             if(opt == 0){
                 mainApp->Close();
             }
         }
-        if(Down & KEY_X) {
+        if(Down & HidNpadButton_X) {
             this->showOptions();
         }
-        if((Down & KEY_RIGHT) || (Down & KEY_ZR) || (Down & KEY_R)) {
+        if((Down & HidNpadButton_Right) || (Down & HidNpadButton_ZR) || (Down & HidNpadButton_R)) {
             this->next();
         }
-        if((Down & KEY_LEFT) || (Down & KEY_ZL) || (Down & KEY_L)) {
+        if((Down & HidNpadButton_Left) || (Down & HidNpadButton_ZL) || (Down & HidNpadButton_L)) {
             this->prev();
         }
     }

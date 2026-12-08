@@ -14,16 +14,19 @@ namespace ui {
         this->SetBackgroundColor(theme.background);
         this->topBarRect = Rectangle::New(0, 0, 1280, 100, theme.hoverColor);
         this->focusRect = Rectangle::New(40, 120, 1200, 620, theme.hoverColor, 20);
-        this->cover = Image::New(200, 200, "romfs:/shrek.png");
-        this->logo = Image::New(14, 26, "romfs:/logo.png");
+        this->cover = Image::New(200, 200, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/shrek.png")));
+        this->logo = Image::New(14, 26, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/logo.png")));
         this->logo->SetWidth(111);
         this->logo->SetHeight(48);
-        this->title = TextBlock::New(600, 30, "loading...", 40);
+        this->title = TextBlock::New(600, 30, "loading...");
+        this->title->SetFont(pu::ui::MakeDefaultFontName(40));
         this->title->SetHorizontalAlign(HorizontalAlign::Center);
         this->title->SetVerticalAlign(VerticalAlign::Up);
         this->title->SetColor(theme.textColor);
-        this->tagMenu = Menu::New(640, 130, 590, theme.textColor, 50, 10);
-        this->tagMenu->SetColor(theme.tagBg);
+        // The new Menu takes item + focus colors explicitly in its constructor; the old
+        // code set the item color to theme.tagBg after construction and left Plutonium's
+        // default focus color ({40, 40, 40, 255}) in place
+        this->tagMenu = Menu::New(640, 130, 590, theme.tagBg, pu::ui::Color(40, 40, 40, 0xFF), 50, 10);
         this->pages = TextBlock::New(640, 645, "loading...");
         this->pages->SetColor(theme.textColor);
         this->uploadDate = TextBlock::New(640, 675, "loading...");
@@ -38,16 +41,16 @@ namespace ui {
         this->Add(this->uploadDate);
     }
     
-    void DetailLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::Touch Pos) {
-        if((Down & KEY_X) || (Down & KEY_RIGHT) || (Down & KEY_ZR) || (Down & KEY_R)) {
+    void DetailLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {
+        if((Down & HidNpadButton_X) || (Down & HidNpadButton_Right) || (Down & HidNpadButton_ZR) || (Down & HidNpadButton_R)) {
             mainApp->LoadLayout(mainApp->imageLayout);
             mainApp->imageLayout->loadComic();
         }
-        if((Down & KEY_LEFT) || (Down & KEY_ZL) || (Down & KEY_L)) {
+        if((Down & HidNpadButton_Left) || (Down & HidNpadButton_ZL) || (Down & HidNpadButton_L)) {
             mainApp->LoadLayout(mainApp->imageLayout);
             mainApp->imageLayout->loadComicEnd();
         }
-        if(Down & KEY_B) {
+        if(Down & HidNpadButton_B) {
             mainApp->LoadLayout(mainApp->mainLayout);
         }
     }
@@ -56,18 +59,20 @@ namespace ui {
         this->tagMenu->SetSelectedIndex(0);
         PRINTF("INFO: setting local comic...\n");
         this->title->SetText(comic.name);
-        this->cover->SetImage(web::getPath(comic, 1, false));
+        // SetImage takes a texture handle now, not a path
+        this->cover->SetImage(pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile(web::getPath(comic, 1, false))));
         this->tagMenu->ClearItems();
         for(auto tag: comic.tags) {
             MenuItem::Ref item = MenuItem::New(tag.name);
             item->SetColor(theme.textColor);
             if(searchTag==tag) item->SetColor(theme.background);
-            item->AddOnClick(std::bind(&DetailLayout::onItemClick, this));
+            item->AddOnKey(std::bind(&DetailLayout::onItemClick, this));
             this->tagMenu->AddItem(item);
         }
         this->pages->SetText(std::to_string(comic.pages) + " pages");
         this->uploadDate->SetText(utl::getRelativeTime(comic.timestamp));
-        this->title->SetX(640-(this->title->GetTextWidth()/2));
+        // TextBlock has no GetTextWidth anymore; measure via the render namespace with the block's font
+        this->title->SetX(640-(pu::ui::render::GetTextWidth(pu::ui::MakeDefaultFontName(40), this->title->GetText())/2));
         if(this->cover->GetWidth() > 600) {
             this->cover->SetHeight((cover->GetHeight()*600)/this->cover->GetWidth());
             this->cover->SetWidth(600);

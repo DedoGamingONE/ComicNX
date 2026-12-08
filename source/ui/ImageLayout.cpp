@@ -8,7 +8,7 @@ namespace ui {
 
     ImageLayout::ImageLayout() : pu::ui::Layout() {
         this->SetBackgroundColor(theme.background);
-        this->image = Image::New(0,0,"romfs:/shrek.png");
+        this->image = Image::New(0,0, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/shrek.png")));
         this->image->SetHorizontalAlign(HorizontalAlign::Center);
         this->image->SetVerticalAlign(VerticalAlign::Center);
         this->pageInfo = TextBlock::New(5, 690, "?/?");
@@ -28,7 +28,8 @@ namespace ui {
         setImage(web::getPath(comic, this->position, false));
     }
     void ImageLayout::setImage(std::string path) {
-        this->image->SetImage(path);
+        // SetImage takes a texture handle now, not a path (it resets w/h to the texture's natural size)
+        this->image->SetImage(pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile(path)));
         this->imgHeight = this->image->GetHeight();
         this->imgWidth = this->image->GetWidth();
         fixLayout();
@@ -69,24 +70,24 @@ namespace ui {
             mainApp->LoadLayout(mainApp->detailLayout);
         }
     }
-    void ImageLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::Touch Pos) {
-        if(Down & KEY_B) {
+    void ImageLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {
+        if(Down & HidNpadButton_B) {
             mainApp->LoadLayout(mainApp->detailLayout);
         }
-        if(Down & KEY_X) {
+        if(Down & HidNpadButton_X) {
             if(isFlipped) {
-                this->image->SetRotation(0);
+                this->image->SetRotationAngle(0);
                 isFlipped = false;
             } else {
-                this->image->SetRotation(90);
+                this->image->SetRotationAngle(90);
                 isFlipped = true;
             }
             fixLayout();
         }
-        if((Down & KEY_RIGHT) || (Down & KEY_ZR) || (Down & KEY_R) || (Down & KEY_DOWN)) {
+        if((Down & HidNpadButton_Right) || (Down & HidNpadButton_ZR) || (Down & HidNpadButton_R) || (Down & HidNpadButton_Down)) {
             this->next();
         }
-        if((Down & KEY_LEFT) || (Down & KEY_ZL) || (Down & KEY_L) || (Down & KEY_UP)) {
+        if((Down & HidNpadButton_Left) || (Down & HidNpadButton_ZL) || (Down & HidNpadButton_L) || (Down & HidNpadButton_Up)) {
             this->prev();
         }
     }

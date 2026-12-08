@@ -5,3 +5,6 @@ build/
 *.xcf
 appstore*
 out/
+swurl/lib/
+swurl/release/
+swurl/debug/

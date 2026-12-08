@@ -40,9 +40,25 @@ int main(int argc, char **argv) {
     init();
 
     PRINTF("INFO: starting application...\n");
-    auto renderer = pu::ui::render::Renderer::New(SDL_INIT_EVERYTHING, pu::ui::render::RendererInitOptions::RendererNoSound, pu::ui::render::RendererHardwareFlags);
+    // RendererInitOptions: SDL2 flags + renderer flags, then explicit 1280x720
+    // (the app layout is designed for 720p; current Plutonium defaults to 1080p)
+    pu::ui::render::RendererInitOptions renderer_opts(SDL_INIT_EVERYTHING, pu::ui::render::RendererHardwareFlags, pu::ui::render::BaseScreenWidth, pu::ui::render::BaseScreenHeight);
+    renderer_opts.UseImage(pu::ui::render::ImgAllFlags);
+    renderer_opts.UseRomfs();
+    renderer_opts.SetPlServiceType(PlServiceType_User);
+    renderer_opts.AddDefaultAllSharedFonts();
+    // ComicNX renders its titles and the rich menu with 40pt text, which is not one of the default Plutonium font sizes
+    renderer_opts.AddExtraDefaultFontSize(40);
+    renderer_opts.SetInputPlayerCount(1);
+    renderer_opts.AddInputNpadStyleTag(HidNpadStyleSet_NpadStandard);
+    renderer_opts.AddInputNpadIdType(HidNpadIdType_Handheld);
+    renderer_opts.AddInputNpadIdType(HidNpadIdType_No1);
+    auto renderer = pu::ui::render::Renderer::New(renderer_opts);
     auto amain = ui::MainApplication::New(renderer);
-    amain->Prepare();
+    const auto load_rc = amain->Load();
+    if(R_FAILED(load_rc)) {
+        diagAbortWithResult(load_rc);
+    }
     amain->Show();
     PRINTF("INFO: cleaning up...\n");
 
