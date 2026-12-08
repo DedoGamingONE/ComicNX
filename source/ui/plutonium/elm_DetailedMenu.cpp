@@ -22,8 +22,10 @@ namespace pu::ui::elm
         this->dtouch = false;
         this->fcs = { 40, 40, 40, 255 };
         this->basestatus = 0;
-        // Current Plutonium identifies fonts by name; size 40/30 are registered as default fonts
-        // (size 40 is added as an extra default font size in main.cpp, 30 is DefaultFontSize::Medium)
+        // Current Plutonium identifies fonts by name. The derived sizes must be
+        // registered default fonts: with ComicNX's ItemSize=111 these are 111/3=37
+        // (DefaultFontSize::MediumLarge) and 111/4=27 (DefaultFontSize::Small),
+        // both part of Plutonium's default font sizes (see main.cpp for the extra 40)
         this->basefont = pu::ui::MakeDefaultFontName((ItemSize/3));
         this->richfont = pu::ui::MakeDefaultFontName(ItemSize/4);
     }

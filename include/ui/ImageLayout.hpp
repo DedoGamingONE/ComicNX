@@ -15,7 +15,10 @@ namespace ui {
             void prev();
         private:
             const s32 wSpace = 1280;
-            const s32 hSpace = 720;
+            // 720 minus the 44px hint bar: an image scaled within this space and
+            // centered in the layout keeps 44px margins top/bottom, so comics never
+            // render underneath the hint bar
+            const s32 hSpace = 632;
             s32 imgWidth;
             s32 imgHeight;
             int position;

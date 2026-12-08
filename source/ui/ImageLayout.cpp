@@ -1,5 +1,6 @@
 #include "ImageLayout.hpp"
 #include "MainApplication.hpp"
+#include "HintBar.hpp"
 
 extern model::theme theme;
 namespace ui {
@@ -18,7 +19,12 @@ namespace ui {
         this->pageInfo->SetHorizontalAlign(HorizontalAlign::Left);
         this->pageInfo->SetVerticalAlign(VerticalAlign::Down);
         this->pageInfo->SetColor(theme.textColor);
+        // Small font so the counter fits inside the 44px hint bar; Down-aligned it is
+        // drawn at the bottom of the layout, on top of the bar (added after it)
+        this->pageInfo->SetFont(pu::ui::GetDefaultFont(pu::ui::DefaultFontSize::Small));
         this->Add(this->image);
+        // issue #6: show the navigation buttons for easier navigation
+        AddHintBar(*this, "Up/Down/L/R: page  X: rotate  B: back");
         this->Add(pageInfo);
         this->position = 1;
     }

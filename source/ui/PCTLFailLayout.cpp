@@ -1,5 +1,6 @@
 #include "PCTLFailLayout.hpp"
 #include "MainApplication.hpp"
+#include "HintBar.hpp"
 
 extern model::theme theme;
 
@@ -13,7 +14,8 @@ namespace ui {
         this->SetWidth(pu::ui::render::BaseScreenWidth);
         this->SetHeight(pu::ui::render::BaseScreenHeight);
         this->topBarRect = Rectangle::New(0, 0, 1280, 100, theme.hoverColor);
-        this->focusRect = Rectangle::New(40, 120, 1200, 620, theme.hoverColor, 20);
+        // 556px tall (not 620) so it ends at y=676, above the hint bar
+        this->focusRect = Rectangle::New(40, 120, 1200, 556, theme.hoverColor, 20);
         this->logo = Image::New(14, 26, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/logo.png")));
         this->logo->SetWidth(111);
         this->logo->SetHeight(48);
@@ -31,6 +33,8 @@ namespace ui {
         this->Add(this->logo);
         this->Add(this->title);
         this->Add(this->errorText);
+        // issue #6: show the navigation buttons for easier navigation
+        AddHintBar(*this, "B/+: quit  X: retry");
     }
     
     void PCTLFailLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {

@@ -1,6 +1,7 @@
 #include "MainLayout.hpp"
 #include "MainApplication.hpp"
 #include "utl.hpp"
+#include "HintBar.hpp"
 
 extern model::theme theme;
 namespace ui {
@@ -25,12 +26,17 @@ namespace ui {
         this->topText->SetFont(pu::ui::MakeDefaultFontName(40));
         this->topText->SetColor(theme.textColor);
         this->topText->SetHorizontalAlign(HorizontalAlign::Center);
-        this->comicMenu = RichMenu::New(40, 120, 1200, theme.hoverColor, 120, 5);
+        // ItemSize 111 (not 120) so 5 items (555px, ending at y=675) fit above the
+        // 44px hint bar, and the menu's derived font sizes stay registered defaults:
+        // RichMenu uses ItemSize/3 = 37 (MediumLarge) and ItemSize/4 = 27 (Small)
+        this->comicMenu = RichMenu::New(40, 120, 1200, theme.hoverColor, 111, 5);
         this->comicMenu->SetCallback(std::bind(&MainLayout::onItemClick, this));
         this->Add(this->topBarRect);    
         this->Add(this->logo);
         this->Add(this->topText);
         this->Add(this->comicMenu);
+        // issue #6: show the navigation buttons for easier navigation
+        AddHintBar(*this, "L/R: page  X: options  A: open  B: exit  +/-: quit");
     }
 
     void MainLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {
