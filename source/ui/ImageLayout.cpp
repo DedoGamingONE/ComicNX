@@ -8,6 +8,9 @@ namespace ui {
 
     ImageLayout::ImageLayout() : pu::ui::Layout() {
         this->SetBackgroundColor(theme.background);
+        // Match the 1280x720 renderer surface (see MainLayout.cpp for details)
+        this->SetWidth(pu::ui::render::BaseScreenWidth);
+        this->SetHeight(pu::ui::render::BaseScreenHeight);
         this->image = Image::New(0,0, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/shrek.png")));
         this->image->SetHorizontalAlign(HorizontalAlign::Center);
         this->image->SetVerticalAlign(VerticalAlign::Center);

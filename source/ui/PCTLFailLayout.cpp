@@ -9,6 +9,9 @@ namespace ui {
 
     PCTLFailLayout::PCTLFailLayout() : pu::ui::Layout() {
         this->SetBackgroundColor(theme.background);
+        // Match the 1280x720 renderer surface (see MainLayout.cpp for details)
+        this->SetWidth(pu::ui::render::BaseScreenWidth);
+        this->SetHeight(pu::ui::render::BaseScreenHeight);
         this->topBarRect = Rectangle::New(0, 0, 1280, 100, theme.hoverColor);
         this->focusRect = Rectangle::New(40, 120, 1200, 620, theme.hoverColor, 20);
         this->logo = Image::New(14, 26, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/logo.png")));

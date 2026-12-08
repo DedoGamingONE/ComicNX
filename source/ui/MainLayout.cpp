@@ -10,6 +10,11 @@ namespace ui {
 
     MainLayout::MainLayout() : pu::ui::Layout() {
         this->SetBackgroundColor(theme.background);
+        // Plutonium's Layout container defaults to the 1920x1080 ScreenWidth/Height
+        // constants, but the renderer draws at 1280x720 (see main.cpp): without this,
+        // Center/Down-aligned elements are positioned against the wrong size
+        this->SetWidth(pu::ui::render::BaseScreenWidth);
+        this->SetHeight(pu::ui::render::BaseScreenHeight);
         this->topBarRect = Rectangle::New(0, 0, 1280, 100, theme.hoverColor);
         // Current Plutonium's Image takes a texture handle, loaded via SDL2_image
         this->logo = Image::New(14, 26, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/logo.png")));
