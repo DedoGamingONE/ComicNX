@@ -6,12 +6,59 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Commit references are short SHAs from this repository's `master` history
 (github.com/DedoGamingONE/ComicNX).
 
+## [1.3.1] - 2026-12-09
+
+Revival-fix release: merges D1 (`t_1f847469`, `6ef10ed`) and D2
+(`t_b474c6f7`, `779bb0a`) into `master` (merge commit `be74c44`); tag
+`v1.3.1` is cut on the CHANGELOG commit that follows. Previous tag:
+`v1.3.0` (`6894313`). The `.nacp` metadata correction below is what
+hbmenu displays from this build on.
+
+### Added
+
+- **Async UI pipeline** (D1) — network I/O no longer runs on the UI
+  thread: a `netq` worker (`source/net_queue.cpp`,
+  `source/netq_device.cpp`) drains listing/detail jobs with bounded
+  swurl transfers (connect, total-time and low-speed limits plus an
+  abort hook), the UI pump uses non-blocking `poll()`, and a newer
+  listing supersedes an in-flight job. Explicit LOADING/EMPTY/ERROR
+  states replace the old silent hangs. Two new host suites cover the
+  pure search-path module and the queue against recorded live-response
+  fixtures (`search_path_test`, 87 checks; `net_queue_test`, 27
+  checks). `6ef10ed`, merged at `be74c44`.
+
+### Fixed
+
+- **Manual tag search end-to-end** (D1, issue #5 follow-up) — typed
+  tags are now queried correctly on both sites (EH `tag:<name>` lo-fi
+  search; nhentai v2 tag endpoints), with explicit fetch classification
+  (RC-1/RC-2) so EMPTY and ERROR results are distinguishable and the UI
+  reflects them; tag-request construction, status/header handling and
+  EH tag-search parsing are covered by recorded live fixtures.
+  `6ef10ed`, merged at `be74c44`.
+- **Dialog sizing on the 1280x720 surface** (D2, device report) — the
+  in-app dialogs (including the `Category` modal) were laid out against
+  Plutonium's hardcoded 1920x1080 constants while the renderer surface is
+  1280x720, so the tag-search button and the dialog's right/bottom edges
+  ran off-screen and collided with the footer hint row. Dialog geometry is
+  now computed from the renderer's actual surface size: the fix ships as a
+  ComicNX-maintained patch on the pinned Plutonium submodule
+  (`patches/plutonium-dialog-surface-size.patch`, applied by
+  `tools/apply_plutonium_patch.sh` from the Makefile and the host-test
+  runner) and is host-proven by `tests/test_dialog_layout.cpp` with
+  coordinates for every real dialog. `779bb0a`, merged at `be74c44`.
+- **App metadata** (D2) — `.nacp` version bumped `1.2.0` -> `1.3.1` and
+  author set to `HookedBehemoth (revival: DedoGamingONE)`; hbmenu showed
+  stale metadata because the revival builds never updated it. The
+  User-Agent and the pctl gate log line track the same version.
+  `779bb0a`, merged at `be74c44`.
+
 ## [Unreleased] — fork revival
 
-Fork-revival work merged to `master` in December 2026. The `v1.3.1` release
-tag is cut by the integrator after these branches merge; the Makefile app
-version moves to `1.3.1` with the D2 changes below (branch `t_b474c6f7`,
-pending merge).
+Fork-revival work merged to `master` in December 2026, released as
+`v1.3.0` (`6894313`) and `v1.3.1` (tag `v1.3.1`, cut after merge
+`be74c44`). The notes below cover the work up to `v1.3.0`; the D1/D2
+changes of `v1.3.1` are listed in the section above.
 
 ### Added
 
@@ -61,17 +108,6 @@ pending merge).
   surface (1280x720) so Center/Right/Down alignment matches the actual
   drawing area instead of Plutonium's 1920x1080 container defaults.
   `89ac5d7`
-- **Dialog sizing on the 1280x720 surface** (D2, device report) — the
-  in-app dialogs (including the `Category` modal) were laid out against
-  Plutonium's hardcoded 1920x1080 constants while the renderer surface is
-  1280x720, so the tag-search button and the dialog's right/bottom edges
-  ran off-screen and collided with the footer hint row. Dialog geometry is
-  now computed from the renderer's actual surface size: the fix ships as a
-  ComicNX-maintained patch on the pinned Plutonium submodule
-  (`patches/plutonium-dialog-surface-size.patch`, applied by
-  `tools/apply_plutonium_patch.sh` from the Makefile and the host-test
-  runner) and is host-proven by `tests/test_dialog_layout.cpp` with
-  coordinates for every real dialog. Branch `t_b474c6f7`, pending merge.
 
 ### Changed
 
@@ -86,11 +122,6 @@ pending merge).
   input). `e8ab754a`
 - **README** — fork-revival note added and HookedBehemoth credited.
   `9716f4a`
-- **App metadata** (D2) — `.nacp` version bumped `1.2.0` -> `1.3.1` and
-  author set to `HookedBehemoth (revival: DedoGamingONE)`; hbmenu showed
-  stale metadata because the revival builds never updated it. The User-Agent
-  and the pctl gate log line track the same version. Branch `t_b474c6f7`,
-  pending merge.
 
 ## [1.2.0] - 2019-10-17
 
