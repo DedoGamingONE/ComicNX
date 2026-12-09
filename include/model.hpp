@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <pu/ui/ui_Types.hpp>
@@ -9,6 +10,8 @@ namespace model{
     // (paths like galleries/<media_id>/thumb.webp or even thumb.jpg.webp).
     // Plutonium's renderer already inits SDL_image with IMG_INIT_WEBP, so no
     // decoder change is needed (see include/pu/ui/render/render_Renderer.hpp ImgAllFlags).
+    // E-Hentai lo-fi full pages are webp as well (same decoder path).
+    // UNSUPPORTED must stay last.
     enum FType {JPG, PNG, GIF, WEBP, UNSUPPORTED};
     static const std::string FTypeStrings[] = {".jpg", ".png", ".gif", ".webp", ".unsupported"};
     enum CLang {JP, CN, UK, US, UNKNOWN};
@@ -27,15 +30,22 @@ namespace model{
         // CDN-relative paths from the v2 API ("galleries/<media_id>/..."), verbatim:
         // thumbnailPath comes from list items, coverPath from the detail endpoint.
         std::string thumbnailPath, coverPath;
+        // E-Hentai: gallery token (from the /lofi/g/{gid}/{token}/ link) and the
+        // listing cover image URL (ehgt.org thumbnail, usable directly).
+        // nhentai comics leave both empty (mediaId stays nhentai-only).
+        std::string token, thumb;
         std::vector<int> mediaFType;
         std::vector<tag> tags;
         uint64_t timestamp = 0;
         int pages = 0, favorites = 0;
         int language = CLang::UNKNOWN;
+        // site::SiteId this comic came from (0 = nhentai, 1 = e-hentai);
+        // web::getPath uses it to pick the right adapter for URL resolution
+        int site = 0;
     };
     struct page {
         std::vector<model::comic> comics;
-        int maxPages;
+        int maxPages = 1;
     };
     struct theme {
         pu::ui::Color textColor, hoverColor, background, tagBg;

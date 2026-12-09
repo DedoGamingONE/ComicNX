@@ -1,0 +1,57 @@
+#pragma once
+
+#include <string>
+#include "model.hpp"
+
+// Per-site adapter seam (C8-design contract, t_82f50250 comment #5).
+//
+// The app used to talk to nhentai directly through two seams:
+//   - web::getComics(url)   (listing/search fetch)
+//   - web::getPath(...)     (per-file download URL construction)
+// Both now route through a site::ISiteAdapter so more than one site can be
+// supported. The nhentai adapter wraps the legacy JSON-API code; the e-hentai
+// adapter parses the lo-fi HTML + resolves short-TTL signed page URLs.
+namespace site {
+    enum SiteId {
+        SITE_NHENTAI = 0,
+        SITE_EHENTAI = 1
+    };
+    const char* siteName(SiteId id);
+    // per-site cache subdirectory under sdmc:/switch/ComicNX/comics/
+    const char* siteDir(SiteId id);
+
+    struct ISiteAdapter {
+        virtual ~ISiteAdapter() {}
+        virtual const char* name() = 0;
+        // listing/search -> model::page (pageNo >= 1; popular = optional sort
+        // hint; empty query = browse "all"). Adapters that cannot honor a hint
+        // must ignore it, not fail.
+        // tagId (added by the C8-integrate merge): >= 0 when the listing came
+        // from a comic's tag list, so the nhentai adapter can use its v2
+        // /galleries/tagged endpoint; -1 otherwise (plain browse, full-text
+        // search, or the manual "tag:<name>" query syntax). Adapters without a
+        // tag-id surface (e-hentai lo-fi search is name-based) ignore it.
+        virtual model::page search(const std::string& query, int pageNo, bool popular, int tagId = -1) = 0;
+        // resolve the download URL for one full page; MAY issue HTTP GETs to
+        // resolve it; returned URL must be downloaded immediately (may be a
+        // short-TTL signed URL, so never persist it)
+        virtual bool pageImageUrl(model::comic& comic, int page, std::string& urlOut) = 0;
+        // URL for listing thumbnail; false -> render without thumbnail
+        virtual bool thumbnailUrl(model::comic& comic, std::string& urlOut) = 0;
+        // client-side throttle this adapter must observe between successive requests
+        virtual double minRequestIntervalSeconds() = 0;
+        // Block until the next outbound request is legal under
+        // minRequestIntervalSeconds(). The adapter's own httpGet() calls the
+        // throttle internally; requests the adapter does NOT issue itself —
+        // notably the short-TTL signed image GET that web::downloadFile()
+        // fires after pageImageUrl() resolved it — must call pace() too, so
+        // resolution and download can never run back-to-back (C8-fix review
+        // finding 1). Default: no-op for adapters that don't pace.
+        virtual void pace() {}
+    };
+
+    // stable adapter instances; adapterFor never returns null (falls back to e-hentai)
+    ISiteAdapter* adapterFor(SiteId id);
+    ISiteAdapter* active();
+    void setActive(SiteId id);
+}

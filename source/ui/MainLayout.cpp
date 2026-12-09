@@ -2,6 +2,7 @@
 #include "MainApplication.hpp"
 #include "utl.hpp"
 #include "HintBar.hpp"
+#include "site.hpp"
 
 extern model::theme theme;
 namespace ui {
@@ -116,68 +117,34 @@ namespace ui {
         this->topText->SetText(topStr);
     }
     void MainLayout::loadPage() {
-        // nhentai v2 API endpoints (contract C11 change #1): the legacy
-        // /api/galleries/* paths return HTTP 403 "Use new API". per_page=25
-        // matches the grid page size and is passed explicitly for the two
-        // /galleries endpoints (it also sidesteps the tagged per_page quirk;
-        // tag pagination is server-capped anyway - a degenerate tag reports
-        // num_pages=1, verified live 2026-12-08, so next()/prev() boundaries
-        // keep the UI off the byte-identical pages).
-        std::string url;
+        // site-agnostic listing fetch through the active site adapter (C8 seam).
+        // The nhentai adapter speaks the v2 API (C11 migration folded into the
+        // seam by this merge), so TAG mode keeps both the tag_id lookup (picked
+        // tags) and the manual "tag:<name>" search syntax (issue #5). `popular`
+        // is an optional sort hint adapters may ignore (blocked for the "all"
+        // browse in showOptions).
+        std::string query;
+        int tagId = -1;
         switch(mode) {
-            case model::searchMode::ALL:
-                url = web::FORMAT_GALLERIES;
-                url += "?page=";
-                url += std::to_string(page);
-                url += "&per_page=25";
+            case model::searchMode::ALL:    break;
+            case model::searchMode::SEARCH: query = searchString; break;
+            case model::searchMode::TAG:
+                // picked tag (id >= 0): pass the name AND the id — nhentai uses
+                // its v2 /galleries/tagged endpoint, e-hentai lo-fi searches the
+                // name; manual tag (id < 0, issue #5): the nhentai v2 search
+                // syntax "tag:<name>" (verified live 2026-12-08 in C5/C11).
+                if(searchTag.id >= 0) { query = searchTag.name; tagId = searchTag.id; }
+                else                  { query = "tag:" + searchTag.name; }
                 break;
-            case model::searchMode::SEARCH:
-            {
-                url = web::FORMAT_SEARCH;
-                url += "?query=";
-                url += searchString;
-                url += "&page=";
-                url += std::to_string(page);
-                break;
-            }
-            case model::searchMode::TAG:{
-                if(searchTag.id >= 0){
-                    url = web::FORMAT_TAGGED;
-                    url += "?tag_id=";
-                    url += std::to_string(searchTag.id);
-                    url += "&page=";
-                    url += std::to_string(page);
-                    url += "&per_page=25";
-                } else {
-                    // Manual tag search (issue #5): typed tag names have no tag_id,
-                    // so express them with the search query syntax "tag:<name>"
-                    // (spaces are already encoded as '+' by getInput). Verified
-                    // working on the v2 API 2026-12-08: query=tag:neko returns
-                    // tag-filtered results (total 10) distinct from the plain
-                    // full-text search (total 8786).
-                    url = web::FORMAT_SEARCH;
-                    url += "?query=tag:";
-                    url += searchTag.name;
-                    url += "&page=";
-                    url += std::to_string(page);
-                }
-                break;
-            }
         }
-        if(popular && mode != model::searchMode::ALL){
-            // v2 sort enum: date|popular|popular-today|popular-week|popular-month
-            // (/galleries has no sort parameter; the ALL-mode toggle is blocked
-            // in showOptions, so this only ever fires for search/tagged)
-            url += "&sort=popular";
-        }
-        model::page page = web::getComics(url);
-
-        this->maxPage = page.maxPages;
-        this->comics = page.comics;
+        PRINTF("INFO: loading page %d from %s...\n", this->page, site::active()->name());
+        model::page result = site::active()->search(query, this->page, popular, tagId);
+        this->maxPage = result.maxPages;
+        this->comics = result.comics;
         displayPage();
     }
     void MainLayout::showOptions() {
-        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search"}, true);
+        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search", "site"}, true);
         if(opts == -1 || opts == -2) return;
         if(opts == 0) {
             mode = model::searchMode::ALL;
@@ -187,7 +154,7 @@ namespace ui {
             this->mode = model::searchMode::SEARCH;
         } else if(opts == 2) {
             if(mode == 0){
-                mainApp->CreateShowDialog("not possible for all :/", "sadly the nhentai api doesn't allow this...", {"OK"}, true);
+                mainApp->CreateShowDialog("not possible for all", "the active site doesn't allow sorting the 'all' view...", {"OK"}, true);
                 return;
             }
             popular = !popular;
@@ -203,6 +170,18 @@ namespace ui {
             searchTag.count = 0;
             this->page = 1;
             this->mode = model::searchMode::TAG;
+        } else if(opts == 4) {
+            // site selection (C8 seam): the nested Site dialog's own cancel is
+            // its last entry
+            int st = mainApp->CreateShowDialog("Site", "which site should ComicNX browse?", {"e-hentai", "nhentai", "cancel"}, true);
+            if(st == 0) {
+                site::setActive(site::SITE_EHENTAI);
+            } else if(st == 1) {
+                site::setActive(site::SITE_NHENTAI);
+            } else {
+                return;
+            }
+            page = 1;
         }
         loadPage();
     }

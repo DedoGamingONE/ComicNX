@@ -93,7 +93,9 @@ namespace fs{
         // v2 list items carry no tags, so language stays UNKNOWN (=4, outside
         // CLangStrings) until the lazy detail fetch fills it. Keep the index
         // in range; the grid never renders a flag for UNKNOWN-language items
-        // (RichMenu::OnRender guards on language != UNKNOWN).
+        // (RichMenu::OnRender guards on language != UNKNOWN). The C8 branch
+        // carried an equivalent guard falling back to US; the C11 side wins —
+        // the fallback value is never rendered for UNKNOWN either way.
         if(cLang < 0 || cLang >= (int)(sizeof(model::CLangStrings)/sizeof(model::CLangStrings[0])))
             cLang = 0;
         return "romfs:/" + model::CLangStrings[cLang] + ".png";

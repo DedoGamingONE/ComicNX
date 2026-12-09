@@ -1,4 +1,6 @@
 #include "web.hpp"
+#include "site.hpp"
+#include "site_eh.hpp"
 
 namespace web {
     // ------------------------------------------------------------------
@@ -246,6 +248,12 @@ namespace web {
     // getPath() indexes for every reader page URL. Merges into the list-derived
     // comic; on failure the comic keeps its list data and the UI degrades.
     bool fetchComicDetail(model::comic &comic) {
+        // nhentai-v2-only (C8-integrate merge): the eager detail endpoint is
+        // /api/v2/galleries/<id>; e-hentai comics carry everything the lo-fi
+        // listing gave them (token/thumb) and have no nhentai detail page, so
+        // skip the fetch instead of firing a guaranteed-404 request.
+        if(comic.site != (int)site::SITE_NHENTAI)
+            return false;
         if(comic.id.empty()) {
             PRINTF("ERROR: fetchComicDetail: empty gallery id\n");
             return false;
@@ -283,65 +291,71 @@ namespace web {
         }
         return true;
     }
-    std::string getPath(model::comic comic, int page, bool thumb){
-        std::string suffix, url;
-        if(thumb) {
-            if(!comic.thumbnailPath.empty()) {
-                // v2: list items carry a single CDN thumbnail path
-                // ("galleries/<media_id>/thumb.<ext>", sometimes double-
-                // extended like thumb.jpg.webp). Use it verbatim; the local
-                // cache name uses the mapped extension.
-                url = FORMAT_THUMB + comic.thumbnailPath;
-                suffix = fs::getSuffix((int)getFtype(comic.thumbnailPath));
-            } else if(page + 1 < (int)comic.mediaFType.size()) {
-                // legacy fallback: per-page thumbnail scheme (old API shape)
-                suffix = fs::getSuffix(comic.mediaFType[page + 1]);
-                url = FORMAT_THUMB + comic.mediaId + "/" + std::to_string(page) + "t" + suffix;
-            } else {
-                PRINTF("ERROR: getPath(thumb): no thumbnail known for comic %s page %d\n", comic.id.c_str(), page);
-                return "";
-            }
-        } else {
-            // Reader page: FORMAT_IMG + mediaId + "/" + page + ext - confirmed
-            // byte-for-byte against the v2 detail pages[].path format
-            // ("galleries/<media_id>/<n>.<ext>"). Extensions come from the
-            // lazy detail fetch; bounds-checked instead of the legacy
-            // out-of-bounds operator[] UB when only list data is available.
-            if(page + 1 >= (int)comic.mediaFType.size() || comic.mediaFType[page + 1] == (int)model::FType::UNSUPPORTED) {
-                PRINTF("ERROR: getPath: unknown extension for comic %s page %d (detail not fetched?)\n", comic.id.c_str(), page);
-                return "";
-            }
-            suffix = fs::getSuffix(comic.mediaFType[page + 1]);
-            url = FORMAT_IMG + comic.mediaId + "/" + std::to_string(page) + suffix;
-        }
-        std::string path = "sdmc:/switch/ComicNX/comics/" + comic.id + "/";
-        fs::mkpath(path);
-        path+=std::to_string(page);
-        if(thumb) path+="t";
-        path+=suffix;
-        if(fs::fileExists(path))
-            return path;
-        web::downloadFile(url, path);
-        return path;
-    }
     std::string getCoverPath(model::comic comic) {
         if(comic.coverPath.empty())
             return getPath(comic, 1, false); // fallback: first page as cover (legacy behavior)
         // v2 detail covers are served by the THUMB CDN hosts - verified
         // 2026-12-08: t.nhentai.net/galleries/9/cover.jpg -> 206 image/jpeg,
         // while i.nhentai.net/galleries/9/cover.jpg drops the connection (3/3).
-        std::string dir = "sdmc:/switch/ComicNX/comics/" + comic.id + "/";
+        // per-site cache dir (C8 convention) so covers and pages of one comic
+        // share comics/<site>/<id>/
+        std::string dir = std::string("sdmc:/switch/ComicNX/comics/") +
+                          site::siteDir((site::SiteId)comic.site) + "/" + comic.id + "/";
         fs::mkpath(dir);
         std::string path = dir + "cover" + fs::getSuffix((int)getFtype(comic.coverPath));
         if(fs::fileExists(path))
             return path;
-        web::downloadFile(FORMAT_THUMB + comic.coverPath, path);
+        web::downloadFile(FORMAT_THUMB + comic.coverPath, path, (site::SiteId)comic.site);
         return path;
     }
-    bool downloadFile(std::string url, std::string fileName){
+    // Resolve (and download if needed) the local file path for one comic page.
+    // CACHE-FIRST (C8-fix review finding 2): the per-site cache is probed
+    // BEFORE any remote URL resolution. For e-hentai a page URL is expensive
+    // to resolve (a gallery-grid GET plus a show-page GET), and a previously
+    // cached page must come back with zero network requests so it stays
+    // usable offline. The cached file's extension is only known after URL
+    // resolution, so the probe tries every image extension the app
+    // recognizes for the slot's filename base (site::eh::cacheCandidates).
+    // Routing otherwise still goes through the comic's site adapter (C8
+    // seam): the adapter produces the remote URL — for e-hentai that may be
+    // a short-TTL signed URL, so it is downloaded immediately (and paced by
+    // the adapter's throttle — see downloadFile) — and the file lands in a
+    // per-site cache dir. page is 1-based; thumb selects the listing
+    // thumbnail variant.
+    std::string getPath(model::comic comic, int page, bool thumb){
+        site::ISiteAdapter *adapter = site::adapterFor((site::SiteId)comic.site);
+        std::string dir = std::string("sdmc:/switch/ComicNX/comics/") +
+                          site::siteDir((site::SiteId)comic.site) + "/" + comic.id + "/";
+        fs::mkpath(dir);
+        // cache hit -> return without touching the network at all
+        std::string base = std::to_string(page) + (thumb ? "t" : "");
+        std::string cached = site::eh::findCachedPath(dir, base, fs::fileExists);
+        if(!cached.empty())
+            return cached;
+        std::string url;
+        bool ok = thumb ? adapter->thumbnailUrl(comic, url)
+                        : adapter->pageImageUrl(comic, page, url);
+        if(!ok || url.empty()){
+            PRINTF("ERROR: %s: could not resolve %s URL for comic %s page %d\n",
+                   adapter->name(), thumb ? "thumb" : "page", comic.id.c_str(), page);
+            return "";
+        }
+        std::string path = dir + base + site::eh::extFromUrl(url);
+        web::downloadFile(url, path, (site::SiteId)comic.site);
+        return path;
+    }
+    bool downloadFile(std::string url, std::string fileName, site::SiteId siteId){
         if(fs::fileExists(fileName)){
             return false;
         }
+        // C8-fix review finding 1: pace the image GET with the site adapter's
+        // throttle BEFORE issuing it. The throttle state is per-adapter and
+        // shared with the adapter's own httpGet(), so a signed e-hentai image
+        // URL downloaded right after show-page resolution waits out the
+        // remainder of minRequestIntervalSeconds() instead of firing
+        // back-to-back. The wait is far below the signed-URL TTL, so
+        // resolve-then-download-immediately semantics are preserved.
+        site::adapterFor(siteId)->pace();
         PRINTF("INFO: downloading %s to %s...\n", url.c_str(), fileName.c_str());
         swurl::WebRequest * request = new swurl::WebRequest(url.c_str());
         PRINTF("INFO: finished making response");
