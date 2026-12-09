@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Compile and run the host-side pctl gate logic tests (card t_5faf9b8f).
-# Needs only a host C++17 compiler - no devkitPro/libnx required.
+# Compile and run ALL host-side test suites (no devkitPro/libnx required).
+#   - test_pctl_gate:     parental-controls gate decision logic (t_5faf9b8f)
+#   - test_dialog_layout: dialog geometry containment proof (t_b474c6f7)
+#   - site_eh_test:       E-Hentai lo-fi parser (t_45863e40 / C8-fix)
+# Needs only a host C++17 compiler. Exits non-zero if any suite fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -15,14 +18,41 @@ if [ -z "$CXX" ]; then
     exit 1
 fi
 
+# The dialog-layout geometry ships in the Plutonium submodule as a
+# ComicNX-maintained patch (tools/apply_plutonium_patch.sh). Make sure the
+# submodule is checked out and the patch applied before compiling against
+# its headers.
+if [ ! -f Plutonium/Plutonium/source/pu/ui/ui_Dialog.cpp ]; then
+    echo "Plutonium submodule missing; running git submodule update --init --recursive..." >&2
+    git submodule update --init --recursive >/dev/null
+fi
+bash tools/apply_plutonium_patch.sh
+
 # Relative output path: MSYS-style /tmp paths are not always visible to a
 # native Windows linker, while a path relative to the repo root always is.
 bindir=".test_host_tests"
 rm -rf "$bindir"
 mkdir -p "$bindir"
-out="$bindir/test_pctl_gate"
-"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/test_pctl_gate.cpp -o "$out"
 rc=0
-"$out" || rc=$?
+
+echo "== pctl gate logic (t_5faf9b8f) =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/test_pctl_gate.cpp -o "$bindir/test_pctl_gate"
+"$bindir/test_pctl_gate" || rc=$?
+
+echo "== dialog layout geometry (t_b474c6f7) =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude -IPlutonium/Plutonium/include \
+    tests/test_dialog_layout.cpp -o "$bindir/test_dialog_layout"
+"$bindir/test_dialog_layout" || rc=$?
+
+echo "== site_eh parser suite (t_45863e40) =="
+"$CXX" -std=c++17 -Wall -Iinclude -Itests/host_stub \
+    tests/site_eh_test.cpp source/site_eh.cpp -o "$bindir/site_eh_test"
+"$bindir/site_eh_test" tests/fixtures || rc=$?
+
 rm -rf "$bindir"
+if [ "$rc" -ne 0 ]; then
+    echo "HOST TESTS FAILED (rc=$rc)" >&2
+else
+    echo "HOST TESTS: all suites passed"
+fi
 exit $rc

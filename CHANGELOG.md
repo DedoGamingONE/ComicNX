@@ -8,8 +8,10 @@ Commit references are short SHAs from this repository's `master` history
 
 ## [Unreleased] — fork revival
 
-Fork-revival work merged to `master` in December 2026. No release has been
-cut yet; the app version in the Makefile is still `1.2.0`.
+Fork-revival work merged to `master` in December 2026. The `v1.3.1` release
+tag is cut by the integrator after these branches merge; the Makefile app
+version moves to `1.3.1` with the D2 changes below (branch `t_b474c6f7`,
+pending merge).
 
 ### Added
 
@@ -59,6 +61,17 @@ cut yet; the app version in the Makefile is still `1.2.0`.
   surface (1280x720) so Center/Right/Down alignment matches the actual
   drawing area instead of Plutonium's 1920x1080 container defaults.
   `89ac5d7`
+- **Dialog sizing on the 1280x720 surface** (D2, device report) — the
+  in-app dialogs (including the `Category` modal) were laid out against
+  Plutonium's hardcoded 1920x1080 constants while the renderer surface is
+  1280x720, so the tag-search button and the dialog's right/bottom edges
+  ran off-screen and collided with the footer hint row. Dialog geometry is
+  now computed from the renderer's actual surface size: the fix ships as a
+  ComicNX-maintained patch on the pinned Plutonium submodule
+  (`patches/plutonium-dialog-surface-size.patch`, applied by
+  `tools/apply_plutonium_patch.sh` from the Makefile and the host-test
+  runner) and is host-proven by `tests/test_dialog_layout.cpp` with
+  coordinates for every real dialog. Branch `t_b474c6f7`, pending merge.
 
 ### Changed
 
@@ -73,6 +86,11 @@ cut yet; the app version in the Makefile is still `1.2.0`.
   input). `e8ab754a`
 - **README** — fork-revival note added and HookedBehemoth credited.
   `9716f4a`
+- **App metadata** (D2) — `.nacp` version bumped `1.2.0` -> `1.3.1` and
+  author set to `HookedBehemoth (revival: DedoGamingONE)`; hbmenu showed
+  stale metadata because the revival builds never updated it. The User-Agent
+  and the pctl gate log line track the same version. Branch `t_b474c6f7`,
+  pending merge.
 
 ## [1.2.0] - 2019-10-17
 
