@@ -13,7 +13,7 @@ with pages cached on the SD card so re-reads work offline.
 
 This repository is a fork of the original, now-archived [ComicNX](https://github.com/HookedBehemoth/ComicNX) by __HookedBehemoth__. It is being revived on the modern [devkitPro](https://devkitpro.org/) toolchain (devkitA64 + libnx) so the project can be maintained and built again, with the original work, credit and GPLv2 licensing preserved.
 
-The legacy `nhentai.net/api/galleries/*` endpoints were retired by e-hentai (HTTP 403 "Use new API"), which broke the homepage (issue #11). The parser now speaks the [nhentai v2 API](https://nhentai.net/api/v2/docs): reshaped list/search/tagged endpoints plus a lazy gallery-detail fetch (`/api/v2/galleries/{id}`) when a comic is opened, extension-derived file types with WEBP support, and cover images from the thumb CDN hosts. Anonymous API access works today; if its rate limits tighten, drop an API key into `sdmc:/switch/ComicNX/api_key.txt` and it will be sent as the sanctioned `Authorization: Key *** header.
+The legacy `nhentai.net/api/galleries/*` endpoints were retired by nhentai (HTTP 403 "Use new API"), which broke the homepage (issue #11). The parser now speaks the [nhentai v2 API](https://nhentai.net/api/v2/docs): reshaped list/search/tagged endpoints plus a lazy gallery-detail fetch (`/api/v2/galleries/{id}`) when a comic is opened, extension-derived file types with WEBP support, and cover images from the thumb CDN hosts. Anonymous API access works today; if its rate limits tighten, drop an API key into `sdmc:/switch/ComicNX/api_key.txt` and it will be sent as the sanctioned `Authorization: Key <your-api-key-here>` header.
 
 ## Features
 
@@ -73,7 +73,7 @@ The app creates its data directory `sdmc:/switch/ComicNX/` on demand:
 
 Anonymous nhentai API access works today. If its rate limits ever tighten,
 put your key in `sdmc:/switch/ComicNX/api_key.txt`; it is sent as the
-sanctioned `Authorization: Key *** header on API requests.
+sanctioned `Authorization: Key <your-api-key-here>` header on API requests.
 
 ## Controls
 

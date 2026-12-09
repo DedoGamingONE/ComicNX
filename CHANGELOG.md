@@ -31,13 +31,14 @@ cut yet; the app version in the Makefile is still `1.2.0`.
   C++17 host compiler (see `tests/README.md`, `tests/run_host_tests.sh`).
   Landed with the C8/C10 work above.
 - **Optional nhentai API key** — if `sdmc:/switch/ComicNX/api_key.txt`
-  exists, its contents are sent as the sanctioned `Authorization: Key ***
-  header on API requests. Landed with `69b27097`.
+  exists, its contents are sent as the sanctioned
+  `Authorization: Key <your-api-key-here>` header on API requests.
+  Landed with `69b27097`.
 
 ### Fixed
 
 - **Homepage fix: nhentai v2 API parser** (issue #11) — the legacy
-  `nhentai.net/api/galleries/*` endpoints were retired by e-hentai (HTTP
+  `nhentai.net/api/galleries/*` endpoints were retired by nhentai (HTTP
   403 "Use new API"), breaking the homepage. The parser was migrated to
   the [nhentai v2 API](https://nhentai.net/api/v2/docs): endpoint remap,
   guarded list/detail mapper split, lazy gallery-detail fetch on open
