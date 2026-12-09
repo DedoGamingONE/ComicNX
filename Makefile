@@ -37,8 +37,13 @@ include $(DEVKITPRO)/libnx/switch_rules
 #   of a homebrew executable (.nro). This is intended to be used for sysmodules.
 #   NACP building is skipped as well.
 #---------------------------------------------------------------------------------
-APP_AUTHOR	:=	Behemoth
-APP_VERSION	:=	1.2.0
+# D2 (t_b474c6f7): the .nacp metadata was never updated by the revival
+# builds - hbmenu still showed "Author: Behemoth, Version: 1.2.0". The
+# version tracks the v1.3.1 release tag the integrator cuts; the original
+# author stays credited. Keep in sync with the User-Agent in source/main.cpp
+# and the gate log line in source/pctl.cpp.
+APP_AUTHOR	:=	HookedBehemoth (revival: DedoGamingONE)
+APP_VERSION	:=	1.3.1
 
 TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build
@@ -171,9 +176,13 @@ endif
 #---------------------------------------------------------------------------------
 all: $(BUILD)
 
+# D2 (t_b474c6f7): apply the ComicNX-maintained Plutonium patches (dialog
+# surface sizing) before building libpu, so a fresh clone + submodule
+# update reproduces the patched library without moving the gitlink.
 $(BUILD):
 	@[ -d $@ ] || mkdir -p $@
 	@[ -d $(CURDIR)/out ] || mkdir -p $(CURDIR)/out
+	@sh "$(TOPDIR)/tools/apply_plutonium_patch.sh"
 	@$(MAKE) --no-print-directory -C Plutonium -f Makefile
 	@$(MAKE) --no-print-directory -C swurl -f Makefile
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile

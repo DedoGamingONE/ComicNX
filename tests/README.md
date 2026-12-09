@@ -82,3 +82,26 @@ The suite also unit-tests the pure helpers the C8-fix added to
   order is deterministic, thumb/page slots never collide, and every
   extension `extFromUrl()` can write is covered by the probe (review
   finding 2).
+
+## D2: dialog layout geometry (t_b474c6f7)
+
+`test_dialog_layout.cpp` proves the Category-modal fix with coordinates: it
+includes the exact pure computation that ships on-device
+(`Plutonium/Plutonium/include/pu/ui/ui_DialogLayout.hpp`, applied to the
+pinned submodule by `tools/apply_plutonium_patch.sh` — wired into both the
+Makefile and this directory's runner) and asserts that for every real
+in-app dialog the dialog rect, every option rect and every option-text rect
+are fully contained in 1280x720 under conservative font-metric bounds
+(1.0 px/pt advance, 1.5x line height — an over-estimate, so on-device
+containment is strictly stronger), and that the pre-patch 1920x1080
+constants demonstrably violated 1280x720 (root cause).
+
+## run_host_tests.sh — one command for every suite
+
+`tests/run_host_tests.sh` applies the Plutonium patch, then builds and runs
+ALL host suites (pctl gate, dialog layout, site_eh parser) with any C++17
+host compiler and exits non-zero if any suite fails:
+
+```sh
+bash tests/run_host_tests.sh
+```
