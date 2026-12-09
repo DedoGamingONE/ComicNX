@@ -116,45 +116,59 @@ namespace ui {
         this->topText->SetText(topStr);
     }
     void MainLayout::loadPage() {
-        std::string url = web::FORMAT_API;
-        char seperator = '?';
+        // nhentai v2 API endpoints (contract C11 change #1): the legacy
+        // /api/galleries/* paths return HTTP 403 "Use new API". per_page=25
+        // matches the grid page size and is passed explicitly for the two
+        // /galleries endpoints (it also sidesteps the tagged per_page quirk;
+        // tag pagination is server-capped anyway - a degenerate tag reports
+        // num_pages=1, verified live 2026-12-08, so next()/prev() boundaries
+        // keep the UI off the byte-identical pages).
+        std::string url;
         switch(mode) {
-            case model::searchMode::ALL: url+="all"; break;
+            case model::searchMode::ALL:
+                url = web::FORMAT_GALLERIES;
+                url += "?page=";
+                url += std::to_string(page);
+                url += "&per_page=25";
+                break;
             case model::searchMode::SEARCH:
             {
-                url+="search";
-                url+=seperator;
-                url+="query=";
-                url+=searchString;
-                seperator='&';
+                url = web::FORMAT_SEARCH;
+                url += "?query=";
+                url += searchString;
+                url += "&page=";
+                url += std::to_string(page);
                 break;
             }
             case model::searchMode::TAG:{
                 if(searchTag.id >= 0){
-                    url+="tagged";
-                    url+=seperator;
-                    url+="tag_id=";
-                    url+=std::to_string(searchTag.id);
-                    seperator = '&';
+                    url = web::FORMAT_TAGGED;
+                    url += "?tag_id=";
+                    url += std::to_string(searchTag.id);
+                    url += "&page=";
+                    url += std::to_string(page);
+                    url += "&per_page=25";
                 } else {
                     // Manual tag search (issue #5): typed tag names have no tag_id,
                     // so express them with the search query syntax "tag:<name>"
-                    // (spaces are already encoded as '+' by getInput)
-                    url+="search";
-                    url+=seperator;
-                    url+="query=tag:";
-                    url+=searchTag.name;
-                    seperator = '&';
+                    // (spaces are already encoded as '+' by getInput). Verified
+                    // working on the v2 API 2026-12-08: query=tag:neko returns
+                    // tag-filtered results (total 10) distinct from the plain
+                    // full-text search (total 8786).
+                    url = web::FORMAT_SEARCH;
+                    url += "?query=tag:";
+                    url += searchTag.name;
+                    url += "&page=";
+                    url += std::to_string(page);
                 }
                 break;
             }
         }
-        url+=seperator;
-        url+="page=";
-        url+=std::to_string(page);
-        if(popular){
-            url+=seperator;
-            url+="sort=popular";
+        if(popular && mode != model::searchMode::ALL){
+            // v2 sort enum: date|popular|popular-today|popular-week|popular-month
+            // (/galleries has no sort parameter; the ALL-mode toggle is blocked
+            // in showOptions, so this only ever fires for search/tagged)
+            url += "&sort=popular";
         }
         model::page page = web::getComics(url);
 

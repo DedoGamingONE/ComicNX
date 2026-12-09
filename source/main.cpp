@@ -25,7 +25,9 @@ void init(){
 
     PRINTF("INFO: preparing swurl\n");
     SessionManager::initialize();
-    SessionManager::userAgent = "gui-test/0.9.0";
+    // The nhentai v2 API explicitly requests a descriptive User-Agent
+    // (contract C11 change #5); "gui-test/0.9.0" was a leftover.
+    SessionManager::userAgent = "ComicNX/1.2.0 (https://github.com/DedoGamingONE/ComicNX)";
     SessionManager::requestHeaders.insert(
         std::pair<std::string, std::string>(
             "Cache-Control",

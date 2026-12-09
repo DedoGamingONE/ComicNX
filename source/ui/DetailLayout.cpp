@@ -67,9 +67,18 @@ namespace ui {
         this->tagMenu->SetCooldownEnabled(true);
         this->tagMenu->SetSelectedIndex(0);
         PRINTF("INFO: setting local comic...\n");
+        // v2 list items carry no title.pretty/upload_date/tags/per-page
+        // extensions - lazy-fetch the gallery detail on open (contract C11
+        // change #4). Skipped when the comic is already enriched (mediaFType
+        // is filled beyond the list mapper's size-1 thumbnail entry); a failed
+        // fetch simply retries on the next open and the UI degrades gracefully.
+        if(comic.mediaFType.size() <= 1)
+            web::fetchComicDetail(comic);
         this->title->SetText(comic.name);
-        // SetImage takes a texture handle now, not a path
-        this->cover->SetImage(pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile(web::getPath(comic, 1, false))));
+        // SetImage takes a texture handle now, not a path. The cover comes
+        // from the v2 detail endpoint (thumb-CDN hosts); falls back to the
+        // first page when no cover path is known.
+        this->cover->SetImage(pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile(web::getCoverPath(comic))));
         this->tagMenu->ClearItems();
         for(auto tag: comic.tags) {
             MenuItem::Ref item = MenuItem::New(tag.name);
@@ -79,7 +88,11 @@ namespace ui {
             this->tagMenu->AddItem(item);
         }
         this->pages->SetText(std::to_string(comic.pages) + " pages");
-        this->uploadDate->SetText(utl::getRelativeTime(comic.timestamp));
+        // list items have no upload_date; tolerate the unknown case
+        if(comic.timestamp != 0)
+            this->uploadDate->SetText(utl::getRelativeTime(comic.timestamp));
+        else
+            this->uploadDate->SetText("upload date unknown");
         // TextBlock has no GetTextWidth anymore; measure via the render namespace with the block's font
         this->title->SetX(640-(pu::ui::render::GetTextWidth(pu::ui::MakeDefaultFontName(40), this->title->GetText())/2));
         // Cap the cover to the area above the hint bar (y 120..676) and center it there
