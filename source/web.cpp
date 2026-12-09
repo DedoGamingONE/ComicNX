@@ -1,4 +1,6 @@
 #include "web.hpp"
+#include "site.hpp"
+#include "site_eh.hpp"
 
 namespace web {
     model::CLang getLanguage(std::string langName) {
@@ -108,20 +110,27 @@ namespace web {
         PRINTF("INFO: returning page with %lx comics\n", page->comics.size());
         return *page;
     }
+    // Resolve (and download if needed) the local file path for one comic page.
+    // Routes through the comic's site adapter (C8 seam): the adapter produces
+    // the remote URL — for e-hentai that may be a short-TTL signed URL, so it
+    // is downloaded immediately — and the file lands in a per-site cache dir.
+    // page is 1-based; thumb selects the listing thumbnail variant.
     std::string getPath(model::comic comic, int page, bool thumb){
-        std::string path = "sdmc:/switch/ComicNX/comics/" + comic.id + "/";
-        fs::mkpath(path);
-        path+=std::to_string(page);
-        if(thumb) path+="t";
-        path+=fs::getSuffix(comic.mediaFType[page+1]);
+        site::ISiteAdapter *adapter = site::adapterFor((site::SiteId)comic.site);
+        std::string dir = std::string("sdmc:/switch/ComicNX/comics/") +
+                          site::siteDir((site::SiteId)comic.site) + "/" + comic.id + "/";
+        fs::mkpath(dir);
+        std::string url;
+        bool ok = thumb ? adapter->thumbnailUrl(comic, url)
+                        : adapter->pageImageUrl(comic, page, url);
+        if(!ok || url.empty()){
+            PRINTF("ERROR: %s: could not resolve %s URL for comic %s page %d\n",
+                   adapter->name(), thumb ? "thumb" : "page", comic.id.c_str(), page);
+            return "";
+        }
+        std::string path = dir + std::to_string(page) + (thumb ? "t" : "") + site::eh::extFromUrl(url);
         if(fs::fileExists(path))
             return path;
-        std::string url;
-        if(thumb){
-            url = FORMAT_THUMB + comic.mediaId + "/" + std::to_string(page) + "t" + fs::getSuffix(comic.mediaFType[page+1]);
-        } else {
-            url = FORMAT_IMG + comic.mediaId + "/" + std::to_string(page) + fs::getSuffix(comic.mediaFType[page+1]);
-        }
         web::downloadFile(url, path);
         return path;
     }

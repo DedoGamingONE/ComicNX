@@ -90,6 +90,10 @@ namespace fs{
     }
 
     std::string getFlagPath(int cLang) {
+        // CLangStrings only has entries for JP/CN/UK/US; UNKNOWN (and any
+        // out-of-range value) would read past the end — fall back to US
+        if(cLang < 0 || cLang >= (int)(sizeof(model::CLangStrings) / sizeof(model::CLangStrings[0])))
+            cLang = model::CLang::US;
         return "romfs:/" + model::CLangStrings[cLang] + ".png";
     }
 }

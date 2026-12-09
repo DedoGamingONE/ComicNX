@@ -1,6 +1,7 @@
 #include "MainLayout.hpp"
 #include "MainApplication.hpp"
 #include "utl.hpp"
+#include "site.hpp"
 
 extern model::theme theme;
 namespace ui {
@@ -105,43 +106,24 @@ namespace ui {
         this->topText->SetText(topStr);
     }
     void MainLayout::loadPage() {
-        std::string url = web::FORMAT_API;
-        char seperator = '?';
+        // site-agnostic listing fetch through the active site adapter (C8 seam).
+        // empty query = browse "all"; TAG mode searches by tag name (approximates
+        // the old nhentai tag_id lookup; the nhentai legacy API 403s anyway —
+        // see C8-design P7). `popular` is an optional sort hint adapters may ignore.
+        std::string query;
         switch(mode) {
-            case model::searchMode::ALL: url+="all"; break;
-            case model::searchMode::SEARCH:
-            {
-                url+="search";
-                url+=seperator;
-                url+="query=";
-                url+=searchString;
-                seperator='&';
-                break;
-            }
-            case model::searchMode::TAG:{
-                url+="tagged";
-                url+=seperator;
-                url+="tag_id=";
-                url+=std::to_string(searchTag.id);
-                seperator = '&';
-                break;
-            }
+            case model::searchMode::ALL:    break;
+            case model::searchMode::SEARCH: query = searchString; break;
+            case model::searchMode::TAG:    query = searchTag.name; break;
         }
-        url+=seperator;
-        url+="page=";
-        url+=std::to_string(page);
-        if(popular){
-            url+=seperator;
-            url+="sort=popular";
-        }
-        model::page page = web::getComics(url);
-
-        this->maxPage = page.maxPages;
-        this->comics = page.comics;
+        PRINTF("INFO: loading page %d from %s...\n", this->page, site::active()->name());
+        model::page result = site::active()->search(query, this->page, popular);
+        this->maxPage = result.maxPages;
+        this->comics = result.comics;
         displayPage();
     }
     void MainLayout::showOptions() {
-        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tags (TODO)"}, true);
+        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "site", "tags (TODO)"}, true);
         if(opts == -1 || opts == -2) return;
         if(opts == 0) {
             mode = model::searchMode::ALL;
@@ -151,10 +133,21 @@ namespace ui {
             this->mode = model::searchMode::SEARCH;
         } else if(opts == 2) {
             if(mode == 0){
-                mainApp->CreateShowDialog("not possible for all :/", "sadly the nhentai api doesn't allow this...", {"OK"}, true);
+                mainApp->CreateShowDialog("not possible for all", "the active site doesn't allow sorting the 'all' view...", {"OK"}, true);
                 return;
             }
             popular = !popular;
+            page = 1;
+        } else if(opts == 3) {
+            // last option is the dialog's cancel; site choices come before it
+            int st = mainApp->CreateShowDialog("Site", "which site should ComicNX browse?", {"e-hentai", "nhentai", "cancel"}, true);
+            if(st == 0) {
+                site::setActive(site::SITE_EHENTAI);
+            } else if(st == 1) {
+                site::setActive(site::SITE_NHENTAI);
+            } else {
+                return;
+            }
             page = 1;
         }
         loadPage();
