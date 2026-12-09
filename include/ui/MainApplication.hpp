@@ -2,6 +2,7 @@
 
 #include <pu/Plutonium>
 #include "comicnx.hpp"
+#include "net_queue.hpp"
 #include "MainLayout.hpp"
 #include "DetailLayout.hpp"
 #include "ImageLayout.hpp"
@@ -23,5 +24,11 @@ namespace ui {
             PCTLFailLayout::Ref pctlFailLayout;
         private:
             void allow();
+            // D1: per-frame NON-BLOCKING netq completion pump (registered as
+            // a Plutonium render callback). poll() never waits on the
+            // network, so input/render/exit stay responsive while jobs run
+            // on the worker thread; consumers seq-match, so no screen can
+            // consume another's results.
+            void pumpNet();
     };
 }

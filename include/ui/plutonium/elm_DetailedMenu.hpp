@@ -16,7 +16,9 @@
 #include <vector>
 #include <chrono>
 #include <functional>
+#include <map>
 #include "web.hpp"
+#include "net_queue.hpp"
 
 namespace pu::ui::elm
 {
@@ -53,8 +55,18 @@ namespace pu::ui::elm
             void SetSelectedIndex(s32 Index);
             void OnRender(render::Renderer::Ref &Drawer, const s32 X, const s32 Y);
             void OnInput(const u64 Down, const u64 Up, const u64 Held, const pu::ui::TouchPoint Pos);
+            // D1 (t_1f847469): apply one async image result (grid thumbnail
+            // fill). Called by MainLayout::onNetResult via the app's pump.
+            void ApplyImageResult(const netq::Result &res);
         private:
             void ReloadItemRenders();
+            // D1 async thumbnail bookkeeping: pendingThumbs maps netq job
+            // seqs to the item they were enqueued for; results are validated
+            // by seq AND comic-pointer identity, so a page change can never
+            // mis-assign an icon to a different comic.
+            struct PendingThumb { s32 itemIndex; model::comic *comic; };
+            void enqueueThumb(s32 itemIndex);
+            std::map<int, PendingThumb> pendingThumbs;
             bool dtouch;
             s32 x;
             s32 y;

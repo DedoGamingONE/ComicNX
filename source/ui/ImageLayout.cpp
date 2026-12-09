@@ -1,6 +1,7 @@
 #include "ImageLayout.hpp"
 #include "MainApplication.hpp"
 #include "HintBar.hpp"
+#include "net_queue.hpp"
 
 extern model::theme theme;
 namespace ui {
@@ -28,13 +29,38 @@ namespace ui {
         this->Add(pageInfo);
         this->position = 1;
     }
+    // D1 (RC-1): page resolve+download is a netq job now. E-hentai page URLs
+    // need a token-resolution chain (gallery-grid + show-page GETs, paced
+    // ~1 s apart - up to ~66 requests for a long gallery), which used to
+    // block the input/render thread for MINUTES on a slow network. The job
+    // is cache-first: a previously cached page comes back with zero network.
+    void ImageLayout::requestPage() {
+        this->pagePending = true;
+        this->pageInfo->SetText(std::to_string(this->position) + "/" + std::to_string(comic.pages) + "  loading...");
+        this->pageSeq = netq::enqueueImageResolve(comic, this->position, false);
+    }
     void ImageLayout::loadComic() {
         this->position = 1;
-        setImage(web::getPath(comic, this->position, false));
+        this->requestPage();
     }
     void ImageLayout::loadComicEnd() {
         this->position = comic.pages;
-        setImage(web::getPath(comic, this->position, false));
+        this->requestPage();
+    }
+    // D1: netq completion entry (MainApplication::pumpNet, once per frame).
+    // The previously displayed page stays up until the new one lands.
+    void ImageLayout::onNetResult(const netq::Result &res) {
+        if(res.kind != netq::JobKind::IMG_RESOLVE)
+            return;
+        if(!this->pagePending || res.seq != this->pageSeq)
+            return; // stale page turn (user already moved on)
+        this->pagePending = false;
+        if(res.ok && !res.path.empty()) {
+            this->setImage(res.path);
+        } else {
+            // explicit failure (RC-2): visible retry hint, never a silent stall
+            this->pageInfo->SetText(std::to_string(this->position) + "/" + std::to_string(comic.pages) + "  failed - page again to retry");
+        }
     }
     void ImageLayout::setImage(std::string path) {
         // SetImage takes a texture handle now, not a path (it resets w/h to the texture's natural size)
@@ -66,7 +92,7 @@ namespace ui {
     void ImageLayout::next(){
         if(this->position < comic.pages){
             this->position++;
-            setImage(web::getPath(comic, this->position, false));
+            this->requestPage();
         } else {
             mainApp->LoadLayout(mainApp->detailLayout);
         }
@@ -74,7 +100,7 @@ namespace ui {
     void ImageLayout::prev(){
         if(this->position > 1){
             this->position--;
-            setImage(web::getPath(comic, this->position, false));
+            this->requestPage();
         } else {
             mainApp->LoadLayout(mainApp->detailLayout);
         }
@@ -99,5 +125,7 @@ namespace ui {
         if((Down & HidNpadButton_Left) || (Down & HidNpadButton_ZL) || (Down & HidNpadButton_L) || (Down & HidNpadButton_Up)) {
             this->prev();
         }
+        // D1 note: B/back and every page key stay responsive while a page
+        // resolves on the worker (RC-1) — input never waits on the network.
     }
 }

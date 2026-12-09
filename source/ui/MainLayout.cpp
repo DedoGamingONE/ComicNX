@@ -3,6 +3,7 @@
 #include "utl.hpp"
 #include "HintBar.hpp"
 #include "site.hpp"
+#include "net_queue.hpp"
 
 extern model::theme theme;
 namespace ui {
@@ -60,6 +61,9 @@ namespace ui {
         if((Down & HidNpadButton_Left) || (Down & HidNpadButton_ZL) || (Down & HidNpadButton_L)) {
             this->prev();
         }
+        // D1 note: B/exit (and every other key) stays responsive during a
+        // listing fetch because loadPage() only ENQUEUES a netq job - no
+        // network I/O ever runs on this thread (RC-1).
     }
     void MainLayout::next() {
         if (this->page < this->maxPage) {
@@ -89,59 +93,90 @@ namespace ui {
             this->comicMenu->AddItem(new model::comic(comic));
         }
         this->comicMenu->SetSelectedIndex(0);
-        std::string topStr, tmpString;
-        tmpString = searchString;
-        switch(mode) {
-            case model::searchMode::ALL:    topStr+="all";          break;
-            case model::searchMode::SEARCH:{
-                for(long unsigned int i = 0; i < sizeof(tmpString); i++) {
-                    if(tmpString[i] == '+')
-                        tmpString[i] = ' ';
-                }
-                topStr+=tmpString;
-                break;
+        // D1: header via the pure, host-tested builder (searchpath::
+        // listingHeader). The old inline loop iterated sizeof(std::string)
+        // — the STRUCT size — over the query instead of its length (UB past
+        // the NUL); the tested builder is size()-bounded.
+        this->topText->SetText(searchpath::listingHeader(mode, searchString, searchTag, popular, page, maxPage));
+    }
+    // D1 (RC-2): the explicit EMPTY/ERROR line — a failed or empty search is
+    // now VISIBLY different from a successful one (was: silent empty grid).
+    void MainLayout::showStatusLine() {
+        std::string line = searchpath::listingHeader(mode, searchString, searchTag, popular, page, maxPage);
+        if(this->state == ListState::EMPTY) {
+            line += "  [no results]";
+        } else if(this->state == ListState::ERROR) {
+            line += "  [" + searchpath::statusMessage(lastStatus, lastHttpStatus);
+            if(!lastStatusDetail.empty()) {
+                std::string d = lastStatusDetail;
+                if(d.size() > 80) d = d.substr(0, 80) + "..."; // bounded: curl texts can be long
+                line += ": " + d;
             }
-            case model::searchMode::TAG:{
-                topStr+=searchTag.name;
-                break;
-            }
+            line += "]";
         }
-        topStr+=" sort by: ";
-        if(mode!=model::searchMode::ALL && popular) topStr+="popular";
-        else topStr+="date";
-        topStr+=" (page: ";
-        topStr+=std::to_string(page);
-        topStr+="/";
-        topStr+=std::to_string(maxPage);
-        topStr+=")";
-        this->topText->SetText(topStr);
+        line += "  X: options  L/R: page  B: exit";
+        this->topText->SetText(line);
     }
     void MainLayout::loadPage() {
-        // site-agnostic listing fetch through the active site adapter (C8 seam).
-        // The nhentai adapter speaks the v2 API (C11 migration folded into the
-        // seam by this merge), so TAG mode keeps both the tag_id lookup (picked
-        // tags) and the manual "tag:<name>" search syntax (issue #5). `popular`
-        // is an optional sort hint adapters may ignore (blocked for the "all"
-        // browse in showOptions).
-        std::string query;
-        int tagId = -1;
-        switch(mode) {
-            case model::searchMode::ALL:    break;
-            case model::searchMode::SEARCH: query = searchString; break;
-            case model::searchMode::TAG:
-                // picked tag (id >= 0): pass the name AND the id — nhentai uses
-                // its v2 /galleries/tagged endpoint, e-hentai lo-fi searches the
-                // name; manual tag (id < 0, issue #5): the nhentai v2 search
-                // syntax "tag:<name>" (verified live 2026-12-08 in C5/C11).
-                if(searchTag.id >= 0) { query = searchTag.name; tagId = searchTag.id; }
-                else                  { query = "tag:" + searchTag.name; }
-                break;
+        // D1 (RC-1): the listing fetch is ENQUEUED on the netq worker - this
+        // function returns immediately, renders the LOADING state and never
+        // blocks input/exit. The request itself is built by the pure,
+        // host-tested module (searchpath::listingRequestFor): TAG mode keeps
+        // both the tag_id lookup (picked tags) and the manual "tag:<name>"
+        // search syntax (issue #5). `popular` is an optional sort hint
+        // adapters may ignore (blocked for the "all" browse in showOptions).
+        searchpath::listingRequest req = searchpath::listingRequestFor(mode, searchString, searchTag);
+        req.pageNo = page;
+        req.popular = popular;
+        PRINTF("INFO: loading page %d from %s (async)...\n", this->page, site::siteName(site::activeId()));
+        this->state = ListState::LOADING;
+        this->comics.clear();
+        this->comicMenu->ClearItems();
+        // maxPage <= 0 renders "(page: N)" without the total (loading state)
+        this->topText->SetText(searchpath::listingHeader(mode, searchString, searchTag, popular, page, 0) + "  loading...");
+        this->listingSeq = netq::enqueueListing(site::activeId(), req);
+    }
+    // D1: netq completion entry (called by MainApplication::pumpNet once per
+    // frame). LISTING results are seq-matched against the in-flight job:
+    // superseded searches are dropped instead of racing the newest intent.
+    void MainLayout::onNetResult(const netq::Result &res) {
+        if(res.kind == netq::JobKind::LISTING) {
+            if(res.seq != this->listingSeq)
+                return; // stale (superseded by a newer page/search)
+            this->lastStatus = res.page.status;
+            this->lastHttpStatus = res.page.httpStatus;
+            this->lastStatusDetail = res.page.statusDetail;
+            switch(res.page.status) {
+                case model::fetchStatus::OK:
+                    this->comics = res.page.comics;
+                    this->maxPage = res.page.maxPages;
+                    this->state = ListState::RESULTS;
+                    this->displayPage();
+                    break;
+                case model::fetchStatus::NO_RESULTS:
+                    // explicit empty state (RC-2): distinct message, not a
+                    // silent empty grid
+                    this->comics.clear();
+                    this->maxPage = 1;
+                    this->state = ListState::EMPTY;
+                    this->comicMenu->ClearItems();
+                    this->showStatusLine();
+                    break;
+                default:
+                    // RATE_LIMITED / HTTP_ERROR / TRANSPORT_ERROR / PARSE_ERROR:
+                    // explicit error state with the bounded status message
+                    this->comics.clear();
+                    this->state = ListState::ERROR;
+                    this->comicMenu->ClearItems();
+                    this->showStatusLine();
+                    PRINTF("WARN: listing failed: %s\n", searchpath::statusMessage(lastStatus, lastHttpStatus).c_str());
+                    break;
+            }
+            return;
         }
-        PRINTF("INFO: loading page %d from %s...\n", this->page, site::active()->name());
-        model::page result = site::active()->search(query, this->page, popular, tagId);
-        this->maxPage = result.maxPages;
-        this->comics = result.comics;
-        displayPage();
+        // IMG_* results fill the grid's async thumbnails (RichMenu validates
+        // seq + item identity + visible window internally)
+        this->comicMenu->ApplyImageResult(res);
     }
     void MainLayout::showOptions() {
         int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search", "site"}, true);
@@ -205,11 +240,10 @@ namespace ui {
         }
         swkbdClose(&swkbd);
         PRINTF("INFO: swkbd-output: %s\n", tmpstring);
-        for(long unsigned int i = 0; i < sizeof(tmpstring); i++)
-            if(tmpstring[i] == ' ')
-                tmpstring[i] = '+';
-        out = tmpstring;
-        return tmpstring[0] != '\0';
+        // D1: the pure, host-tested normalization (trim + '+' wire encoding +
+        // empty rejection) replaces the old loop that scanned sizeof(tmpstring)
+        // bytes (past the NUL) converting spaces.
+        return searchpath::normalizeInput(tmpstring, out);
     }
     bool MainLayout::search() {
         return getInput(searchString);

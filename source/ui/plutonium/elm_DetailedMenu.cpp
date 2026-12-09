@@ -137,6 +137,8 @@ namespace pu::ui::elm
         this->loadedicons.clear();
         this->loadedrichnames.clear();
         this->loadedrichicons.clear();
+        // D1: items are gone -> their in-flight thumbnail jobs are stale
+        this->pendingThumbs.clear();
     }
 
     void RichMenu::SetCooldownEnabled(bool Cooldown)
@@ -234,7 +236,10 @@ namespace pu::ui::elm
                 s32 ty;
                 if(itm->id.empty()) ty = ((ch - xh) / 2) + cy;
                 else ty = (ch/3) - (xh/2) + cy;
-                if(!itm->mediaId.empty())
+                // D1: null-icon guard — the icon slot is null while the async
+                // thumbnail is in flight (or failed); render the row without
+                // an icon instead of touching a null texture.
+                if(!itm->mediaId.empty() && curicon != nullptr)
                 {
                     float factor = (float)render::GetTextureHeight(curicon)/(float)render::GetTextureWidth(curicon);
                     s32 icw = (this->isize - 10);
@@ -472,11 +477,17 @@ namespace pu::ui::elm
         for(u32 i = 0; i < this->loadednames.size(); i++) render::DeleteTexture(this->loadednames[i]);
         for(u32 i = 0; i < this->loadedicons.size(); i++) render::DeleteTexture(this->loadedicons[i]);
         for(u32 i = 0; i < this->loadedrichnames.size(); i++) render::DeleteTexture(this->loadedrichnames[i]);
-        for(u32 i = 0; i < this->loadedrichicons.size(); i++) render::DeleteTexture(this->loadedrichnames[i]);
+        // D1 bug fix: this loop deleted loadedrichNAME textures (wrong
+        // vector) while leaking every loadedrichICON texture
+        for(u32 i = 0; i < this->loadedrichicons.size(); i++) render::DeleteTexture(this->loadedrichicons[i]);
         this->loadednames.clear();
         this->loadedicons.clear();
         this->loadedrichnames.clear();
         this->loadedrichicons.clear();
+        // D1: the OLD visible window is being rebuilt below; its in-flight
+        // thumbnail jobs are stale (everything visible is re-probed from
+        // cache or re-enqueued, so nothing is lost)
+        this->pendingThumbs.clear();
         s32 its = this->ishow;
         if(its > this->itms.size()) its = this->itms.size();
         if((its + this->fisel) > this->itms.size()) its = this->itms.size() - this->fisel;
@@ -486,9 +497,24 @@ namespace pu::ui::elm
             auto strname = this->itms[i]->name;
             auto tex = render::RenderText(this->basefont, strname, theme.textColor);
             this->loadednames.push_back(tex);
-            /* icon */
-            auto stricon = web::getPath(*itms[i], 1, true);
-            auto icontex = render::LoadImageFromFile(stricon);
+            /* icon (D1: async). The old code ran a BLOCKING web::getPath()
+               resolve+download per visible item ON the render/input thread
+               (up to 5 paced e-hentai GETs per grid movement - minutes of
+               freeze on a slow network). Now: a pure cache probe (local FS,
+               no network); a miss enqueues a netq IMG_RESOLVE job and the
+               slot stays null until ApplyImageResult fills it. Items whose
+               icon is never rendered (the OnRender icon block is guarded by
+               a non-empty mediaId - e-hentai rows carry none) skip the fetch
+               entirely instead of downloading covers nothing displays. */
+            sdl2::Texture icontex = nullptr;
+            if(!itms[i]->mediaId.empty()) {
+                std::string cached = web::findCachedThumb(*itms[i]);
+                if(!cached.empty()) {
+                    icontex = render::LoadImageFromFile(cached);
+                } else {
+                    this->enqueueThumb(i);
+                }
+            }
             this->loadedicons.push_back(icontex);
             /* rich name */
             auto rstrname = this->itms[i]->id;
@@ -499,5 +525,48 @@ namespace pu::ui::elm
             auto ricontex = render::LoadImageFromFile(rstricon);
             this->loadedrichicons.push_back(ricontex);
         }
+    }
+
+    // ---- D1 (t_1f847469): async listing thumbnails ------------------------
+
+    void RichMenu::enqueueThumb(s32 itemIndex)
+    {
+        // The netq worker resolves (+ downloads, cache-first) the listing
+        // thumbnail; the completion arrives at ApplyImageResult. Enqueueing
+        // is a mutex-guarded deque push - never blocks the UI thread.
+        int seq = netq::enqueueImageResolve(*this->itms[itemIndex], 1, true);
+        this->pendingThumbs[seq] = PendingThumb{itemIndex, this->itms[itemIndex]};
+    }
+
+    void RichMenu::ApplyImageResult(const netq::Result &res)
+    {
+        if(res.kind != netq::JobKind::IMG_DOWNLOAD && res.kind != netq::JobKind::IMG_RESOLVE)
+            return;
+        auto it = this->pendingThumbs.find(res.seq);
+        if(it == this->pendingThumbs.end())
+            return; // not ours (stale job or another screen's)
+        PendingThumb pt = it->second;
+        this->pendingThumbs.erase(it);
+        if(!res.ok || res.path.empty())
+            return; // failed: the slot stays null until the next reload
+        // The item must STILL be the same comic (pointer identity: a page
+        // change replaces every itms entry) and inside the visible window.
+        if(pt.itemIndex < 0 || pt.itemIndex >= (s32)this->itms.size())
+            return;
+        if(this->itms[pt.itemIndex] != pt.comic)
+            return;
+        s32 its = this->ishow;
+        if(its > (s32)this->itms.size()) its = (s32)this->itms.size();
+        if(pt.itemIndex < this->fisel || pt.itemIndex >= this->fisel + its)
+            return; // scrolled away; the next reload re-probes the cache
+        s32 slot = pt.itemIndex - this->fisel;
+        if(slot < 0 || slot >= (s32)this->loadedicons.size())
+            return;
+        if(this->loadedicons[slot] != nullptr)
+            return; // already filled
+        sdl2::Texture tex = render::LoadImageFromFile(res.path);
+        if(tex == nullptr)
+            return;
+        this->loadedicons[slot] = tex;
     }
 }

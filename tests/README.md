@@ -1,8 +1,14 @@
 # Host-side tests
 
-`site_eh_test` unit-tests the E-Hentai lo-fi parser (`source/site_eh.cpp`) —
-the exact C++ that ships on the Switch. The parser module is pure std C++
-(no libnx/swurl/Plutonium), so it builds and runs on any host toolchain.
+Four host-side suites, all pure C++17 + std (no libnx/swurl/Plutonium on the
+tested paths — the exact code that ships on the Switch):
+
+| suite | checks | covers |
+|---|---|---|
+| `site_eh_test` | 533 | E-Hentai lo-fi parser + C8-fix pacing/cache helpers |
+| `search_path_test` | 87 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse |
+| `net_queue_test` | 27 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown |
+| `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |
 
 ## Run
 
@@ -13,6 +19,18 @@ mkdir -p build
 g++ -std=c++17 -Wall -I include -I tests/host_stub \
     tests/site_eh_test.cpp source/site_eh.cpp -o build/site_eh_test
 ./build/site_eh_test tests/fixtures
+
+g++ -std=c++17 -Wall -I include -I tests/host_stub \
+    tests/search_path_test.cpp source/search_path.cpp source/site_eh.cpp \
+    -o build/search_path_test
+./build/search_path_test tests/fixtures
+
+g++ -std=c++17 -Wall -I include -I tests/host_stub \
+    tests/net_queue_test.cpp source/net_queue.cpp source/search_path.cpp \
+    source/site_eh.cpp -o build/net_queue_test
+./build/net_queue_test
+
+bash tests/run_host_tests.sh   # pctl gate
 ```
 
 Exit code 0 = all checks passed. `tests/host_stub/pu/ui/ui_Types.hpp` is a
@@ -20,16 +38,20 @@ minimal stand-in for Plutonium's UI types so `model.hpp` compiles off-device.
 
 ## Fixtures
 
-`tests/fixtures/*.html` are verbatim anonymous captures of live
-`e-hentai.org` lo-fi pages from 2026-12-08 (C8-design card t_82f50250,
-evidence probes P4/P5 re-verified on the C8-impl branch), frozen for
-determinism:
+`tests/fixtures/*` are verbatim anonymous captures of LIVE API responses,
+frozen for determinism (all re-verified by sha256 on 2026-12-09):
 
-| file | sha256 |
-|---|---|
-| lofi_search.html  | 9190dd556f0bece597b07e90f892f72f0232c67fabb91dff5b62cb5c861c5a95 |
-| lofi_gallery.html | 71d88ece88ed3b8a931ac4b96e1f0635bab97e0a21af2ffefef45c6b0ce8df70 |
-| lofi_show1.html   | 7f1dbbce60bcd141567d3861624d32711259c9b06ed18d7fd1d229165393081e |
+| file | sha256 | source |
+|---|---|---|
+| lofi_search.html  | 204af803c6f4884486d409bab0450e4003d1c688791813f4391883cb20ab4e0b | e-hentai.org lo-fi search |
+| lofi_gallery.html | 71d88ece88ed3b8a931ac4b96e1f0635bab97e0a21af2ffefef45c6b0ce8df70 | e-hentai.org lo-fi gallery grid |
+| lofi_show1.html   | 7f1dbbce60bcd141567d3861624d32711259c9b06ed18d7fd1d229165393081e | e-hentai.org lo-fi show page |
+| eh_lofi_tag_yuri.html | 347ee3c35a5881f11fe45d55766ba16ff7c1974ec91ccab439e5dcfeaf049555 | e-hentai.org `tag:yuri` lo-fi search (D1, 2026-12-09) |
+| eh_lofi_empty.html | eda57c9f47ff23d442ca903d274df06476cb58e20ba435a83c2c051a313c311c | e-hentai.org lo-fi search, zero results (D1, 2026-12-09) |
+| nh_search_yuri.json | f0a436ef6d1eea14b62297d162c041bc6d6388ca319d811a1d4b41a95db23a32 | nhentai.net `/api/v2/search?q=yuri` (D1, 2026-12-09) |
+| nh_search_empty.json | f2cac67499dbb54c4fdd83d7ef901ccd2aed20db2c5904792b324cb94a711e24 | nhentai.net `/api/v2/search`, zero results (D1, 2026-12-09) |
+| nh_tagged.json | 4269b29ead89fece5f4623038f118ed8473bd7e7714d5e7e4b7c109066c15b20 | nhentai.net `/api/v2/galleries/tagged` (D1, 2026-12-09) |
+| nh_detail.json | 14cf1953f0cac4fcbc3f7386bb5a62ac159a8cce760e4d0e23ed1819bd3bed53 | nhentai.net `/api/v2/galleries/{id}` (D1, 2026-12-09) |
 
 Known expected values baked into the tests (cross-checked with Python
 `calendar.timegm` and the live pages): first fixture row gid `4390306`,

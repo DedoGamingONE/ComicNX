@@ -1,6 +1,7 @@
 #pragma once
 
 #include <pu/Plutonium>
+#include "net_queue.hpp"
 
 using namespace pu::ui::elm;
 namespace ui {
@@ -13,6 +14,9 @@ namespace ui {
             void onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos);
             void next();
             void prev();
+            // D1: netq completion entry (MainApplication::pumpNet calls this
+            // once per frame). Seq-matched: stale page turns are dropped.
+            void onNetResult(const netq::Result &res);
         private:
             const s32 wSpace = 1280;
             // 720 minus the 44px hint bar: an image scaled within this space and
@@ -23,6 +27,10 @@ namespace ui {
             s32 imgHeight;
             int position;
             bool isFlipped = false;
+            // D1 async page state
+            int pageSeq = 0;
+            bool pagePending = false;
+            void requestPage();
             void setImage(std::string path);
             void fixLayout();
             Image::Ref image;

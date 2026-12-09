@@ -2,6 +2,11 @@
 #include "MainApplication.hpp"
 #include "utl.hpp"
 #include "HintBar.hpp"
+#include "site.hpp"
+#include "search_path.hpp"
+#include "web.hpp"
+#include "fs.hpp"
+#include "net_queue.hpp"
 
 extern model::theme theme;
 
@@ -62,23 +67,54 @@ namespace ui {
         if(Down & HidNpadButton_B) {
             mainApp->LoadLayout(mainApp->mainLayout);
         }
+        // D1 note: B/back stays responsive while the detail fetch or cover
+        // download is in flight — both are netq jobs now (RC-1).
     }
     void DetailLayout::showComicDetail() {
         this->tagMenu->SetCooldownEnabled(true);
         this->tagMenu->SetSelectedIndex(0);
         PRINTF("INFO: setting local comic...\n");
+        // D1 (RC-1): the detail fetch and the cover download are netq jobs
+        // now — this renders the list-derived data IMMEDIATELY and enriches
+        // when the worker delivers. A failed fetch degrades to the list data
+        // (the old behavior) instead of blocking the UI thread for minutes.
+        this->detailPending = false;
+        this->coverPending = false;
+        this->refreshTexts();
+        // SetImage takes a texture handle now, not a path. Placeholder until
+        // the async cover lands (cache hit loads synchronously in
+        // enqueueCover - a local FS probe, no network).
+        this->cover->SetImage(pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/shrek.png")));
+        this->rebuildTagMenu();
         // v2 list items carry no title.pretty/upload_date/tags/per-page
         // extensions - lazy-fetch the gallery detail on open (contract C11
         // change #4). Skipped when the comic is already enriched (mediaFType
-        // is filled beyond the list mapper's size-1 thumbnail entry); a failed
-        // fetch simply retries on the next open and the UI degrades gracefully.
-        if(comic.mediaFType.size() <= 1)
-            web::fetchComicDetail(comic);
-        this->title->SetText(comic.name);
-        // SetImage takes a texture handle now, not a path. The cover comes
-        // from the v2 detail endpoint (thumb-CDN hosts); falls back to the
-        // first page when no cover path is known.
-        this->cover->SetImage(pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile(web::getCoverPath(comic))));
+        // is filled beyond the list mapper's size-1 thumbnail entry);
+        // e-hentai comics carry everything the lo-fi listing gave them and
+        // have no detail endpoint, so no job is enqueued for them.
+        if(comic.mediaFType.size() <= 1 && comic.site == (int)site::SITE_NHENTAI && !comic.id.empty()) {
+            this->detailPending = true;
+            this->detailSeq = netq::enqueueDetail(comic);
+        }
+        // cover: cache hit -> load now; otherwise enqueue (when the cover
+        // path only becomes known after the detail fetch, the DETAIL branch
+        // re-invokes this)
+        this->enqueueCover();
+    }
+    // D1: text fields from whatever is known RIGHT NOW (list data or a
+    // previous enrichment) - never blocks, never waits for the network.
+    void DetailLayout::refreshTexts() {
+        this->title->SetText(comic.name.empty() ? std::string("loading...") : comic.name);
+        // TextBlock has no GetTextWidth anymore; measure via the render namespace with the block's font
+        this->title->SetX(640-(pu::ui::render::GetTextWidth(pu::ui::MakeDefaultFontName(40), this->title->GetText())/2));
+        this->pages->SetText(comic.pages > 0 ? (std::to_string(comic.pages) + " pages") : std::string("pages unknown"));
+        // list items have no upload_date; tolerate the unknown case
+        if(comic.timestamp != 0)
+            this->uploadDate->SetText(utl::getRelativeTime(comic.timestamp));
+        else
+            this->uploadDate->SetText("upload date unknown");
+    }
+    void DetailLayout::rebuildTagMenu() {
         this->tagMenu->ClearItems();
         for(auto tag: comic.tags) {
             MenuItem::Ref item = MenuItem::New(tag.name);
@@ -87,14 +123,51 @@ namespace ui {
             item->AddOnKey(std::bind(&DetailLayout::onItemClick, this));
             this->tagMenu->AddItem(item);
         }
-        this->pages->SetText(std::to_string(comic.pages) + " pages");
-        // list items have no upload_date; tolerate the unknown case
-        if(comic.timestamp != 0)
-            this->uploadDate->SetText(utl::getRelativeTime(comic.timestamp));
-        else
-            this->uploadDate->SetText("upload date unknown");
-        // TextBlock has no GetTextWidth anymore; measure via the render namespace with the block's font
-        this->title->SetX(640-(pu::ui::render::GetTextWidth(pu::ui::MakeDefaultFontName(40), this->title->GetText())/2));
+    }
+    // D1: cover resolution WITHOUT blocking I/O: cache hits load directly
+    // (local FS probe), misses become netq image jobs. Cover sources, in
+    // order: v2 detail coverPath (THUMB CDN hosts), the e-hentai listing
+    // cover URL (ehgt.org, no resolution needed), then the legacy
+    // first-page-as-cover fallback (needs the detail-filled mediaFType).
+    void DetailLayout::enqueueCover() {
+        if(this->coverPending)
+            return; // one cover job per open
+        std::string dir = std::string("sdmc:/switch/ComicNX/comics/") +
+                          site::siteDir((site::SiteId)comic.site) + "/" + comic.id + "/";
+        if(!comic.coverPath.empty()) {
+            std::string cached = web::findCachedCover(comic);
+            if(!cached.empty()) {
+                this->setCoverImage(cached);
+                return;
+            }
+            fs::mkpath(dir);
+            std::string local = dir + "cover" + fs::getSuffix((int)searchpath::getFtype(comic.coverPath));
+            this->coverPending = true;
+            this->coverSeq = netq::enqueueImageDownload(searchpath::FORMAT_THUMB + comic.coverPath, local, (site::SiteId)comic.site);
+            return;
+        }
+        if(!comic.thumb.empty()) {
+            std::string local = dir + "cover" + site::eh::extFromUrl(comic.thumb);
+            if(fs::fileExists(local)) {
+                this->setCoverImage(local);
+                return;
+            }
+            fs::mkpath(dir);
+            this->coverPending = true;
+            this->coverSeq = netq::enqueueImageDownload(comic.thumb, local, (site::SiteId)comic.site);
+            return;
+        }
+        if(!comic.mediaId.empty() && comic.mediaFType.size() > 1) {
+            // legacy fallback: first page as cover (resolution chain)
+            this->coverPending = true;
+            this->coverSeq = netq::enqueueImageResolve(comic, 1, false);
+            return;
+        }
+        // no cover source yet (e.g. nhentai list item before its detail
+        // lands): the placeholder stays; the DETAIL branch re-invokes this
+    }
+    void DetailLayout::setCoverImage(const std::string &path) {
+        this->cover->SetImage(pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile(path)));
         // Cap the cover to the area above the hint bar (y 120..676) and center it there
         if(this->cover->GetWidth() > 556) {
             this->cover->SetHeight((cover->GetHeight()*556)/this->cover->GetWidth());
@@ -106,6 +179,34 @@ namespace ui {
         }
         this->cover->SetX(340-(cover->GetWidth()/2));
         this->cover->SetY(398-(cover->GetHeight()/2));
+    }
+    // D1: netq completion entry (MainApplication::pumpNet, once per frame).
+    void DetailLayout::onNetResult(const netq::Result &res) {
+        if(res.kind == netq::JobKind::DETAIL) {
+            if(!this->detailPending || res.seq != this->detailSeq)
+                return; // stale or not ours
+            this->detailPending = false;
+            if(res.ok) {
+                // merge the worker-side enrichment into the global comic
+                // (detail wins where present; list data stays as fallback)
+                searchpath::mergeComicDetail(comic, res.comic);
+                this->refreshTexts();
+                this->rebuildTagMenu();
+            } else {
+                // degrade: keep the list-derived data (old failure behavior)
+                PRINTF("INFO: detail fetch degraded for %s (keeping list data)\n", comic.id.c_str());
+            }
+            // the cover path may have just become known
+            this->enqueueCover();
+            return;
+        }
+        if((res.kind == netq::JobKind::IMG_DOWNLOAD || res.kind == netq::JobKind::IMG_RESOLVE) &&
+           this->coverPending && res.seq == this->coverSeq) {
+            this->coverPending = false;
+            if(res.ok && !res.path.empty() && fs::fileExists(res.path))
+                this->setCoverImage(res.path);
+            return;
+        }
     }
     void DetailLayout::onItemClick() {
         model::tag tag = comic.tags[this->tagMenu->GetSelectedIndex()];

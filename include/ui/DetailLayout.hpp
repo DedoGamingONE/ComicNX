@@ -1,6 +1,7 @@
 #pragma once
 
 #include <pu/Plutonium>
+#include "net_queue.hpp"
 
 using namespace pu::ui::elm;
 namespace ui {
@@ -10,8 +11,16 @@ namespace ui {
             PU_SMART_CTOR(DetailLayout)
             void onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos);
             void showComicDetail();
+            // D1: netq completion entry (MainApplication::pumpNet calls this
+            // once per frame). Seq-matched: stale results are dropped here.
+            void onNetResult(const netq::Result &res);
         private:
             void onItemClick();
+            // D1 async helpers
+            void refreshTexts();
+            void rebuildTagMenu();
+            void enqueueCover();
+            void setCoverImage(const std::string &path);
             Rectangle::Ref topBarRect;
             Rectangle::Ref focusRect;
             Image::Ref cover;
@@ -20,5 +29,10 @@ namespace ui {
             TextBlock::Ref pages;
             TextBlock::Ref uploadDate;
             Menu::Ref tagMenu;
+            // D1 async state (per open)
+            int detailSeq = 0;
+            int coverSeq = 0;
+            bool detailPending = false;
+            bool coverPending = false;
     };
 }

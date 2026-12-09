@@ -2,6 +2,8 @@
 
 #include <pu/Plutonium>
 #include "model.hpp"
+#include "net_queue.hpp"
+#include "search_path.hpp"
 #include "ui/plutonium/elm_DetailedMenu.hpp"
 
 using namespace pu::ui::elm;
@@ -11,13 +13,24 @@ namespace ui {
             MainLayout();
             PU_SMART_CTOR(MainLayout)
             void onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos);
+            // D1 (RC-1): the listing fetch is ENQUEUED on the netq worker —
+            // this returns immediately and renders a LOADING state; the
+            // result arrives via onNetResult() (never a blocked UI thread).
             void loadPage();
             void tagSearch();
+            // D1: completion-pump entry (MainApplication::pumpNet calls this
+            // once per frame). Seq-matched: superseded/stale results are
+            // dropped here; IMG_* results fill the grid's RichMenu thumbs.
+            void onNetResult(const netq::Result &res);
         private:
+            // D1 (RC-2): explicit listing states — the grid can no longer
+            // fail silently. EMPTY and ERROR each render their own message
+            // instead of a page indistinguishable from "no results".
+            enum class ListState { LOADING, RESULTS, EMPTY, ERROR };
             void next();
             void prev();
             void displayPage();
-            void openSelectedComic();
+            void showStatusLine();
             void showOptions();
             bool search();
             bool getInput(std::string &out);
@@ -31,5 +44,11 @@ namespace ui {
             model::searchMode mode = model::searchMode::ALL;
             int page = 1, maxPage = 1;
             bool popular = false;
+            // D1 async listing state
+            ListState state = ListState::LOADING;
+            int listingSeq = 0;                        // seq of the in-flight listing job
+            model::fetchStatus lastStatus = model::fetchStatus::OK;
+            long lastHttpStatus = 0;
+            std::string lastStatusDetail;
     };
 }

@@ -1,6 +1,7 @@
 #include "MainApplication.hpp"
 #include "model.hpp"
 #include "pctl.hpp"
+#include "net_queue.hpp"
 
 extern model::theme theme;
 namespace ui {
@@ -17,6 +18,12 @@ namespace ui {
         this->imageLayout->SetOnInput(std::bind(&ImageLayout::onInput, this->imageLayout, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
         this->pctlFailLayout = PCTLFailLayout::New();
         this->pctlFailLayout->SetOnInput(std::bind(&PCTLFailLayout::onInput, this->pctlFailLayout, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
+
+        // D1 (RC-1): the completion pump runs once per Plutonium render frame
+        // (render callbacks fire before element rendering, UI thread). It
+        // only ENQUEUES nothing and POLLS non-blocking - all network I/O
+        // happens on the netq worker thread.
+        this->AddRenderCallback(std::bind(&MainApplication::pumpNet, this));
 
         checkPermission();
     }
@@ -41,5 +48,25 @@ namespace ui {
         this->LoadLayout(this->mainLayout);
         PRINTF("INFO: loading page\n");
         this->mainLayout->loadPage();
+    }
+
+    // D1: route completed netq jobs to the layouts that own them. Every
+    // consumer seq-matches (and pointer-validates), so routing a result to
+    // more layouts than enqueued it is safe - non-owners drop it.
+    void MainApplication::pumpNet() {
+        netq::Result res;
+        while (netq::poll(netq::JobKind::LISTING, res))
+            this->mainLayout->onNetResult(res);
+        while (netq::poll(netq::JobKind::DETAIL, res))
+            this->detailLayout->onNetResult(res);
+        while (netq::poll(netq::JobKind::IMG_DOWNLOAD, res)) {
+            this->mainLayout->onNetResult(res);   // grid thumbnail fills
+            this->detailLayout->onNetResult(res); // cover fills
+        }
+        while (netq::poll(netq::JobKind::IMG_RESOLVE, res)) {
+            this->mainLayout->onNetResult(res);   // grid thumbnail resolution
+            this->detailLayout->onNetResult(res); // first-page cover fallback
+            this->imageLayout->onNetResult(res);  // reader pages
+        }
     }
 }
