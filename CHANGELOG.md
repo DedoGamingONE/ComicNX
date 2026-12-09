@@ -1,0 +1,106 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Commit references are short SHAs from this repository's `master` history
+(github.com/DedoGamingONE/ComicNX).
+
+## [Unreleased] — fork revival
+
+Fork-revival work merged to `master` in December 2026. No release has been
+cut yet; the app version in the Makefile is still `1.2.0`.
+
+### Added
+
+- **Second site: E-Hentai** (issue #8) — e-hentai's anonymous lo-fi surface
+  behind a per-site adapter seam (`site::ISiteAdapter`), switchable at any
+  time from the options dialog (`site`); e-hentai is the default site.
+  Includes client-side request pacing (~1 req/s) and cache-first page reads.
+  Merged at `470d380706` (implementation `27f69ec`, pacing/cache-first fix
+  `d2cef6c`).
+- **Manual tag search** (issue #5) — type any tag name with the software
+  keyboard from the category dialog (`tag-search`); typed tags have no
+  tag_id and are queried with the `tag:<name>` search syntax. `f09bc7bc`
+- **On-screen button hints** (original issue HookedBehemoth/ComicNX#6) —
+  a hint bar at the bottom of every screen lists the buttons usable on the
+  current screen (plain-ASCII labels, since Plutonium fonts cannot render
+  the Switch's private-use-area button glyphs). `f59d13e8`
+- **Host-side unit tests** (`tests/`) — the parental-controls gate decision
+  logic and the E-Hentai lo-fi parser build and run off-device with any
+  C++17 host compiler (see `tests/README.md`, `tests/run_host_tests.sh`).
+  Landed with the C8/C10 work above.
+- **Optional nhentai API key** — if `sdmc:/switch/ComicNX/api_key.txt`
+  exists, its contents are sent as the sanctioned `Authorization: Key ***
+  header on API requests. Landed with `69b27097`.
+
+### Fixed
+
+- **Homepage fix: nhentai v2 API parser** (issue #11) — the legacy
+  `nhentai.net/api/galleries/*` endpoints were retired by e-hentai (HTTP
+  403 "Use new API"), breaking the homepage. The parser was migrated to
+  the [nhentai v2 API](https://nhentai.net/api/v2/docs): endpoint remap,
+  guarded list/detail mapper split, lazy gallery-detail fetch on open
+  (fixing an out-of-bounds `getPath()` media-type access), extension-derived
+  file types with WEBP support, cover images from the thumb CDN hosts, 429
+  retry-later handling and a descriptive User-Agent. `69b27097`
+- **Parental-controls false-positive block** (issue #10) — the old check
+  showed the fail screen whenever `pctlauthShow()` returned any error,
+  including applet launch failures under CFW. The gate was rewritten
+  fail-open and stage-separated (`47543e9`): it blocks only when
+  restrictions are provably enabled, not temporarily unlocked, and the
+  auth applet completed normally with an error verdict, logging every step
+  to stderr and `sdmc:/switch/ComicNX/pctl_debug.log`. Review follow-up
+  `efb0a4c` made a *failed* temporary-unlock query fail open as well
+  (decision extracted to the pure, host-tested `pctl_gate.hpp`). Merged
+  at `827519a075`.
+- **Layout sizing** — every layout is now sized to the 720p renderer
+  surface (1280x720) so Center/Right/Down alignment matches the actual
+  drawing area instead of Plutonium's 1920x1080 container defaults.
+  `89ac5d7`
+
+### Changed
+
+- **Build revived on the modern toolchain** (B1) — builds clean with
+  devkitA64 r30 / gcc 16.1 / libnx 4.12: swurl vendored in-tree at pinned
+  SHA `dc6435f` (skyformat99/Swurl mirror; the atlasnx org is gone) and
+  dropped as a submodule, Plutonium bumped `008d0fa` -> `c98c7e1` (current
+  XorTroll master), Makefile fixed (Plutonium/swurl built from the outer
+  Makefile; static-link order so harfbuzz/zlib/bz2/mbedtls follow their
+  consumers), renderer/app adapted to current Plutonium APIs (explicit
+  1280x720 `RendererInitOptions`, texture handles, `HidNpadButton_*`
+  input). `e8ab754a`
+- **README** — fork-revival note added and HookedBehemoth credited.
+  `9716f4a`
+
+## [1.2.0] - 2019-10-17
+
+Original releases by HookedBehemoth, kept brief. Tag `v1.2.0` = `51e03e8`.
+
+- Lazy loading of pages (`25c1d7a`)
+- Image flipping (rotate) in the reader (`e53b69a`)
+- Plutonium and swurl added as submodules; rich menu extracted out of the
+  Plutonium fork (`207a975`)
+
+## [1.1.0] - 2019-09-12
+
+Tag `v1.1.0` = `39a4e66`.
+
+- Parental-controls check (`39a4e66`)
+- Crash fixes: swkbd crashes (`3bc0ea8`), crash when page is empty
+  (`b222b36`)
+- libpu update and build-procedure refresh (`c67fe4c`)
+
+## [1.0.0] - 2019-08-17
+
+Tag `1.0.0` = `84716da`.
+
+- First release after the full rewrite/refactor (rewrite branch merged at
+  `bd314fc`)
+- Language added to the tag list (`84716da`)
+
+### Pre-1.0
+
+Early development by HookedBehemoth from the initial commit (`547a865`,
+2019-08-11); early tags `v0.4-beta`/`v0.4.0-beta` (`4f7fd9a`, 2019-08-13)
+and `0.8.0` (`e0d83d8`, 2019-08-14).
