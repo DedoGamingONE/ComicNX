@@ -43,3 +43,20 @@ The live end-to-end behavior (cursor replay across pages, grid-page token
 fetching with clamp detection, short-TTL signed URL resolution + download)
 was additionally verified against the live site on 2026-12-08 — see the
 branch's commit message for the probe transcript summary.
+
+## C8-fix coverage (t_c1af1465)
+
+The suite also unit-tests the pure helpers the C8-fix added to
+`source/site_eh.cpp` (no fixtures needed):
+
+* **pacing** — `throttleSleepMicroseconds()`: the exact sleep decision both
+  `HttpAdapterBase::throttle()` and the new `ISiteAdapter::pace()` seam use,
+  including a simulated open-gallery flow proving the signed image GET from
+  `web::downloadFile()` is paced behind show/grid-page resolution instead of
+  firing back-to-back (review finding 1).
+* **cache-first** — `cacheExtensions()` / `cacheCandidates()` /
+  `findCachedPath()`: the lookup strategy `web::getPath()` now runs BEFORE
+  any remote URL resolution — cached pages/thumbs are found offline, probe
+  order is deterministic, thumb/page slots never collide, and every
+  extension `extFromUrl()` can write is covered by the probe (review
+  finding 2).

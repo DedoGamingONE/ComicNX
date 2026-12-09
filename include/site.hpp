@@ -35,6 +35,14 @@ namespace site {
         virtual bool thumbnailUrl(model::comic& comic, std::string& urlOut) = 0;
         // client-side throttle this adapter must observe between successive requests
         virtual double minRequestIntervalSeconds() = 0;
+        // Block until the next outbound request is legal under
+        // minRequestIntervalSeconds(). The adapter's own httpGet() calls the
+        // throttle internally; requests the adapter does NOT issue itself —
+        // notably the short-TTL signed image GET that web::downloadFile()
+        // fires after pageImageUrl() resolved it — must call pace() too, so
+        // resolution and download can never run back-to-back (C8-fix review
+        // finding 1). Default: no-op for adapters that don't pace.
+        virtual void pace() {}
     };
 
     // stable adapter instances; adapterFor never returns null (falls back to e-hentai)

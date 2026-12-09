@@ -111,15 +111,29 @@ namespace web {
         return *page;
     }
     // Resolve (and download if needed) the local file path for one comic page.
-    // Routes through the comic's site adapter (C8 seam): the adapter produces
-    // the remote URL — for e-hentai that may be a short-TTL signed URL, so it
-    // is downloaded immediately — and the file lands in a per-site cache dir.
-    // page is 1-based; thumb selects the listing thumbnail variant.
+    // CACHE-FIRST (C8-fix review finding 2): the per-site cache is probed
+    // BEFORE any remote URL resolution. For e-hentai a page URL is expensive
+    // to resolve (a gallery-grid GET plus a show-page GET), and a previously
+    // cached page must come back with zero network requests so it stays
+    // usable offline. The cached file's extension is only known after URL
+    // resolution, so the probe tries every image extension the app
+    // recognizes for the slot's filename base (site::eh::cacheCandidates).
+    // Routing otherwise still goes through the comic's site adapter (C8
+    // seam): the adapter produces the remote URL — for e-hentai that may be
+    // a short-TTL signed URL, so it is downloaded immediately (and paced by
+    // the adapter's throttle — see downloadFile) — and the file lands in a
+    // per-site cache dir. page is 1-based; thumb selects the listing
+    // thumbnail variant.
     std::string getPath(model::comic comic, int page, bool thumb){
         site::ISiteAdapter *adapter = site::adapterFor((site::SiteId)comic.site);
         std::string dir = std::string("sdmc:/switch/ComicNX/comics/") +
                           site::siteDir((site::SiteId)comic.site) + "/" + comic.id + "/";
         fs::mkpath(dir);
+        // cache hit -> return without touching the network at all
+        std::string base = std::to_string(page) + (thumb ? "t" : "");
+        std::string cached = site::eh::findCachedPath(dir, base, fs::fileExists);
+        if(!cached.empty())
+            return cached;
         std::string url;
         bool ok = thumb ? adapter->thumbnailUrl(comic, url)
                         : adapter->pageImageUrl(comic, page, url);
@@ -128,16 +142,22 @@ namespace web {
                    adapter->name(), thumb ? "thumb" : "page", comic.id.c_str(), page);
             return "";
         }
-        std::string path = dir + std::to_string(page) + (thumb ? "t" : "") + site::eh::extFromUrl(url);
-        if(fs::fileExists(path))
-            return path;
-        web::downloadFile(url, path);
+        std::string path = dir + base + site::eh::extFromUrl(url);
+        web::downloadFile(url, path, (site::SiteId)comic.site);
         return path;
     }
-    bool downloadFile(std::string url, std::string fileName){
+    bool downloadFile(std::string url, std::string fileName, site::SiteId siteId){
         if(fs::fileExists(fileName)){
             return false;
         }
+        // C8-fix review finding 1: pace the image GET with the site adapter's
+        // throttle BEFORE issuing it. The throttle state is per-adapter and
+        // shared with the adapter's own httpGet(), so a signed e-hentai image
+        // URL downloaded right after show-page resolution waits out the
+        // remainder of minRequestIntervalSeconds() instead of firing
+        // back-to-back. The wait is far below the signed-URL TTL, so
+        // resolve-then-download-immediately semantics are preserved.
+        site::adapterFor(siteId)->pace();
         PRINTF("INFO: downloading %s to %s...\n", url.c_str(), fileName.c_str());
         swurl::WebRequest * request = new swurl::WebRequest(url.c_str());
         PRINTF("INFO: finished making response");

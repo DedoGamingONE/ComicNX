@@ -48,7 +48,11 @@ const char* siteDir(SiteId id)  { return id == SITE_EHENTAI ? "ehentai" : "nhent
 namespace {
 
 // shared throttle + synchronous GET plumbing (swurl blocks; the app's UI thread
-// already blocks on web::getComics/downloadFile, so this is consistent)
+// already blocks on web::getComics/downloadFile, so this is consistent).
+// The throttle decision itself lives in the pure, host-unit-tested
+// eh::throttleSleepMicroseconds(); pace() exposes it so requests the adapter
+// does not issue itself (web::downloadFile's signed image GET) are paced by
+// the SAME per-adapter state — C8-fix review finding 1.
 class HttpAdapterBase : public ISiteAdapter {
     public:
         void throttle() {
@@ -57,13 +61,16 @@ class HttpAdapterBase : public ISiteAdapter {
             auto now = std::chrono::steady_clock::now();
             if (_lastRequest.time_since_epoch().count() != 0) {
                 double elapsed = std::chrono::duration<double>(now - _lastRequest).count();
-                if (elapsed < interval) {
-                    long us = (long)((interval - elapsed) * 1000000.0) + 1000;
+                long long us = eh::throttleSleepMicroseconds(elapsed, interval);
+                if (us > 0)
                     svcSleepThread((u64)us * 1000ULL);
-                }
             }
             _lastRequest = std::chrono::steady_clock::now();
         }
+        // ISiteAdapter seam: block until the next outbound request is legal.
+        // web::downloadFile() calls this before its swurl GET so the image
+        // download shares this adapter's throttle state with httpGet().
+        void pace() override { throttle(); }
         bool httpGet(const std::string& url, std::string& bodyOut) {
             throttle();
             swurl::WebRequest* request = new swurl::WebRequest(url);

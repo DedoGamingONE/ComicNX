@@ -14,6 +14,7 @@
 
 #include <cstdio>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -143,6 +144,130 @@ int main(int argc, char** argv) {
           "decodeEntities wrong: %s", site::eh::decodeEntities("a&amp;b&#039;c&#x27;d&quot;e&lt;f&gt;g").c_str());
     CHECK(site::eh::decodeEntities("plain") == "plain", "decodeEntities mangled plain text");
     CHECK(site::eh::trim("  x  ") == "x", "trim wrong");
+
+    // ---- C8-fix (t_c1af1465): pacing + cache-first helpers ----------------
+    // The pure decisions that HttpAdapterBase::throttle()/pace() and
+    // web::getPath()/web::downloadFile() now share. This runs the exact
+    // host-compilable code that ships on the Switch (source/site_eh.cpp).
+
+    // -- pacing decision (review finding 1) ---------------------------------
+    // unthrottled adapters (interval <= 0) never sleep
+    CHECK(site::eh::throttleSleepMicroseconds(0.0, 0.0) == 0, "nhentai-style interval 0 must not sleep");
+    CHECK(site::eh::throttleSleepMicroseconds(0.0, -1.0) == 0, "negative interval must not sleep");
+    // first request / interval already elapsed -> go now
+    CHECK(site::eh::throttleSleepMicroseconds(5.0, 1.0) == 0, "elapsed past interval must not sleep");
+    CHECK(site::eh::throttleSleepMicroseconds(1.0, 1.0) == 0, "exactly at the interval must not sleep");
+    // exact replica of the original on-device formula: floor + 1000us slack
+    CHECK(site::eh::throttleSleepMicroseconds(0.0, 1.0) == 1001000, "fresh-request sleep wrong");
+    CHECK(site::eh::throttleSleepMicroseconds(0.5, 1.0) == 501000, "mid-interval sleep wrong");
+    CHECK(site::eh::throttleSleepMicroseconds(0.25, 2.0) == 1751000, "2s-interval sleep wrong");
+    // sub-millisecond remainder still yields the 1ms slack (never 0 mid-interval)
+    long long tiny = site::eh::throttleSleepMicroseconds(0.9999999, 1.0);
+    CHECK(tiny > 0 && tiny <= 1001, "near-boundary sleep out of range: %lld", tiny);
+
+    // Simulated e-hentai open-gallery flow, paced with the shipped decision
+    // (EhAdapter interval = 1.0s). Attempts are the moments the app fires a
+    // request: listing GET, grid-page GET, show-page GET, then the signed
+    // image GET from web::downloadFile IMMEDIATELY after resolution returned
+    // the URL — the back-to-back case the review flagged. The throttle state
+    // is shared, so effective issue times must end up >= 1s apart.
+    {
+        const double interval = 1.0;
+        double attempts[] = {0.0, 0.4, 1.2, 2.31}; // listing, grid, show, image
+        double lastStart = -1e9;                   // adapter starts with "no request yet"
+        std::vector<double> starts;
+        for (int i = 0; i < 4; i++) {
+            double us = (double)site::eh::throttleSleepMicroseconds(attempts[i] - lastStart, interval);
+            starts.push_back(attempts[i] + us / 1e6);
+            lastStart = starts.back(); // throttle() re-reads the clock after sleeping
+        }
+        for (int i = 1; i < 4; i++) {
+            CHECK(starts[i] >= starts[i - 1] + interval - 1e-9,
+                  "request %d issued %f s after %d, below the %f s interval",
+                  i, starts[i] - starts[i - 1], i - 1, interval);
+            CHECK(starts[i] >= attempts[i] - 1e-9, "request %d issued before its attempt", i);
+        }
+        // the image GET must actually WAIT behind the show-page GET (pre-fix
+        // it fired at 2.31, only 0.31s after the show page) — and the wait
+        // stays far below the ~10 min signed-URL TTL
+        CHECK(starts[3] - starts[2] >= interval - 1e-9, "image GET not paced behind show-page GET");
+        CHECK(starts[3] - attempts[3] > 0.5, "image GET did not wait out the interval");
+        // sparse usage is never slowed down
+        double sparse[] = {0.0, 5.0};
+        double last2 = -1e9;
+        bool sparseOk = true;
+        for (int i = 0; i < 2; i++) {
+            double us = (double)site::eh::throttleSleepMicroseconds(sparse[i] - last2, interval);
+            if (us != 0) sparseOk = false;
+            last2 = sparse[i] + us / 1e6;
+        }
+        CHECK(sparseOk, "pacing delayed a request that was already past the interval");
+    }
+
+    // -- cache-first lookup (review finding 2) ------------------------------
+    {
+        const std::string dir = "sdmc:/switch/ComicNX/comics/ehentai/4390306/";
+        // candidate naming + deterministic probe order
+        std::vector<std::string> cands = site::eh::cacheCandidates(dir, "12");
+        CHECK(cands.size() == site::eh::cacheExtensions().size(), "candidate count != extension count");
+        CHECK(cands.size() == 5, "expected 5 probe extensions, got %zu", cands.size());
+        CHECK(cands[0] == dir + "12.jpg", "candidate[0] = %s", cands[0].c_str());
+        CHECK(cands[1] == dir + "12.jpeg", "candidate[1] = %s", cands[1].c_str());
+        CHECK(cands[2] == dir + "12.png", "candidate[2] = %s", cands[2].c_str());
+        CHECK(cands[3] == dir + "12.gif", "candidate[3] = %s", cands[3].c_str());
+        CHECK(cands[4] == dir + "12.webp", "candidate[4] = %s", cands[4].c_str());
+        // dir without a trailing '/' gets one appended (same candidates)
+        std::vector<std::string> candsNoSlash =
+            site::eh::cacheCandidates(dir.substr(0, dir.size() - 1), "12");
+        CHECK(candsNoSlash == cands, "trailing-slash handling changed the candidates");
+        // thumbnail slot ("3t") must not collide with page slot ("3")
+        std::vector<std::string> thumbCands = site::eh::cacheCandidates(dir, "3t");
+        CHECK(thumbCands[0] == dir + "3t.jpg", "thumb candidate[0] = %s", thumbCands[0].c_str());
+
+        // write-path/read-path consistency: EVERY extension extFromUrl can
+        // emit (the name downloads are written under) must be probed, or a
+        // cached file could become unreachable. Guards against future drift.
+        const char* probeUrls[] = {"https://a.example/b.jpg", "https://a.example/b.png",
+                                   "https://a.example/b.gif", "https://a.example/b.webp",
+                                   "https://a.example/noext"};
+        for (size_t i = 0; i < sizeof(probeUrls) / sizeof(probeUrls[0]); i++) {
+            std::string ext = site::eh::extFromUrl(probeUrls[i]);
+            bool covered = false;
+            for (size_t k = 0; k < site::eh::cacheExtensions().size(); k++)
+                if (site::eh::cacheExtensions()[k] == ext) covered = true;
+            CHECK(covered, "extFromUrl can emit %s but the cache probe misses it", ext.c_str());
+        }
+
+        // EH pages cache as .webp: the lookup must find it WITHOUT any URL
+        // resolution — this is the offline / repeat-open case
+        std::set<std::string> webpOnly = {dir + "12.webp"};
+        auto existsWebp = [&webpOnly](const std::string& p) { return webpOnly.count(p) > 0; };
+        CHECK(site::eh::findCachedPath(dir, "12", existsWebp) == dir + "12.webp",
+              "cached webp page not found cache-first");
+        // a cached thumbnail must not satisfy a full-page request, and vice versa
+        std::set<std::string> thumbOnly = {dir + "1t.webp"};
+        auto existsThumb = [&thumbOnly](const std::string& p) { return thumbOnly.count(p) > 0; };
+        CHECK(site::eh::findCachedPath(dir, "1", existsThumb).empty(),
+              "thumbnail file leaked into the page lookup");
+        CHECK(site::eh::findCachedPath(dir, "1t", existsWebp).empty(),
+              "page file leaked into the thumbnail lookup");
+        // deterministic order: with several files present, the first probe
+        // extension that exists wins (jpg before webp)
+        std::set<std::string> multi = {dir + "12.webp", dir + "12.jpg"};
+        auto existsMulti = [&multi](const std::string& p) { return multi.count(p) > 0; };
+        CHECK(site::eh::findCachedPath(dir, "12", existsMulti) == dir + "12.jpg",
+              "probe order is not deterministic");
+        // legacy .jpeg alias is honored
+        std::set<std::string> jpegOnly = {dir + "12.jpeg"};
+        auto existsJpeg = [&jpegOnly](const std::string& p) { return jpegOnly.count(p) > 0; };
+        CHECK(site::eh::findCachedPath(dir, "12", existsJpeg) == dir + "12.jpeg",
+              "legacy .jpeg cache file not found");
+        // nothing cached -> empty string (caller proceeds to resolve + download)
+        std::set<std::string> none;
+        auto existsNone = [&none](const std::string& p) { return none.count(p) > 0; };
+        CHECK(site::eh::findCachedPath(dir, "12", existsNone).empty(),
+              "findCachedPath invented a hit on an empty cache");
+    }
 
     printf("%s: %d checks, %d failures\n", g_failures ? "FAILED" : "PASSED", g_checks, g_failures);
     return g_failures ? 1 : 0;

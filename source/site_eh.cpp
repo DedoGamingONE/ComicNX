@@ -390,4 +390,35 @@ bool parseShowPageImage(const std::string& html, std::string& urlOut) {
     return urlOut.find("http") == 0;
 }
 
+// ---- C8-fix (t_c1af1465): pure pacing + cache-lookup helpers -------------
+// (declarations + rationale in include/site_eh.hpp; unit-tested on the host
+// by tests/site_eh_test.cpp — this module is the host-compilable one)
+
+long long throttleSleepMicroseconds(double elapsedSeconds,
+                                    double minIntervalSeconds) {
+    if (minIntervalSeconds <= 0.0) return 0;          // adapter unthrottled
+    if (elapsedSeconds >= minIntervalSeconds) return 0; // interval already elapsed
+    // exact replica of the original HttpAdapterBase::throttle() formula:
+    // truncating cast + 1000us slack, so on-device sleep behavior is unchanged
+    return (long long)((minIntervalSeconds - elapsedSeconds) * 1000000.0) + 1000;
+}
+
+const std::vector<std::string>& cacheExtensions() {
+    // deterministic probe order; must stay a subset of the image formats the
+    // app can render (model::FType: JPG/PNG/GIF/WEBP) plus the .jpeg alias
+    static const std::vector<std::string> EXT = {".jpg", ".jpeg", ".png", ".gif", ".webp"};
+    return EXT;
+}
+
+std::vector<std::string> cacheCandidates(const std::string& dir,
+                                         const std::string& base) {
+    std::string d = dir;
+    if (!d.empty() && d[d.size() - 1] != '/') d += '/';
+    std::vector<std::string> out;
+    const std::vector<std::string>& exts = cacheExtensions();
+    out.reserve(exts.size());
+    for (size_t i = 0; i < exts.size(); i++)
+        out.push_back(d + base + exts[i]);
+    return out;
+}
 }}
