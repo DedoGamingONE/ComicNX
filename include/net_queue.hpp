@@ -1,0 +1,111 @@
+#pragma once
+
+// Asynchronous network job queue (D1, card t_1f847469 — RC-1 fix).
+//
+// Root cause: every network op used to run synchronously on Plutonium's
+// single UI/input/render thread (swurl's curl_easy_perform with NO timeouts),
+// so a stalled connection froze input, rendering and exit for minutes. This
+// module moves ALL network I/O to one worker thread:
+//
+//   * the UI thread only ENQUESUES jobs and POLLS completions (non-blocking);
+//   * listings get supersede semantics — a new listing request purges every
+//     pending job, so the newest user intent always wins and the queue can
+//     never lag behind rapid navigation;
+//   * completions carry the parsed outcome (model::page / enriched comic /
+//     local path) plus an explicit transport/HTTP status, so failures surface
+//     as ERROR/EMPTY states instead of silent empty pages (RC-2);
+//   * an abort flag lets shutdown() cut an in-flight transfer short (wired
+//     into swurl's curl progress callback on the device), keeping exit
+//     snappy instead of waiting out a bounded-but-long timeout.
+//
+// The queue mechanics below are pure C++17 (thread/mutex/deque) with the
+// actual I/O injected as an Executor — the device wires the swurl-backed
+// executor in main.cpp; the host tests (tests/net_queue_test.cpp) wire a
+// fake and prove supersede, non-blocking poll, error surfacing and snappy
+// shutdown without any device dependencies.
+//
+// THREADING INVARIANT: only the worker thread calls the Executor (so all
+// adapter/pacing state stays worker-side); only the main thread enqueues and
+// polls. Only the layout that owns a JobKind polls that kind — Plutonium
+// runs render callbacks for the ACTIVE layout only, so kind-level filtering
+// can never steal another screen's results.
+
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <thread>
+
+#include "model.hpp"
+#include "search_path.hpp"
+#include "site.hpp"
+
+namespace netq {
+
+    enum class JobKind {
+        LISTING,        // search/browse listing fetch (MainLayout)
+        DETAIL,         // nhentai gallery detail fetch (DetailLayout)
+        IMG_DOWNLOAD,   // plain paced GET of a resolved URL to a file (covers, grid thumbs)
+        IMG_RESOLVE     // full web::getPath flow: adapter URL resolution + download (reader pages)
+    };
+
+    struct Job {
+        JobKind kind = JobKind::LISTING;
+        int seq = 0;                       // monotonic; consumers match results against it
+        site::SiteId site = site::SITE_NHENTAI;
+        searchpath::listingRequest req;    // LISTING
+        model::comic comic;                // DETAIL / IMG_*
+        int page = 1;                      // IMG_RESOLVE
+        bool thumb = false;                // IMG_RESOLVE
+        std::string url;                   // IMG_DOWNLOAD
+        std::string localPath;             // IMG_DOWNLOAD
+    };
+
+    struct Result {
+        JobKind kind = JobKind::LISTING;
+        int seq = 0;
+        bool ok = false;                   // job-level success
+        long httpStatus = 0;               // 0 = no HTTP response (transport failure)
+        std::string transportError;        // curl-level failure text (empty = none)
+        model::page page;                  // LISTING: parsed listing (status set)
+        model::comic comic;                // DETAIL: enriched comic
+        std::string path;                  // IMG_*: local file path on success
+    };
+
+    // Runs ONLY on the worker thread. The device executor performs the real
+    // I/O (adapters + swurl with bounded timeouts); tests use a fake.
+    using Executor = std::function<Result(const Job&)>;
+
+    // Starts the worker thread. `exec` must be set before the first enqueue.
+    void init(Executor exec);
+    // Stops accepting work, raises the abort flag (cuts in-flight transfers
+    // short via the swurl progress hook) and joins the worker. Bounded and
+    // snappy: exit must not wait out full transfer timeouts.
+    void shutdown();
+    bool running();
+    // True once shutdown() was called — the device wires this into
+    // swurl::SessionManager::shouldAbort so curl_easy_perform returns early.
+    bool abortRequested();
+
+    // ---- enqueue (main thread) -------------------------------------------
+    // Each returns the job seq the consumer should wait for.
+    // enqueueListing PURGES every pending job: the newest browse/search
+    // intent supersedes all queued background work (priority semantics).
+    int enqueueListing(site::SiteId siteId, const searchpath::listingRequest& req);
+    int enqueueDetail(model::comic comic);
+    int enqueueImageDownload(const std::string& url, const std::string& localPath, site::SiteId siteId);
+    int enqueueImageResolve(model::comic comic, int page, bool thumb);
+
+    // ---- completion polling (main thread, NON-BLOCKING) -------------------
+    // Pops the first completed result of `kind`; false when none is ready.
+    // Never blocks: the UI calls this once per frame from a Plutonium render
+    // callback. Consumers discard results whose seq they don't wait for.
+    bool poll(JobKind kind, Result& out);
+
+    // ---- inspection (tests) ------------------------------------------------
+    size_t pendingCount();   // queued-but-not-started jobs
+    size_t doneCount();      // completed-but-unpolled results
+
+}

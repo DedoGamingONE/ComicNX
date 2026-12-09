@@ -43,9 +43,24 @@ namespace model{
         // web::getPath uses it to pick the right adapter for URL resolution
         int site = 0;
     };
+    // D1 (t_1f847469): explicit listing-fetch outcome. RC-2 root cause: every
+    // failure mode (transport error, 429/4xx/5xx, unparseable body) used to
+    // collapse into a silently empty page, so a failed search was
+    // indistinguishable from "no results". Producers MUST set status;
+    // consumers branch on it (searchpath::classifyFetch).
+    enum class fetchStatus {
+        OK,               // 200 + parsed payload (comics non-empty)
+        NO_RESULTS,       // 200 + valid but empty envelope
+        RATE_LIMITED,     // HTTP 429
+        HTTP_ERROR,       // other non-200 HTTP status
+        TRANSPORT_ERROR,  // curl-level failure: timeout/DNS/reset/abort
+        PARSE_ERROR       // 200 but body unparseable / error document
+    };
     struct page {
         std::vector<model::comic> comics;
         int maxPages = 1;
+        fetchStatus status = fetchStatus::OK;
+        std::string statusDetail; // optional detail (e.g. curl error text), for logs/UI
     };
     struct theme {
         pu::ui::Color textColor, hoverColor, background, tagBg;
