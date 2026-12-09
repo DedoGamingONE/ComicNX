@@ -1,4 +1,5 @@
 #include "pctl.hpp"
+#include "pctl_gate.hpp"
 #include "fs.hpp"
 #include <stdio.h>
 #include <string.h>
@@ -27,6 +28,13 @@
  *
  * - pctlExit() runs right after the pc-service queries (before the applet
  *   challenge), matching the direction of the author's own rewrite branch.
+ *
+ * - C10 fix (card t_5faf9b8f): a FAILED pctlIsRestrictionTemporaryUnlocked()
+ *   query is treated as "state unproven" (fail open with a distinct log
+ *   reason), NOT as a successful false - otherwise a later error verdict
+ *   could Block although condition 3 above was never proven. The decision
+ *   lives in the pure pctl_gate.hpp helper (host-tested in
+ *   tests/test_pctl_gate.cpp) and runGate() calls exactly that helper.
  */
 
 namespace pctl {
@@ -134,13 +142,28 @@ GateVerdict runGate() {
 
     bool temp_unlocked = false;
     rc = pctlIsRestrictionTemporaryUnlocked(&temp_unlocked);
-    logLine("IsRestrictionTemporaryUnlocked %s unlocked=%d",
-            fmtResult(rc_buf, sizeof(rc_buf), rc), temp_unlocked ? 1 : 0);
-    if (R_SUCCEEDED(rc) && temp_unlocked) {
+    // C10 fix (t_5faf9b8f): a FAILED query must not fall through as if it
+    // had reported false - "not temporarily unlocked" would then be
+    // unproven and a later error verdict could Block. Decide via the pure
+    // helper (host-tested in tests/test_pctl_gate.cpp); the out-param is
+    // ignored on failure, so a stale value cannot influence the verdict.
+    TempUnlockDecision unlock_decision = decideTempUnlock(R_SUCCEEDED(rc), temp_unlocked);
+    if (unlock_decision == TempUnlockDecision::QueryFailedAllow) {
+        logLine("IsRestrictionTemporaryUnlocked FAILED %s -> VERDICT=ALLOW reason=temp-unlock-query-failed (fail-open; not-unlocked state unproven)",
+                fmtResult(rc_buf, sizeof(rc_buf), rc));
+        // The pc session is not needed by the applet challenge; close it now.
+        pctlExit();
+        return GateVerdict::Allow;
+    }
+    logLine("IsRestrictionTemporaryUnlocked ok unlocked=%d", temp_unlocked ? 1 : 0);
+    if (unlock_decision == TempUnlockDecision::UnlockedAllow) {
         logLine("VERDICT=ALLOW reason=restrictions-temporarily-unlocked");
         pctlExit();
         return GateVerdict::Allow;
     }
+    // ProvenLockedProceed: the query succeeded and reported false, so the
+    // "not temporarily unlocked" condition is proven and the PIN challenge
+    // below is the only remaining path to a Block.
 
     // The pc session is not needed by the applet challenge; close it now
     // (this also matches the author's rewrite branch).
