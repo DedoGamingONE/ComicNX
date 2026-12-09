@@ -1,5 +1,6 @@
 #include "MainApplication.hpp"
 #include "model.hpp"
+#include "pctl.hpp"
 
 extern model::theme theme;
 namespace ui {
@@ -21,22 +22,18 @@ namespace ui {
     }
     
     void MainApplication::checkPermission() {
-        pctlInitialize();
-        Result rc;
-        bool pcactive = false;
-        rc = pctlIsRestrictionEnabled(&pcactive);
-        if(R_SUCCEEDED(rc) && pcactive) {
-            rc = pctlauthShow(true);
-            if(R_SUCCEEDED(rc)) {
-                allow();
-            } else {
-                this->LoadLayout(this->pctlFailLayout);
-            }
+        // Parental-controls gate (issue #10, card C10). The old inline check
+        // treated every pctlauthShow() error - including applet launch
+        // failures and the "no PIN registered" applet crash - as a user
+        // rejection and showed the false "not permitted" screen. The gate in
+        // source/pctl.cpp is fail-open, stage-separated and fully logged
+        // (stderr + sdmc:/switch/ComicNX/pctl_debug.log); it blocks only on a
+        // genuine failed PIN challenge.
+        if(pctl::runGate() == pctl::GateVerdict::Block) {
+            this->LoadLayout(this->pctlFailLayout);
         } else {
             allow();
         }
-        printf("rc: %d\npcactive: %s", rc, pcactive ? "true" : "false");
-        pctlExit();
     }
 
     void MainApplication::allow() {
