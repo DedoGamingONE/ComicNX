@@ -37,6 +37,20 @@ namespace swurl {
             static std::function<void(WebRequest *)> onCompleted;
             static std::function<void(WebRequest *, std::string)> onError;
 
+            // ---- D1 (t_1f847469, RC-1): bounded transfer limits -------------
+            // makeRequest() used to set NO timeout at all (curl defaults to
+            // UNLIMITED), so a stalled connection blocked the calling thread
+            // until the OS TCP stack gave up - minutes-scale freezes of the
+            // whole UI. Every transfer is now bounded; app code can retune.
+            static long connectTimeoutSeconds; // CURLOPT_CONNECTTIMEOUT (default 10)
+            static long totalTimeoutSeconds;   // CURLOPT_TIMEOUT (default 90)
+            static long lowSpeedLimitBytes;    // CURLOPT_LOW_SPEED_LIMIT (default 1024; 0 = off)
+            static long lowSpeedSeconds;       // CURLOPT_LOW_SPEED_TIME (default 20)
+            // Polled from the curl progress callback; returning true aborts
+            // the transfer. netq::shutdown() wires this so exit cuts an
+            // in-flight request short instead of waiting out the timeouts.
+            static std::function<bool()> shouldAbort;
+
             static void initialize();
             static void dealloc();
             static void makeRequest(WebRequest * request);

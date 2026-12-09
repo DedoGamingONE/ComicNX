@@ -4,30 +4,30 @@
 #include <Swurl.hpp>
 #include "fs.hpp"
 #include "site.hpp"
-#include "rapidjson/rapidjson.h"
-#include "rapidjson/document.h"
-#include "rapidjson/stringbuffer.h"
+#include "model.hpp"
 
-using namespace rapidjson;
+// Device-side fetch plumbing — see source/web.cpp for the D1 (t_1f847469)
+// notes. All PURE logic (URL builders, JSON mappers, response
+// classification, display-header derivation) lives in search_path.hpp now,
+// host-unit-tested against recorded live API responses. What stays here is
+// the swurl/filesystem edge — and per D1 every entry point runs ONLY on the
+// netq worker thread, never on the UI/input/render thread.
 namespace web {
-    // CDN hosts (verified 2026-12-08 still serving the v2 path formats, HTTP 206:
-    // t.nhentai.net/galleries/<media_id>/thumb.webp, .../thumb.jpg.webp, .../cover.jpg;
-    // i.nhentai.net/galleries/<media_id>/<n>.jpg). The sanctioned alternative is
-    // GET /api/v2/config -> image_servers i1-i4 / thumb_servers t1-t4; the old
-    // unnumbered hosts are kept per the C11 design contract (minimal change).
-    // NOTE: cover.jpg is served by the THUMB hosts — i.nhentai.net drops the
-    // connection on cover paths (3/3 probe failures), so covers use FORMAT_THUMB.
-    static std::string FORMAT_THUMB = "https://t.nhentai.net/galleries/";
-    static std::string FORMAT_IMG = "https://i.nhentai.net/galleries/";
-    // nhentai v2 API (https://nhentai.net/api/v2/docs). The legacy /api/galleries/*
-    // paths are dead: HTTP 403 "Use new API https://nhentai.net/api/v2/docs".
-    // Query strings are appended by the caller (see MainLayout::loadPage).
-    static std::string FORMAT_API_V2 = "https://nhentai.net/api/v2/";
-    static std::string FORMAT_GALLERIES = "https://nhentai.net/api/v2/galleries";   // list; detail = FORMAT_GALLERIES + "/" + id
-    static std::string FORMAT_SEARCH = "https://nhentai.net/api/v2/search";         // ?query=&page=&sort=date|popular|...
-    static std::string FORMAT_TAGGED = "https://nhentai.net/api/v2/galleries/tagged"; // ?tag_id=&page=&per_page=
+    // Fetch a listing URL. The returned page carries an EXPLICIT fetchStatus
+    // (RC-2: transport error / 429 / other non-200 / parse failure / empty
+    // envelope are all distinct — no more silent empty pages).
     model::page getComics(std::string url);
+    // Resolve (and download if needed) one comic page's local path.
+    // CACHE-FIRST (C8-fix); may issue paced GETs (e-hentai resolution chains).
     std::string getPath(model::comic comic, int page, bool thumb);
+    // D1 pure cache probes (NO network): the local path when the listing
+    // thumbnail / detail cover is already cached, "" otherwise. The UI uses
+    // these to decide sync-load vs async-fetch without ever blocking I/O.
+    std::string findCachedThumb(model::comic comic);
+    std::string findCachedCover(model::comic comic);
+    // LEGACY (pre-D1 synchronous cover resolve+download). Kept for call
+    // sites that predate the async UI; new code uses findCachedCover +
+    // netq image jobs instead.
     std::string getCoverPath(model::comic comic);
     bool fetchComicDetail(model::comic &comic);
     // Downloads url to fileName. `site` selects the adapter whose

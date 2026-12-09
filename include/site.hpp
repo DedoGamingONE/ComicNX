@@ -54,4 +54,8 @@ namespace site {
     ISiteAdapter* adapterFor(SiteId id);
     ISiteAdapter* active();
     void setActive(SiteId id);
+    // D1: the active site's id (the UI enqueues netq jobs per site; pointer
+    // identity against adapterFor() also works, but an explicit id keeps the
+    // enqueue sites honest).
+    SiteId activeId();
 }

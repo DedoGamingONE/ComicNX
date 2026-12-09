@@ -26,6 +26,14 @@ namespace swurl {
             std::map<std::string, std::string> headers;
             std::string rawResponseHeader;
             std::string rawResponseBody;
-            long statusCode;
+            // D1 (t_1f847469, RC-2): DEFINITELY initialized now - 0 means "no
+            // HTTP response was received" (a curl-level transport failure).
+            // Before this fix the field was left UNINITIALIZED on the error
+            // path and callers read garbage as an HTTP status (UB + silent
+            // empty pages).
+            long statusCode = 0;
+            // D1 (RC-2): curl-level failure text (e.g. "Operation timedout
+            // after 0 bytes received"); empty when the transport succeeded.
+            std::string transportError;
     };
 }

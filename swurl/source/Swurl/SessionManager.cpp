@@ -34,6 +34,15 @@ namespace swurl {
     std::function<void(WebRequest *)> SessionManager::onCompleted;
     std::function<void(WebRequest *, std::string)> SessionManager::onError;
 
+    // D1 (t_1f847469, RC-1): bounded-transfer defaults. The old code set no
+    // timeout at all (curl default = unlimited); these bound every transfer
+    // so a stalled connection can never freeze the app for minutes.
+    long SessionManager::connectTimeoutSeconds = 10;
+    long SessionManager::totalTimeoutSeconds = 90;
+    long SessionManager::lowSpeedLimitBytes = 1024;
+    long SessionManager::lowSpeedSeconds = 20;
+    std::function<bool()> SessionManager::shouldAbort;
+
     void SessionManager::initialize() {
         socketInitializeDefault();
         curl_global_init(CURL_GLOBAL_ALL);
@@ -85,10 +94,27 @@ namespace swurl {
         curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
         curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, _progress);
         curl_easy_setopt(curl, CURLOPT_XFERINFODATA, (void *) request);
+        // D1 (t_1f847469, RC-1): bounded transfer + thread safety. The old
+        // code set NO timeout (curl default = unlimited), so a stalled
+        // connection blocked the calling thread for minutes. NOSIGNAL keeps
+        // curl safe on the netq worker thread (no per-request SIGALRM).
+        curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, connectTimeoutSeconds);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, totalTimeoutSeconds);
+        if(lowSpeedLimitBytes > 0) {
+            curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, lowSpeedLimitBytes);
+            curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, lowSpeedSeconds);
+        }
 
         CURLcode res = curl_easy_perform(curl);
         if (res != CURLE_OK) {
-            onError(request, string(curl_easy_strerror(res)));
+            // D1 (RC-2): explicit transport failure - statusCode stays 0
+            // ("no HTTP response") instead of being left uninitialized (the
+            // old error path never assigned it: callers read garbage), and
+            // the curl error text is preserved for the UI/log.
+            request->response.statusCode = 0;
+            request->response.transportError = string(curl_easy_strerror(res));
+            onError(request, request->response.transportError);
 
             curl_easy_cleanup(curl);
             curl_slist_free_all(headers);
@@ -158,6 +184,13 @@ namespace swurl {
     }
 
     size_t SessionManager::_progress(WebRequest * request, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal, curl_off_t ulnow) {
+        // D1 (RC-1): abort hook - netq::shutdown() sets shouldAbort so an
+        // in-flight transfer is cut short on exit instead of waiting out the
+        // bounded (but potentially long) transfer timeouts. Returning
+        // non-zero aborts the transfer (CURLE_ABORTED_BY_FUNC).
+        if (shouldAbort && shouldAbort()) {
+            return 1;
+        }
         auto progress = (double) dlnow / (double) dltotal;
         if (onProgressChanged) {
             onProgressChanged(request, progress);

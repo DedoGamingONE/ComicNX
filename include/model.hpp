@@ -61,6 +61,9 @@ namespace model{
         int maxPages = 1;
         fetchStatus status = fetchStatus::OK;
         std::string statusDetail; // optional detail (e.g. curl error text), for logs/UI
+        // D1: the HTTP status the page was fetched with (0 = no HTTP response,
+        // i.e. transport failure). UI error lines use it via statusMessage().
+        long httpStatus = 0;
     };
     struct theme {
         pu::ui::Color textColor, hoverColor, background, tagBg;

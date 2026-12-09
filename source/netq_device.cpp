@@ -1,0 +1,74 @@
+// Device executor for the async network queue — see netq_device.hpp.
+// Runs ONLY on the netq worker thread: every call below may block (bounded
+// swurl transfers, paced e-hentai resolution chains) without touching the
+// UI/input/render thread (D1 RC-1).
+#include "netq_device.hpp"
+#include "web.hpp"
+#include "site.hpp"
+#include "search_path.hpp"
+#include "fs.hpp"
+#include <Swurl.hpp>
+
+namespace netq_device {
+
+    netq::Result executor(const netq::Job& job) {
+        netq::Result res;
+        res.kind = job.kind;
+        res.seq = job.seq;
+        switch (job.kind) {
+        case netq::JobKind::LISTING: {
+            // The adapter does the fetch (URL builders + parse + explicit
+            // classification all live in the host-tested pure modules now).
+            model::page p = site::adapterFor(job.site)->search(
+                job.req.query, job.req.pageNo, job.req.popular, job.req.tagId);
+            res.page = p;
+            res.httpStatus = p.httpStatus;
+            res.transportError = p.statusDetail;
+            // job-level ok = a usable listing arrived; NO_RESULTS is a
+            // SUCCESSFUL fetch with an empty envelope — consumers branch on
+            // page.status, not on ok (RC-2: the two must stay distinguishable).
+            res.ok = (p.status == model::fetchStatus::OK);
+            break;
+        }
+        case netq::JobKind::DETAIL: {
+            // fetchComicDetail mutates its comic argument in place and
+            // returns false for e-hentai comics (no detail endpoint) and on
+            // any fetch/parse failure — the UI treats false as "degrade to
+            // the list-derived data", exactly the pre-D1 behavior, minus the
+            // blocked input thread.
+            model::comic c = job.comic;
+            res.ok = web::fetchComicDetail(c);
+            res.comic = c;
+            break;
+        }
+        case netq::JobKind::IMG_DOWNLOAD: {
+            // downloadFile paces via the site adapter's throttle and returns
+            // false when the file already exists (cache hit) — verify by
+            // existence either way, so a cached file counts as success.
+            web::downloadFile(job.url, job.localPath, job.site);
+            bool exists = fs::fileExists(job.localPath);
+            res.ok = exists;
+            res.path = exists ? job.localPath : std::string();
+            break;
+        }
+        case netq::JobKind::IMG_RESOLVE: {
+            // full cache-first resolve chain (adapter URL resolution +
+            // immediate paced download for short-TTL signed URLs)
+            std::string p = web::getPath(job.comic, job.page, job.thumb);
+            res.ok = !p.empty();
+            res.path = p;
+            break;
+        }
+        }
+        return res;
+    }
+
+    void init() {
+        netq::init(executor);
+        // D1 (RC-1): snappy exit — netq::shutdown() raises the abort flag
+        // and swurl's curl progress hook cuts any in-flight transfer short
+        // (CURLE_ABORTED_BY_FUNC) instead of waiting out the bounded but
+        // potentially long transfer timeouts.
+        swurl::SessionManager::shouldAbort = []() { return netq::abortRequested(); };
+    }
+}

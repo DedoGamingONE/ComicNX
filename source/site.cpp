@@ -29,6 +29,7 @@
 #include "site.hpp"
 #include "site_eh.hpp"
 #include "web.hpp"
+#include "search_path.hpp"
 #include "fs.hpp"
 #include "comicnx.hpp"
 
@@ -73,15 +74,34 @@ class HttpAdapterBase : public ISiteAdapter {
         // web::downloadFile() calls this before its swurl GET so the image
         // download shares this adapter's throttle state with httpGet().
         void pace() override { throttle(); }
-        bool httpGet(const std::string& url, std::string& bodyOut) {
+        // D1 (RC-2): raw GET carrying the FULL transport outcome. Callers
+        // need to distinguish transport failure / 429 / other non-200 /
+        // parseable body — the old bool+body contract collapsed all of those
+        // into "false". Runs on the netq worker thread; throttle included.
+        struct RawGet {
+            bool transportOk = false;
+            long status = 0;
+            std::string transportError;
+            std::string body;
+        };
+        RawGet httpGetRaw(const std::string& url) {
             throttle();
             swurl::WebRequest* request = new swurl::WebRequest(url);
             swurl::SessionManager::makeRequest(request);
-            long status = request->response.statusCode;
-            bodyOut = request->response.rawResponseBody;
+            RawGet r;
+            r.transportOk = request->response.transportError.empty();
+            r.status = request->response.statusCode;
+            r.transportError = request->response.transportError;
+            r.body = request->response.rawResponseBody;
             delete request; // makeRequest has returned; swurl keeps no ref past it
-            if (status != 200) {
-                PRINTF("WARN: %s: GET %s -> %ld\n", name(), url.c_str(), status);
+            return r;
+        }
+        bool httpGet(const std::string& url, std::string& bodyOut) {
+            RawGet r = httpGetRaw(url);
+            bodyOut = r.body;
+            if (!r.transportOk || r.status != 200) {
+                PRINTF("WARN: %s: GET %s -> transport_ok=%d status=%ld %s\n",
+                       name(), url.c_str(), (int)r.transportOk, r.status, r.transportError.c_str());
                 return false;
             }
             return true;
@@ -104,39 +124,18 @@ class NhentaiAdapter : public HttpAdapterBase {
         const char* name() override { return "nhentai"; }
 
         model::page search(const std::string& query, int pageNo, bool popular, int tagId) override {
-            // nhentai v2 API URL construction (C11 migration folded into the
-            // adapter by the C8-integrate merge): the legacy /api/galleries/*
-            // paths are dead — HTTP 403 "Use new API
+            // D1: URL construction moved to the pure, host-tested module
+            // (searchpath::nhentaiListingUrl — the exact builders the search
+            // path tests cover against recorded live responses). The legacy
+            // /api/galleries/* paths are dead — HTTP 403 "Use new API
             // https://nhentai.net/api/v2/docs". per_page=25 matches the grid
             // page size and is passed explicitly for the /galleries endpoints.
-            std::string url;
-            if (tagId >= 0) {
-                url = web::FORMAT_TAGGED;
-                url += "?tag_id=";
-                url += std::to_string(tagId);
-                url += "&page=";
-                url += std::to_string(pageNo);
-                url += "&per_page=25";
-            } else if (query.empty()) {
-                url = web::FORMAT_GALLERIES;
-                url += "?page=";
-                url += std::to_string(pageNo);
-                url += "&per_page=25";
-            } else {
-                url = web::FORMAT_SEARCH;
-                url += "?query=";
-                url += query; // MainLayout already '+'-encodes spaces
-                url += "&page=";
-                url += std::to_string(pageNo);
-            }
-            if (popular && !query.empty()) {
-                // v2 sort enum: date|popular|popular-today|popular-week|
-                // popular-month. /galleries (the empty-query "all" browse) has
-                // no sort parameter and the ALL-mode toggle is blocked in
-                // showOptions, so this only ever fires for search/tagged.
-                url += "&sort=popular";
-            }
-            model::page page = web::getComics(url);
+            searchpath::listingRequest req;
+            req.query = query;   // MainLayout already '+'-encodes spaces
+            req.pageNo = pageNo;
+            req.popular = popular;
+            req.tagId = tagId;
+            model::page page = web::getComics(searchpath::nhentaiListingUrl(req));
             for (size_t i = 0; i < page.comics.size(); i++)
                 page.comics[i].site = SITE_NHENTAI;
             return page;
@@ -150,7 +149,7 @@ class NhentaiAdapter : public HttpAdapterBase {
             if (comic.mediaId.empty() || page < 1 || page + 1 >= (int)comic.mediaFType.size() ||
                 comic.mediaFType[page + 1] == (int)model::FType::UNSUPPORTED)
                 return false;
-            urlOut = web::FORMAT_IMG + comic.mediaId + "/" + std::to_string(page) +
+            urlOut = searchpath::FORMAT_IMG + comic.mediaId + "/" + std::to_string(page) +
                      fs::getSuffix(comic.mediaFType[page + 1]);
             return true;
         }
@@ -161,13 +160,13 @@ class NhentaiAdapter : public HttpAdapterBase {
                 // v2: list items carry a single CDN thumbnail path
                 // ("galleries/<media_id>/thumb.<ext>", sometimes double-
                 // extended like thumb.jpg.webp); use it verbatim (C11 rule).
-                urlOut = web::FORMAT_THUMB + comic.thumbnailPath;
+                urlOut = searchpath::FORMAT_THUMB + comic.thumbnailPath;
                 return true;
             }
             // legacy fallback: per-page thumbnail scheme (old API shape)
             if (comic.mediaId.empty() || comic.mediaFType.size() < 3)
                 return false;
-            urlOut = web::FORMAT_THUMB + comic.mediaId + "/1t" + fs::getSuffix(comic.mediaFType[2]);
+            urlOut = searchpath::FORMAT_THUMB + comic.mediaId + "/1t" + fs::getSuffix(comic.mediaFType[2]);
             return true;
         }
 
@@ -183,17 +182,17 @@ class EhAdapter : public HttpAdapterBase {
             // tagId is nhentai-v2-only (the /galleries/tagged endpoint); the
             // lo-fi surface is name-based, so the tag NAME MainLayout passes as
             // query is what f_search uses. tagId intentionally ignored.
+            (void)popular;
             (void)tagId;
+            searchpath::listingRequest req;
+            req.query = query;
+            req.pageNo = pageNo;
             model::page result; // maxPages defaults to 1; set below on every path
             result.maxPages = pageNo;
 
-            std::string url = "https://e-hentai.org/lofi/";
-            if (!query.empty())
-                url += "?f_search=" + eh::encodeQuery(query);
-
+            std::string cursor;
             if (pageNo > 1) {
                 // lo-fi ignores p=N; replay the cursor emitted by page pageNo-1
-                std::string cursor;
                 std::map<std::string, std::map<int, std::string>>::iterator qIt = _cursors.find(query);
                 if (qIt != _cursors.end()) {
                     std::map<int, std::string>::iterator cIt = qIt->second.find(pageNo - 1);
@@ -202,27 +201,50 @@ class EhAdapter : public HttpAdapterBase {
                 if (cursor.empty()) {
                     PRINTF("WARN: %s: no cached cursor for page %d of query '%s'\n",
                            name(), pageNo, query.c_str());
+                    result.status = model::fetchStatus::NO_RESULTS; // explicit, not silent-empty (RC-2)
+                    result.statusDetail = "page cursor not cached";
                     return result; // empty page; the UI can still page backwards
                 }
-                url += query.empty() ? ("?next=" + cursor) : ("&next=" + cursor);
+            }
+            // D1: URL built by the pure, host-tested module
+            std::string url = searchpath::ehListingUrl(req, cursor);
+
+            // D1 (RC-2): explicit outcome classification - transport errors,
+            // 429s and other non-200s each get their own status instead of
+            // collapsing into a silently empty page.
+            HttpAdapterBase::RawGet r = httpGetRaw(url);
+            if (!r.transportOk) {
+                result.status = model::fetchStatus::TRANSPORT_ERROR;
+                result.statusDetail = r.transportError;
+                PRINTF("WARN: %s: listing transport error: %s\n", name(), r.transportError.c_str());
+                return result;
+            }
+            result.httpStatus = r.status;
+            if (r.status == 429) {
+                result.status = model::fetchStatus::RATE_LIMITED;
+                PRINTF("WARN: %s: HTTP 429 rate-limited - retry later\n", name());
+                return result;
+            }
+            if (r.status != 200) {
+                result.status = model::fetchStatus::HTTP_ERROR;
+                PRINTF("WARN: %s: listing GET -> HTTP %ld\n", name(), r.status);
+                return result;
             }
 
-            std::string html;
-            if (!httpGet(url, html))
-                return result;
-
-            int rows = eh::parseSearchPage(html, result.comics);
+            int rows = eh::parseSearchPage(r.body, result.comics);
             for (size_t i = 0; i < result.comics.size(); i++)
                 result.comics[i].site = SITE_EHENTAI;
 
             if (rows == 0) {
                 result.maxPages = pageNo; // end of results (or an empty search)
+                result.status = model::fetchStatus::NO_RESULTS;
             } else {
                 result.maxPages = pageNo + 1; // one-page lookahead; an empty next
                                               // page clamps via the rows==0 path
-                std::string cursor;
-                if (eh::nextPageCursor(html, cursor))
-                    _cursors[query][pageNo] = cursor;
+                result.status = model::fetchStatus::OK;
+                std::string nextCursor;
+                if (eh::nextPageCursor(r.body, nextCursor))
+                    _cursors[query][pageNo] = nextCursor;
             }
             PRINTF("INFO: %s: page %d -> %d comics (maxPages %d)\n",
                    name(), pageNo, rows, result.maxPages);
@@ -299,6 +321,8 @@ EhAdapter gEhAdapter;
 // too now that its adapter speaks the v2 API — switching is one dialog away
 // (showOptions -> site)
 ISiteAdapter* gActive = &gEhAdapter;
+// D1: id mirror of gActive — the UI enqueues netq jobs per site id.
+SiteId gActiveId = SITE_EHENTAI;
 
 } // namespace
 
@@ -312,6 +336,8 @@ ISiteAdapter* adapterFor(SiteId id) {
 
 ISiteAdapter* active() { return gActive; }
 
-void setActive(SiteId id) { gActive = adapterFor(id); }
+void setActive(SiteId id) { gActive = adapterFor(id); gActiveId = id; }
+
+SiteId activeId() { return gActiveId; }
 
 } // namespace site

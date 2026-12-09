@@ -6,6 +6,8 @@
 #include <thread>
 #include "comicnx.hpp"
 #include "web.hpp"
+#include "net_queue.hpp"
+#include "netq_device.hpp"
 
 using namespace swurl;
 model::theme theme;
@@ -37,6 +39,10 @@ void init(){
     SessionManager::onProgressChanged = web::onProgressChanged;
     SessionManager::onCompleted = web::onCompleted;
     SessionManager::onError = web::onError;
+    // D1 (t_1f847469, RC-1): start the async network queue AFTER swurl is
+    // initialized (the worker thread issues swurl transfers) and wire the
+    // abort hook. From here on NO network I/O runs on the UI thread.
+    netq_device::init();
 }
 int main(int argc, char **argv) {
     init();
@@ -63,6 +69,11 @@ int main(int argc, char **argv) {
     }
     amain->Show();
     PRINTF("INFO: cleaning up...\n");
+
+    // D1: stop the network queue first — shutdown() raises the abort flag
+    // (swurl's progress hook cuts in-flight transfers short) and joins the
+    // worker, so nothing is still using swurl/curl at dealloc() time.
+    netq::shutdown();
 
     SessionManager::dealloc();
     return 0;
