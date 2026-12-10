@@ -1,6 +1,6 @@
 # Host-side tests
 
-Four host-side suites, all pure C++17 + std (no libnx/swurl/Plutonium on the
+Host-side suites, all pure C++17 + std (no libnx/swurl/Plutonium on the
 tested paths — the exact code that ships on the Switch):
 
 | suite | checks | covers |
@@ -9,6 +9,8 @@ tested paths — the exact code that ships on the Switch):
 | `search_path_test` | 87 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse |
 | `net_queue_test` | 27 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown |
 | `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |
+| `test_dialog_layout` | 266 | D2+E2 dialog geometry: 1280x720 containment, real side margins, one-line button row (see below) |
+| `text_fit_test` | 1475 | E2 header/status text fit: width/word-boundary/marker-floor guarantees over the longest real strings (see below) |
 
 ## Run
 
@@ -83,7 +85,7 @@ The suite also unit-tests the pure helpers the C8-fix added to
   extension `extFromUrl()` can write is covered by the probe (review
   finding 2).
 
-## D2: dialog layout geometry (t_b474c6f7)
+## D2: dialog layout geometry (t_b474c6f7) + E2 margins (t_799bba28)
 
 `test_dialog_layout.cpp` proves the Category-modal fix with coordinates: it
 includes the exact pure computation that ships on-device
@@ -96,11 +98,44 @@ are fully contained in 1280x720 under conservative font-metric bounds
 containment is strictly stronger), and that the pre-patch 1920x1080
 constants demonstrably violated 1280x720 (root cause).
 
+The E2 extension (card `t_799bba28`, owner report: "the options menu is
+also quite big") proves the `comicnx-e2-patch` revision on the longest real
+strings: every real dialog keeps the shipping `DefaultMinSideMargin` (64 px)
+to both surface edges; the Category modal's full button row — including the
+longest real button label `popular-toggle` — sits on ONE line inside the
+width cap (comfort pass); a 5x-longest-label stress dialog exercises the
+wrap safety net when the text alone exceeds the cap; and the longest real
+ERROR status string, fitted through the shipped header band, stays marked
+and inside the logo-clear band. The pre-E2 cases run with
+`min_side_margin = 0` (the D2-era bare clamp), so their geometry — and
+their original 123 checks — are unchanged by the E2 patch.
+
+## E2: header/status text fit (t_799bba28)
+
+`text_fit_test.cpp` proves the pure `textfit::fitLineToWidth`
+(`include/text_fit.hpp`) that every header/status line now goes through
+before rendering (device report v1.3.1: the network-error status line and
+long queries clipped mid-word at both screen edges and ran behind the
+top-left logo). Over the longest real strings (longest ERROR status line:
+64-char tag + longest status message + 80-char capped detail + hints; the
+device-screenshot fragment family; multi-word query stress) under
+conservative AND realistic-upper-bound AND adversarial non-monotone width
+models it proves: G1 the fitted result always fits the band (identity when
+the line fits); G2 cuts land at word boundaries with a `...` marker (the
+degenerate character fallback only when no whole word fits — verified as a
+precondition, with independent maximality witnesses); G3 the result is
+never silently empty while the marker fits; plus the band-geometry proof
+(a centered text of width <= 1000 px never reaches the logo zone nor a
+screen edge — for every width), hard mirrors of the device geometry
+constants, and no-over-truncation of typical headers under the realistic
+model. The device passes the real TTF metrics as the width callback, so
+the on-device fit is exact (model-bridging note in the test header).
+
 ## run_host_tests.sh — one command for every suite
 
 `tests/run_host_tests.sh` applies the Plutonium patch, then builds and runs
-ALL host suites (pctl gate, dialog layout, site_eh parser) with any C++17
-host compiler and exits non-zero if any suite fails:
+ALL host suites (pctl gate, dialog layout, text fit, site_eh parser) with
+any C++17 host compiler and exits non-zero if any suite fails:
 
 ```sh
 bash tests/run_host_tests.sh

@@ -32,9 +32,34 @@
 //      (widest real option: "popular-toggle" = 468 px vs 1146 px of
 //      inner dialog width under the conservative bounds).
 //
+// E2 extension (card t_799bba28, owner report on v1.3.1: "the options menu
+// is also quite big" - the Category modal's button row crowded the right
+// edge): the comicnx-e2-patch revision of ui_DialogLayout.hpp adds
+//   - Metrics::min_side_margin (the patched Dialog constructor sets
+//     DefaultMinSideMargin = 64), capping the dialog at
+//     surface_width - 2*min_side_margin so a width-driven modal keeps a
+//     REAL margin to both screen edges, and
+//   - a comfort pass that proportionally shrinks the three horizontal
+//     spacing metrics when the option ROW itself was clamped, so the whole
+//     button row fits on ONE line inside the cap (the wrap rule stays the
+//     degenerate safety net).
+// test_e2_modals() proves both on the longest real strings: every real
+// dialog keeps the 64 px side margins under the conservative bounds; the
+// Category modal's full button row - including its longest real button
+// label "popular-toggle" - sits on one line inside the cap with the
+// margins honored; a 5x-longest-label stress dialog exercises the wrap
+// safety net; and the longest real ERROR status string, fitted through the
+// shipped header band (textfit::fitLineToWidth, include/text_fit.hpp -
+// the full guarantee suite lives in tests/text_fit_test.cpp), stays
+// marked, word-honest and inside the logo-clear band. The pre-E2 cases
+// above run with min_side_margin = 0 (the struct default = the D2-era
+// bare surface clamp), so their geometry - and their check count - are
+// unchanged by the E2 patch.
+//
 // Plain C++17, no libnx/SDL. Build+run via tests/run_host_tests.sh.
 
 #include "pu/ui/ui_DialogLayout.hpp"
+#include "text_fit.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -56,6 +81,18 @@ static constexpr int HINT_BAR_TOP = SURFACE_H - HINT_BAR_HEIGHT; // 676
 // (render::ScreenWidth/ScreenHeight in the pinned Plutonium submodule).
 static constexpr int LEGACY_W = 1920;
 static constexpr int LEGACY_H = 1080;
+
+// E2 (t_799bba28): mirrors pu::ui::DefaultMinSideMargin (ui_Dialog.hpp,
+// comicnx-e2-patch) - the min px the patched Dialog keeps between the
+// dialog and the surface's left/right edges.
+static constexpr int MIN_SIDE_MARGIN = 64;
+
+// Conservative 40pt header-font width model for the textfit band check
+// (1.0 px/pt/char - the same over-estimation family as text_width above;
+// the full text-fit guarantee suite lives in tests/text_fit_test.cpp).
+static int header_width_cons40(const std::string &s) {
+    return (int)std::ceil((double)s.size() * 40.0);
+}
 
 // Plutonium ui_Types.hpp DefaultFontSizes: {Small=27, Medium=30, Large=37,
 // XLarge=45}. Dialogs use Large titles, Medium content and Small options;
@@ -418,10 +455,198 @@ static void test_invariants() {
     }
 }
 
+// ----------------------------------------------------------------------
+// Case 4 (E2, t_799bba28): real side margins + one-line button row on the
+// longest real strings, under the shipping min_side_margin = 64 default.
+// ----------------------------------------------------------------------
+// Metrics with the SHIPPING side-margin default: the E2 patch adds
+// Metrics::min_side_margin and the patched ui_Dialog.cpp constructor sets
+// DefaultMinSideMargin = 64, so on-device dialogs keep 64 px between the
+// dialog and the surface's left/right edges. (The pre-E2 cases above keep
+// the struct default 0 = the D2-era bare surface clamp.)
+static layout::Metrics make_metrics_e2(const DialogSpec &s, int surface_w, int surface_h) {
+    layout::Metrics m = make_metrics(s, surface_w, surface_h);
+    m.min_side_margin = MIN_SIDE_MARGIN;
+    return m;
+}
+
+// The longest real ERROR status line, assembled verbatim like
+// MainLayout::showStatusLine() does (same builder as tests/text_fit_test.cpp:
+// 64-char tag stress + longest statusMessage + 80-char capped detail +
+// "..." + hints suffix). The full text-fit guarantee suite lives in
+// tests/text_fit_test.cpp; here the layout proof carries the card's
+// required margin/fit check for the longest error status string through
+// the shipped header band.
+static std::string longest_error_status() {
+    const std::string base = "[d1.2 c0.3 t4.5 f6.7 T8.9 #28] [d2.2 c0.4 t5.5 f7.7 T9.9 #0] ";
+    std::string d;
+    while (d.size() < 80) d += base;
+    d.resize(80);
+    const std::string tag(64, 'x');
+    return tag + " sort by: popular (page: 999/9999)"
+         + "  [network error - connection stalled or lost: " + d + "...]"
+         + "  X: options  L/R: page  B: exit";
+}
+
+static void test_e2_modals() {
+    // 4a: every real dialog keeps the REAL side margins under the
+    // shipping min_side_margin, and stays fully contained (the D2
+    // containment battery re-proven against the narrower cap).
+    for (const DialogSpec &s : real_dialogs()) {
+        layout::Metrics m = make_metrics_e2(s, SURFACE_W, SURFACE_H);
+        layout::Result r = layout::computeDialogLayout(m);
+        const Rect dialog{r.dialog.x, r.dialog.y, r.dialog.w, r.dialog.h};
+
+        check(within(dialog, SURFACE_W, SURFACE_H), (s.name + ": dialog rect must fit 1280x720 (E2)").c_str());
+        check(r.dialog.x >= MIN_SIDE_MARGIN, (s.name + ": dialog must keep the 64px left margin (E2").c_str());
+        check(r.dialog.x + r.dialog.w <= SURFACE_W - MIN_SIDE_MARGIN,
+              (s.name + ": dialog must keep the 64px right margin (E2").c_str());
+        check(!r.options.empty(), (s.name + ": options must be placed (E2").c_str());
+        for (size_t i = 0; i < r.options.size(); i++) {
+            const auto &o = r.options[i];
+            const Rect over{o.over.x, o.over.y, o.over.w, o.over.h};
+            const Rect text{o.text_x, o.text_y, m.option_widths[i], m.option_heights[i]};
+            check(within(over, SURFACE_W, SURFACE_H), (s.name + ": option rect must fit 1280x720 (E2").c_str());
+            check(within(text, SURFACE_W, SURFACE_H), (s.name + ": option text must fit 1280x720 (E2").c_str());
+            check(contains(dialog, over), (s.name + ": option must sit inside the dialog (E2").c_str());
+            check(contains(dialog, text), (s.name + ": option text must sit inside the dialog (E2").c_str());
+            check(o.text_x >= o.over.x && o.text_y >= o.over.y
+                   && o.text_x + text.w <= o.over.x + o.over.w
+                   && o.text_y + text.h <= o.over.y + o.over.h,
+                  (s.name + ": option text must sit inside its option rect (E2").c_str());
+        }
+        if (r.has_icon) {
+            const Rect icon{r.icon.x, r.icon.y, r.icon.w, r.icon.h};
+            check(within(icon, SURFACE_W, SURFACE_H), (s.name + ": icon must fit 1280x720 (E2").c_str());
+            check(contains(dialog, icon), (s.name + ": icon must sit inside the dialog (E2").c_str());
+        }
+        if (s.check_content) {
+            const Rect title{r.title_x, r.title_y, m.title_width, m.title_height};
+            const Rect content{r.content_x, r.content_y, m.content_width, m.content_height};
+            check(contains(dialog, title), (s.name + ": title must sit inside the dialog (E2").c_str());
+            check(within(title, SURFACE_W, SURFACE_H), (s.name + ": title must fit 1280x720 (E2").c_str());
+            check(contains(dialog, content), (s.name + ": content must sit inside the dialog (E2").c_str());
+            check(within(content, SURFACE_W, SURFACE_H), (s.name + ": content must fit 1280x720 (E2").c_str());
+        }
+        check(r.options_fit_height, (s.name + ": options must fit the dialog height (E2 flag").c_str());
+
+        // 4b: the reported modal - the FULL button row on ONE line inside
+        // the cap, including the longest real button label.
+        if (s.name.find("Category") != std::string::npos) {
+            check(r.option_row_count == 1,
+                  "Category(E2): the whole button row must sit on ONE line (comfort pass)");
+            bool same_row = !r.options.empty();
+            for (const auto &o : r.options)
+                if (o.over.y != r.options[0].over.y) same_row = false;
+            check(same_row, "Category(E2): every option rect must share row one");
+            // The longest real button label = the widest option texture.
+            size_t widest = 0;
+            for (size_t i = 1; i < m.option_widths.size(); i++)
+                if (m.option_widths[i] > m.option_widths[widest]) widest = i;
+            check(s.options[widest] == "popular-toggle",
+                  "Category(E2): the widest real option must be 'popular-toggle'");
+            const auto &wo = r.options[widest];
+            check(wo.over.x + wo.over.w <= r.dialog.x + r.dialog.w,
+                  "Category(E2): the longest button label must stay inside the dialog");
+            check(wo.over.x + wo.over.w <= SURFACE_W - MIN_SIDE_MARGIN,
+                  "Category(E2): the longest button label must keep the real right margin");
+            std::printf("[E2 @1280x720] %s: dialog=(%d,%d %dx%d) margins L=%d R=%d rows=%d (button row incl. '%s' on one line)\n",
+                        s.name.c_str(), r.dialog.x, r.dialog.y, r.dialog.w, r.dialog.h,
+                        r.dialog.x, SURFACE_W - (r.dialog.x + r.dialog.w),
+                        r.option_row_count, s.options[widest].c_str());
+            for (size_t i = 0; i < r.options.size(); i++) {
+                const auto &o = r.options[i];
+                std::printf("    option[%zu] '%s' rect=(%4d,%4d %3dx%2d) right=%d\n",
+                            i, s.options[i].c_str(), o.over.x, o.over.y, o.over.w, o.over.h,
+                            o.over.x + o.over.w);
+            }
+        }
+    }
+
+    // 4c: stress - the longest real button label repeated 5x with the
+    // Category title/content. Under the conservative bounds the option
+    // text alone (1755 px) exceeds the whole cap, so the comfort pass's
+    // budget is <= 0 and NO scaling happens: the wrap rule must engage as
+    // the degenerate safety net, everything stays contained with the real
+    // margins, and the height flag stays honest.
+    {
+        DialogSpec s;
+        s.name = "Category-5x-longest-label (stress)";
+        s.title = "Category";
+        s.content = "what category do you want to see?";
+        for (int i = 0; i < 5; i++) s.options.push_back("popular-toggle");
+        layout::Metrics m = make_metrics_e2(s, SURFACE_W, SURFACE_H);
+        layout::Result r = layout::computeDialogLayout(m);
+        const Rect dialog{r.dialog.x, r.dialog.y, r.dialog.w, r.dialog.h};
+        check(within(dialog, SURFACE_W, SURFACE_H), "stress: dialog must fit 1280x720");
+        check(r.dialog.x >= MIN_SIDE_MARGIN && r.dialog.x + r.dialog.w <= SURFACE_W - MIN_SIDE_MARGIN,
+              "stress: dialog must keep the real side margins");
+        check(r.options.size() == 5, "stress: every option must be placed");
+        check(r.option_row_count >= 2,
+              "stress: with the text alone wider than the cap the wrap safety net must engage");
+        for (const auto &o : r.options) {
+            const Rect over{o.over.x, o.over.y, o.over.w, o.over.h};
+            check(within(over, SURFACE_W, SURFACE_H), "stress: option must fit 1280x720");
+            check(contains(dialog, over), "stress: option must sit inside the dialog");
+        }
+        check(r.options_fit_height, "stress: options-fit flag must be honest");
+        std::printf("[E2 @1280x720] %s: dialog=(%d,%d %dx%d) margins L=%d R=%d rows=%d (wrap safety net, no scaling - budget<=0)\n",
+                    s.name.c_str(), r.dialog.x, r.dialog.y, r.dialog.w, r.dialog.h,
+                    r.dialog.x, SURFACE_W - (r.dialog.x + r.dialog.w), r.option_row_count);
+    }
+
+    // 4d: the longest real ERROR status string through the shipped header
+    // band: marked, in-band, and centered inside the logo-clear band (the
+    // E2 item-1 fix; the full G1/G2/G3 suite is tests/text_fit_test.cpp).
+    {
+        const std::string line = longest_error_status();
+        const std::string out =
+            textfit::fitLineToWidth(line, textfit::HEADER_BAND_WIDTH, &header_width_cons40);
+        const int wpx = header_width_cons40(out);
+        check(wpx <= textfit::HEADER_BAND_WIDTH, "E2-status: fitted line must fit the 1000px band");
+        check(out != line && out.size() >= 3 &&
+                  out.compare(out.size() - 3, 3, "...") == 0,
+              "E2-status: the longest error status must truncate to a MARKED prefix");
+        const int left = (SURFACE_W - wpx) / 2;
+        check(left >= textfit::LOGO_RIGHT + textfit::LOGO_GAP &&
+                  left + wpx <= SURFACE_W - (textfit::LOGO_RIGHT + textfit::LOGO_GAP),
+              "E2-status: fitted line must sit inside the logo-clear band (never behind the logo, never clipped at the edges)");
+        std::printf("[E2 band] longest error status: %zu chars -> %zu chars (fitted %dpx <= %dpx band, centered at x=%d)\n",
+                    line.size(), out.size(), wpx, textfit::HEADER_BAND_WIDTH, left);
+    }
+
+    // 4e: degenerate margin guards (comicnx-e2-patch): a negative margin,
+    // or a margin the surface is too small to honor, falls back to the
+    // bare surface clamp - no over-clamping, no crash. The Exit dialog is
+    // the width-driven case (content+icon column = 1163 px under the
+    // conservative bounds): with the fallback it keeps its natural width
+    // and its x < 64 (proving the cap did NOT engage), still on-surface.
+    for (int bad_margin : {-1, 700}) {
+        DialogSpec s; // Exit-dialog geometry: content + icon column drive the width
+        s.name = "exit";
+        s.title = "Exit?";
+        s.content = "Do you really want to quit?";
+        s.options = {"yes", "no"};
+        s.has_icon = true;
+        s.icon_w = 128;
+        s.icon_h = 120;
+        layout::Metrics m = make_metrics(s, SURFACE_W, SURFACE_H);
+        m.min_side_margin = bad_margin;
+        layout::Result r = layout::computeDialogLayout(m);
+        const Rect dialog{r.dialog.x, r.dialog.y, r.dialog.w, r.dialog.h};
+        check(within(dialog, SURFACE_W, SURFACE_H), "degenerate-margin: dialog must fit 1280x720");
+        check(r.dialog.w == 1163, "degenerate-margin: the bare surface clamp must keep the natural width (no over-clamping)");
+        check(r.dialog.x == 58, "degenerate-margin: fallback centering (the 64px cap must NOT engage)");
+        std::printf("[E2 invariant] min_side_margin=%d: fallback to the bare clamp - dialog=(%d,%d %dx%d) on-surface\n",
+                    bad_margin, r.dialog.x, r.dialog.y, r.dialog.w, r.dialog.h);
+    }
+}
+
 int main() {
     test_root_cause();
     test_fix_containment();
     test_invariants();
+    test_e2_modals();
     std::printf("dialog layout geometry: %d checks, %d failures\n", checks, failures);
     if (failures == 0) {
         std::printf("ALL PASS\n");

@@ -88,8 +88,9 @@ GateVerdict runGate() {
     u64 tick = armGetSystemTick();
     u64 uptime_s = armGetSystemTickFreq() ? (tick / armGetSystemTickFreq()) : 0;
 
-    // D2 (t_b474c6f7): version mirrors the Makefile APP_VERSION (v1.3.1).
-    logLine("==== gate run: app version 1.3.1, uptime %us ====", (unsigned long)uptime_s);
+    // E2 (t_799bba28): version comes from the Makefile APP_VERSION via the
+    // injected APP_VERSION_STR macro (single source of truth with the .nacp).
+    logLine("==== gate run: app version " APP_VERSION_STR ", uptime %us ====", (unsigned long)uptime_s);
     {
         u32 hos = hosversionGet();
         logLine("HOS %u.%u.%u (0x%08x) atmosphere=%s",

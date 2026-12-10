@@ -31,6 +31,11 @@ namespace ui {
             void prev();
             void displayPage();
             void showStatusLine();
+            // E2 (t_799bba28): every header/status line goes through here —
+            // fitted to the logo-clear band (include/text_fit.hpp) before it
+            // is rendered, so long strings can never clip mid-word at the
+            // screen edges or run behind the logo.
+            void setHeaderText(const std::string &line);
             void showOptions();
             bool search();
             bool getInput(std::string &out);

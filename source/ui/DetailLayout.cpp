@@ -7,8 +7,16 @@
 #include "web.hpp"
 #include "fs.hpp"
 #include "net_queue.hpp"
+#include "text_fit.hpp"
 
 extern model::theme theme;
+
+// E2 (t_799bba28): real-metric width callback for textfit::fitLineToWidth —
+// the 40pt title font, measured with the same TTF routine the renderer uses
+// to draw the texture, so the on-device fit is exact (never an estimate).
+static int headerTextWidth40(const std::string &s) {
+    return (int)pu::ui::render::GetTextWidth(pu::ui::MakeDefaultFontName(40), s);
+}
 
 using namespace pu::ui::elm;
 namespace ui {
@@ -104,7 +112,13 @@ namespace ui {
     // D1: text fields from whatever is known RIGHT NOW (list data or a
     // previous enrichment) - never blocks, never waits for the network.
     void DetailLayout::refreshTexts() {
-        this->title->SetText(comic.name.empty() ? std::string("loading...") : comic.name);
+        // E2 (t_799bba28): comic names are unbounded user data — the same
+        // mid-word clipping the listing header had (device report v1.3.1).
+        // Fit to the logo-clear band before rendering; the SetX below
+        // re-centers on the FITTED text (a no-op under HorizontalAlign::
+        // Center, kept as the no-parent-container fallback).
+        const std::string raw_title = comic.name.empty() ? std::string("loading...") : comic.name;
+        this->title->SetText(textfit::fitLineToWidth(raw_title, textfit::HEADER_BAND_WIDTH, &headerTextWidth40));
         // TextBlock has no GetTextWidth anymore; measure via the render namespace with the block's font
         this->title->SetX(640-(pu::ui::render::GetTextWidth(pu::ui::MakeDefaultFontName(40), this->title->GetText())/2));
         this->pages->SetText(comic.pages > 0 ? (std::to_string(comic.pages) + " pages") : std::string("pages unknown"));
