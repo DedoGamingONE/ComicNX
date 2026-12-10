@@ -6,15 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Commit references are short SHAs from this repository's `master` history
 (github.com/DedoGamingONE/ComicNX).
 
-## [Unreleased] — E2 device-report fixes (card `t_799bba28`)
+## [1.3.2] - 2026-12-10
 
-Device-verified UI fixes from the owner's v1.3.1 report (screenshots
-zfCB/bN9E/JrSG) plus the owner metadata decision. The integrator cuts
-these as `v1.3.2`.
+Device-transport + device-report UI release: merges E1 (`t_3f580aa2`,
+`6b21736`) and E2 (`t_799bba28`, `13d08eb`) into `master` (merge commit
+`3cdd6c7`); tag `v1.3.2` is cut on the CHANGELOG commit that follows.
+Previous tag: `v1.3.1` (`d8dc447`). E1 retunes the bounded swurl
+transport budgets after the v1.3.1 device report (every fetch timed out
+on hardware); E2 carries the device-verified UI fixes from the owner's
+v1.3.1 report (screenshots zfCB/bN9E/JrSG) plus the owner metadata
+decision.
 
 ### Fixed
 
-- **Header/status text clipping** — the centered header TextBlock rendered
+- **On-device HTTPS fetch timeouts** (E1, device report) — every fetch
+  on v1.3.1 died with "Timeout was reached" while unbounded v1.3.0
+  completed the SAME requests in minutes: D1's bounded swurl budgets
+  (connect 10s / total 90s / low-speed 1KB/s@20s) were host-sane but
+  device-unsane — on hardware, DNS via the sfdnsres system resolver,
+  lossy Wi-Fi and bursty CDN throughput make completions minutes-scale,
+  so the timers killed every request before it landed. Budgets retuned
+  to device reality (connect 30s, total 300s, low-speed 256B/s@60s — a
+  sustained-period stall signal, not a burst artifact); still bounded,
+  so dead hosts fail within budget and `netq::shutdown()` cuts
+  in-flight work. Every request now logs one stderr line with host +
+  curl code + DNS/TCP/TLS/TTFB/total phase times, and failures append a
+  compact `[d.. c.. t.. f.. T.. #code]` summary to `transportError`, so
+  the on-screen ERROR state carries the same evidence — if any phase
+  still stalls, the owner's next report shows exactly where. The
+  IPv6-blackhole hypothesis was checked and rejected with host evidence
+  (the owner's resolver returns AAAA for control domains but zero AAAA
+  records for e-hentai.org/nhentai.net — curl never gets an IPv6
+  address to stall on). `6b21736`, merged at `3cdd6c7`.
+- **Header/status text clipping** (E2) — the centered header TextBlock rendered
   an unbounded texture: the network-error status line (message + bounded
   detail + hints suffix) and long queries/tag names were clipped mid-word
   at both screen edges and ran behind the top-left logo. Every header and
@@ -24,8 +48,8 @@ these as `v1.3.2`.
   (1000 px, centered inside the 1280 px surface); the width callback uses
   the real TTF metrics (`render::GetTextWidth`), so the on-device fit is
   exact. New host suite `text_fit_test` proves the guarantees over the
-  longest real strings.
-- **Oversized options modal** — the Category modal's 1080p-era paddings
+  longest real strings. `13d08eb`, merged at `3cdd6c7`.
+- **Oversized options modal** (E2) — the Category modal's 1080p-era paddings
   (45 px option margins, 30 px gaps, 67 px base margin) summed past the
   720p surface width, so the modal touched the screen edges and the
   button row crowded the right edge. The dialog layout (Plutonium patch)
@@ -34,17 +58,17 @@ these as `v1.3.2`.
   button row fits on one line inside the cap; the row-wrap rule remains
   the degenerate safety net. The existing layout proof is extended with
   margin/fit checks for the longest real strings (longest button label +
-  longest error status).
+  longest error status). `13d08eb`, merged at `3cdd6c7`.
 
 ### Changed
 
-- **`.nacp` metadata** — author is now exactly `DedoGamingONE` (the
+- **`.nacp` metadata** (E2) — author is now exactly `DedoGamingONE` (the
   current owner, first and only; no "revival" wording), version `1.3.2`.
   `APP_VERSION` in the Makefile is the single source of truth: it is
   injected as `-DAPP_VERSION_STR`, so the User-Agent (`source/main.cpp`)
   and the gate log line (`source/pctl.cpp`) read the same string as the
   `.nacp` and can no longer drift. The original author stays credited in
-  the README credits section.
+  the README credits section. `13d08eb`, merged at `3cdd6c7`.
 
 ## [1.3.1] - 2026-12-09
 
