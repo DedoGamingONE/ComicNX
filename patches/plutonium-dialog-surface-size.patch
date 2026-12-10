@@ -56,12 +56,37 @@ index 424448a..b8702ff 100644
              /**
               * @brief Wrapper function that creates a Dialog with the specified parameters and shows it.
               * @param title The title of the Dialog.
+diff --git a/Plutonium/include/pu/ui/ui_Dialog.hpp b/Plutonium/include/pu/ui/ui_Dialog.hpp
+index cd37e8e..d2d3303 100644
+--- a/Plutonium/include/pu/ui/ui_Dialog.hpp
++++ b/Plutonium/include/pu/ui/ui_Dialog.hpp
+@@ -53,6 +53,12 @@ namespace pu::ui {
+ 
+             static constexpr u32 DefaultIconMargin = 45;
+ 
++            // comicnx-e2-patch (ComicNX E2, card t_799bba28): minimum pixels
++            // kept between the dialog's left/right edges and the surface
++            // edges. The 1080p-era default paddings made width-driven modals
++            // touch the 720p surface edges; see pu/ui/ui_DialogLayout.hpp.
++            static constexpr s32 DefaultMinSideMargin = 64;
++
+             static constexpr u8 DefaultOverAlphaIncrementSteps = 12;
+             static constexpr u8 DefaultFadeAlphaIncrementSteps = 18;
+ 
+@@ -100,6 +106,7 @@ namespace pu::ui {
+             u32 opt_bottom_margin;
+             u8 max_screen_fade_alpha;
+             u32 icon_margin;
++            s32 min_side_margin; // comicnx-e2-patch: real margin kept to the surface's left/right edges
+             Color dialog_clr;
+             Color over_clr;
+             u8 over_alpha_incr_steps;
 diff --git a/Plutonium/include/pu/ui/ui_DialogLayout.hpp b/Plutonium/include/pu/ui/ui_DialogLayout.hpp
 new file mode 100644
-index 0000000..c5396a4
+index 0000000..129a438
 --- /dev/null
 +++ b/Plutonium/include/pu/ui/ui_DialogLayout.hpp
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,357 @@
 +/**
 + * Plutonium library - ComicNX D2 patch (kanban card t_b474c6f7)
 + * @file ui_DialogLayout.hpp
@@ -91,9 +116,25 @@ index 0000000..c5396a4
 + *  - The first option never wraps (degenerate guard: an option wider than
 + *    the whole dialog anchors row one, as before).
 + *
++ * comicnx-e2-patch (ComicNX E2, card t_799bba28) adds two guarantees on
++ * top of the D2 containment fix, from the owner's v1.3.1 device report
++ * ("the options menu is also quite big"; the Category modal's button row
++ * crowded the right edge):
++ *  - Metrics::min_side_margin caps the dialog width at
++ *    surface_width - 2*min_side_margin, so a width-driven modal keeps a
++ *    REAL margin to both screen edges instead of touching them (the
++ *    1080p-era default paddings summed past the 720p surface width).
++ *  - Comfort pass: when the option ROW itself was clamped, the three
++ *    horizontal spacing metrics (option_h_margin, space_between_options,
++ *    options_base_h_margin) shrink proportionally so the whole row fits
++ *    on ONE line inside the clamped width; the dialog tightens to the
++ *    fitted row when nothing else needs the width. The wrap rule stays
++ *    the safety net for degenerate rows (text alone wider than the
++ *    dialog), whose behavior is unchanged.
++ *
 + * This header must stay free of libnx/SDL/Plutonium dependencies (plain
 + * <cstdint>/<vector> only) so host tests can compile it standalone.
-+ * Marker: comicnx-d2-patch
++ * Markers: comicnx-d2-patch, comicnx-e2-patch
 + */
 +#pragma once
 +#include <cstdint>
@@ -133,6 +174,7 @@ index 0000000..c5396a4
 +        std::int32_t icon_max_width = -1;  ///< <= 0: no limit
 +        std::int32_t icon_max_height = -1;
 +        std::int32_t icon_margin = 0;
++        std::int32_t min_side_margin = 0;  ///< comicnx-e2-patch: min px kept between the dialog and the surface's left/right edges (0 = the pre-E2 bare surface clamp)
 +    };
 +
 +    /** An axis-aligned rectangle in surface coordinates. */
@@ -247,31 +289,109 @@ index 0000000..c5396a4
 +            }
 +        }
 +
-+        if(dialog_width > m.surface_width) {
-+            dialog_width = m.surface_width;
++        // comicnx-e2-patch (ComicNX E2, card t_799bba28): real side margins.
++        // The dialog may never come closer to the surface's left/right edge
++        // than min_side_margin, so a width-driven modal keeps a visible
++        // margin instead of touching (or nearly touching) the screen edges
++        // the way the 1080p-era default paddings did on the 1280x720
++        // surface. Degenerate guard: a negative margin, or a surface too
++        // small to honor it, falls back to the bare surface clamp.
++        std::int32_t width_cap = m.surface_width - 2 * m.min_side_margin;
++        if((m.min_side_margin < 0) || (width_cap < 1)) {
++            width_cap = m.surface_width;
++        }
++        if(dialog_width > width_cap) {
++            dialog_width = width_cap;
++        }
++
++        // comicnx-e2-patch: comfort pass. If the option ROW itself was
++        // clamped (opts_width > dialog_width can only happen after the cap
++        // above - dialog_width starts as the max of the option row, the
++        // content and the title widths), shrink the three horizontal
++        // spacing metrics proportionally so the WHOLE row fits on one line
++        // inside the clamped width. The reported Category modal's button row
++        // (all/search/popular-toggle/tag-search/site) crowded the right
++        // edge because 1080p-era paddings (45 px option margins, 30 px
++        // gaps, 67 px base margin) sum past what the 720p surface allows.
++        // The wrap rule below stays the safety net for degenerate rows
++        // (option text alone wider than the dialog), whose behavior is
++        // unchanged: no scaling happens when budget <= 0.
++        std::int32_t fit_opt_h_margin  = m.option_h_margin;
++        std::int32_t fit_space_between = m.space_between_options;
++        std::int32_t fit_base_margin   = m.options_base_h_margin;
++        if((n > 0) && (opts_width > dialog_width)) {
++            std::int64_t text_total = 0;
++            for(std::size_t i = 0; i < n; i++) {
++                text_total += m.option_widths[i];
++            }
++            const std::int64_t budget = static_cast<std::int64_t>(dialog_width) - text_total;
++            const std::int64_t needed = static_cast<std::int64_t>(opts_width) - text_total;
++            if((budget > 0) && (needed > 0)) {
++                const double scale = static_cast<double>(budget) / static_cast<double>(needed);
++                if(scale < 1.0) {
++                    const std::int32_t f_ohm  = static_cast<std::int32_t>(static_cast<double>(m.option_h_margin) * scale);
++                    const std::int32_t f_sbo  = static_cast<std::int32_t>(static_cast<double>(m.space_between_options) * scale);
++                    const std::int32_t f_obhm = static_cast<std::int32_t>(static_cast<double>(m.options_base_h_margin) * scale);
++                    fit_opt_h_margin  = (f_ohm  > 1) ? f_ohm  : 1;
++                    fit_space_between = (f_sbo  > 1) ? f_sbo  : 1;
++                    fit_base_margin   = (f_obhm > 1) ? f_obhm : 1;
++                    std::int64_t fitted_row = static_cast<std::int64_t>(fit_base_margin) * 2
++                        + static_cast<std::int64_t>(fit_space_between) * static_cast<std::int64_t>(n - 1);
++                    for(std::size_t i = 0; i < n; i++) {
++                        opt_widths[i] = m.option_widths[i] + 2 * fit_opt_h_margin;
++                        fitted_row += opt_widths[i];
++                    }
++                    // Tighten the dialog to the fitted row when nothing else
++                    // needs the clamped width (content/title/icon columns
++                    // keep their say; the dialog never grows past width_cap).
++                    std::int64_t candidate = fitted_row;
++                    if(cnt_width > candidate) {
++                        candidate = cnt_width;
++                    }
++                    if(title_width > candidate) {
++                        candidate = title_width;
++                    }
++                    if(m.has_icon) {
++                        const std::int64_t icon_col = static_cast<std::int64_t>(icon_w) + 2 * m.icon_margin;
++                        if(title_width + icon_col > candidate) {
++                            candidate = title_width + icon_col;
++                        }
++                        if(cnt_width + icon_col > candidate) {
++                            candidate = cnt_width + icon_col;
++                        }
++                        if(fitted_row + icon_col > candidate) {
++                            candidate = fitted_row + icon_col;
++                        }
++                    }
++                    if(candidate < dialog_width) {
++                        dialog_width = static_cast<std::int32_t>(candidate);
++                    }
++                }
++            }
 +        }
 +
 +        // Place options in dialog-relative coordinates with the unified wrap
 +        // rule; rows are counted here so dialog_height matches the drawn
-+        // rows exactly. The first option always anchors row one.
-+        const std::int32_t limit_x = dialog_width - m.options_base_h_margin;
++        // rows exactly. The first option always anchors row one. Placement
++        // uses the (possibly E2-scaled) spacing metrics.
++        const std::int32_t limit_x = dialog_width - fit_base_margin;
 +        std::vector<std::int32_t> rel_xs;
 +        std::vector<std::int32_t> rel_ys;
 +        rel_xs.reserve(n);
 +        rel_ys.reserve(n);
 +        std::int32_t wraps = 0;
 +        {
-+            std::int32_t rel_x = m.options_base_h_margin;
++            std::int32_t rel_x = fit_base_margin;
 +            std::int32_t rel_y = opt_base_y;
 +            for(std::size_t i = 0; i < n; i++) {
 +                if((i > 0) && ((rel_x + opt_widths[i]) > limit_x)) {
 +                    wraps++;
-+                    rel_x = m.options_base_h_margin;
++                    rel_x = fit_base_margin;
 +                    rel_y += m.option_height + m.space_between_option_rows;
 +                }
 +                rel_xs.push_back(rel_x);
 +                rel_ys.push_back(rel_y);
-+                rel_x += opt_widths[i] + m.space_between_options;
++                rel_x += opt_widths[i] + fit_space_between;
 +            }
 +        }
 +        const std::int32_t rows = (n > 0) ? (wraps + 1) : 0;
@@ -313,7 +433,7 @@ index 0000000..c5396a4
 +            o.over.y = dialog_y + rel_ys[i];
 +            o.over.w = opt_widths[i];
 +            o.over.h = m.option_height;
-+            o.text_x = o.over.x + m.option_h_margin;
++            o.text_x = o.over.x + fit_opt_h_margin; // comicnx-e2-patch: scaled option margin
 +            const std::int32_t text_h = heights_ok ? m.option_heights[i] : 0;
 +            o.text_y = o.over.y + (m.option_height - text_h) / 2;
 +            r.options.push_back(o);
@@ -324,9 +444,8 @@ index 0000000..c5396a4
 +} // namespace dialog_layout
 +} // namespace ui
 +} // namespace pu
-\ No newline at end of file
 diff --git a/Plutonium/source/pu/ui/ui_Dialog.cpp b/Plutonium/source/pu/ui/ui_Dialog.cpp
-index 6dc4e71..2afac7f 100644
+index 6dc4e71..4cd4316 100644
 --- a/Plutonium/source/pu/ui/ui_Dialog.cpp
 +++ b/Plutonium/source/pu/ui/ui_Dialog.cpp
 @@ -1,6 +1,7 @@
@@ -337,7 +456,15 @@ index 6dc4e71..2afac7f 100644
  
  namespace pu::ui {
  
-@@ -115,109 +116,68 @@ namespace pu::ui {
+@@ -56,6 +57,7 @@ namespace pu::ui {
+         this->opt_bottom_margin = DefaultOptionBottomMargin;
+         this->max_screen_fade_alpha = DefaultMaxScreenFadeAlpha;
+         this->icon_margin = DefaultIconMargin;
++        this->min_side_margin = DefaultMinSideMargin; // comicnx-e2-patch
+         this->dialog_clr = DefaultDialogColor;
+         this->over_clr = DefaultOverColor;
+         this->over_alpha_incr_steps = DefaultOverAlphaIncrementSteps;
+@@ -115,109 +117,69 @@ namespace pu::ui {
              return 0;
          }
  
@@ -357,6 +484,7 @@ index 6dc4e71..2afac7f 100644
 +        dialog_layout::Metrics metrics;
 +        metrics.surface_width = surface_w;
 +        metrics.surface_height = surface_h;
++        metrics.min_side_margin = (s32)this->min_side_margin; // comicnx-e2-patch: real margin to the surface edges
 +        metrics.title_width = render::GetTextureWidth(this->title_tex);
 +        metrics.title_height = render::GetTextureHeight(this->title_tex);
 +        metrics.content_width = render::GetTextureWidth(this->cnt_tex);
@@ -495,7 +623,7 @@ index 6dc4e71..2afac7f 100644
                  };
                  if(keys_down & HidNpadButton_AnyLeft) {
                      if(this->selected_opt_idx > 0) {
-@@ -255,30 +215,21 @@ namespace pu::ui {
+@@ -255,30 +217,21 @@ namespace pu::ui {
                      finish = true;
                  }
                  if(tch_state.count > 0) {
@@ -533,7 +661,7 @@ index 6dc4e71..2afac7f 100644
                  
                  const auto dialog_clr = MakeDialogColor(static_cast<u8>(initial_fade_alpha));
                  auto screen_fade_alpha = initial_fade_alpha;
-@@ -289,35 +240,26 @@ namespace pu::ui {
+@@ -289,35 +242,26 @@ namespace pu::ui {
                      screen_fade_alpha = this->max_screen_fade_alpha;
                  }
                  const Color screen_fade_clr = { 0, 0, 0, static_cast<u8>(screen_fade_alpha) };
@@ -583,7 +711,7 @@ index 6dc4e71..2afac7f 100644
  
                      if(this->selected_opt_idx == i) {
                          this->selected_opt_over_alpha_incr.Increment(this->selected_opt_over_alpha);
-@@ -326,21 +268,19 @@ namespace pu::ui {
+@@ -326,21 +270,19 @@ namespace pu::ui {
                          if(this->selected_opt_over_alpha < 0xFF) {
                              over_clr = MakeOverColor(static_cast<u8>(this->selected_opt_over_alpha));
                          }

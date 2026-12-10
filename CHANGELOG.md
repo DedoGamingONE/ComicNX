@@ -6,6 +6,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Commit references are short SHAs from this repository's `master` history
 (github.com/DedoGamingONE/ComicNX).
 
+## [Unreleased] — E2 device-report fixes (card `t_799bba28`)
+
+Device-verified UI fixes from the owner's v1.3.1 report (screenshots
+zfCB/bN9E/JrSG) plus the owner metadata decision. The integrator cuts
+these as `v1.3.2`.
+
+### Fixed
+
+- **Header/status text clipping** — the centered header TextBlock rendered
+  an unbounded texture: the network-error status line (message + bounded
+  detail + hints suffix) and long queries/tag names were clipped mid-word
+  at both screen edges and ran behind the top-left logo. Every header and
+  status line (main-grid header, detail title) now goes through the pure,
+  host-tested `textfit::fitLineToWidth` (`include/text_fit.hpp`), which
+  cuts at WORD boundaries with a `...` marker to the logo-clear band
+  (1000 px, centered inside the 1280 px surface); the width callback uses
+  the real TTF metrics (`render::GetTextWidth`), so the on-device fit is
+  exact. New host suite `text_fit_test` proves the guarantees over the
+  longest real strings.
+- **Oversized options modal** — the Category modal's 1080p-era paddings
+  (45 px option margins, 30 px gaps, 67 px base margin) summed past the
+  720p surface width, so the modal touched the screen edges and the
+  button row crowded the right edge. The dialog layout (Plutonium patch)
+  now caps the dialog at `surface_width - 2*64` (real side margins) and
+  proportionally shrinks the horizontal spacing metrics so the whole
+  button row fits on one line inside the cap; the row-wrap rule remains
+  the degenerate safety net. The existing layout proof is extended with
+  margin/fit checks for the longest real strings (longest button label +
+  longest error status).
+
+### Changed
+
+- **`.nacp` metadata** — author is now exactly `DedoGamingONE` (the
+  current owner, first and only; no "revival" wording), version `1.3.2`.
+  `APP_VERSION` in the Makefile is the single source of truth: it is
+  injected as `-DAPP_VERSION_STR`, so the User-Agent (`source/main.cpp`)
+  and the gate log line (`source/pctl.cpp`) read the same string as the
+  `.nacp` and can no longer drift. The original author stays credited in
+  the README credits section.
+
 ## [1.3.1] - 2026-12-09
 
 Revival-fix release: merges D1 (`t_1f847469`, `6ef10ed`) and D2

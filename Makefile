@@ -37,13 +37,16 @@ include $(DEVKITPRO)/libnx/switch_rules
 #   of a homebrew executable (.nro). This is intended to be used for sysmodules.
 #   NACP building is skipped as well.
 #---------------------------------------------------------------------------------
-# D2 (t_b474c6f7): the .nacp metadata was never updated by the revival
-# builds - hbmenu still showed "Author: Behemoth, Version: 1.2.0". The
-# version tracks the v1.3.1 release tag the integrator cuts; the original
-# author stays credited. Keep in sync with the User-Agent in source/main.cpp
-# and the gate log line in source/pctl.cpp.
-APP_AUTHOR	:=	HookedBehemoth (revival: DedoGamingONE)
-APP_VERSION	:=	1.3.1
+# E2 (t_799bba28): owner metadata decision - the .nacp author is the current
+# owner, DedoGamingONE, first and only (no "revival" wording; the original
+# author HookedBehemoth stays credited in the README credits section, not in
+# the author field). The version tracks the v1.3.2 release the integrator
+# cuts. APP_VERSION is the SINGLE SOURCE OF TRUTH: it is injected into the
+# app as -DAPP_VERSION_STR (see the CFLAGS section below), so the User-Agent
+# in source/main.cpp and the gate log line in source/pctl.cpp read the same
+# string as the .nacp metadata and can never drift from it again.
+APP_AUTHOR	:=	DedoGamingONE
+APP_VERSION	:=	1.3.2
 
 TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build
@@ -61,7 +64,14 @@ CFLAGS	:=	-g -Wall -O2 -ffunction-sections -fpermissive \
 			$(ARCH) $(DEFINES) \
 			-DDEBUG
 
-CFLAGS	+=	$(INCLUDE) -D__SWITCH__
+CFLAGS	+= $(INCLUDE) -D__SWITCH__
+
+# E2 (t_799bba28): single source of truth for the version string - the .nacp
+# metadata (APP_VERSION above), the User-Agent (source/main.cpp) and the gate
+# log line (source/pctl.cpp) all read APP_VERSION_STR from here. The quoted
+# form survives make -> sh -> compiler, so the macro expands to a string
+# literal; an undefined macro is a compile error (no silent fallback).
+CFLAGS	+= -DAPP_VERSION_STR='"$(APP_VERSION)"'
 
 CXXFLAGS	:= $(CFLAGS) -std=gnu++17 -fno-rtti -fno-exceptions
 

@@ -29,8 +29,10 @@ void init(){
     SessionManager::initialize();
     // The nhentai v2 API explicitly requests a descriptive User-Agent
     // (contract C11 change #5); "gui-test/0.9.0" was a leftover.
-    // D2 (t_b474c6f7): version mirrors the Makefile APP_VERSION (v1.3.1).
-    SessionManager::userAgent = "ComicNX/1.3.1 (https://github.com/DedoGamingONE/ComicNX)";
+    // E2 (t_799bba28): the version comes from the Makefile APP_VERSION via
+    // the injected APP_VERSION_STR macro - the single source of truth shared
+    // with the .nacp metadata and the gate log line (no manual mirrors).
+    SessionManager::userAgent = "ComicNX/" APP_VERSION_STR " (https://github.com/DedoGamingONE/ComicNX)";
     SessionManager::requestHeaders.insert(
         std::pair<std::string, std::string>(
             "Cache-Control",

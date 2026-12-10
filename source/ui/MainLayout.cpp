@@ -4,8 +4,16 @@
 #include "HintBar.hpp"
 #include "site.hpp"
 #include "net_queue.hpp"
+#include "text_fit.hpp"
 
 extern model::theme theme;
+
+// E2 (t_799bba28): real-metric width callback for textfit::fitLineToWidth —
+// the 40pt header font, measured with the same TTF routine the renderer uses
+// to draw the texture, so the on-device fit is exact (never an estimate).
+static int headerTextWidth40(const std::string &s) {
+    return (int)pu::ui::render::GetTextWidth(pu::ui::MakeDefaultFontName(40), s);
+}
 namespace ui {
     extern MainApplication *mainApp;
     model::tag searchTag;
@@ -97,7 +105,8 @@ namespace ui {
         // listingHeader). The old inline loop iterated sizeof(std::string)
         // — the STRUCT size — over the query instead of its length (UB past
         // the NUL); the tested builder is size()-bounded.
-        this->topText->SetText(searchpath::listingHeader(mode, searchString, searchTag, popular, page, maxPage));
+        // E2: rendered through setHeaderText (band-fitted, never mid-word).
+        this->setHeaderText(searchpath::listingHeader(mode, searchString, searchTag, popular, page, maxPage));
     }
     // D1 (RC-2): the explicit EMPTY/ERROR line — a failed or empty search is
     // now VISIBLY different from a successful one (was: silent empty grid).
@@ -115,7 +124,17 @@ namespace ui {
             line += "]";
         }
         line += "  X: options  L/R: page  B: exit";
-        this->topText->SetText(line);
+        this->setHeaderText(line);
+    }
+    // E2 (t_799bba28): the old code centered an UNBOUNDED texture: the error
+    // status line (message + 80-char detail + hints suffix) and long
+    // queries/tags were clipped mid-word at both screen edges and ran behind
+    // the logo (device report v1.3.1, screenshots zfCB/bN9E/JrSG). Fit to
+    // the logo-clear band with the pure, host-tested textfit::fitLineToWidth
+    // (tests/text_fit_test.cpp); the width callback measures the REAL 40pt
+    // font, so the fit is exact on-device.
+    void MainLayout::setHeaderText(const std::string &line) {
+        this->topText->SetText(textfit::fitLineToWidth(line, textfit::HEADER_BAND_WIDTH, &headerTextWidth40));
     }
     void MainLayout::loadPage() {
         // D1 (RC-1): the listing fetch is ENQUEUED on the netq worker - this
@@ -133,7 +152,7 @@ namespace ui {
         this->comics.clear();
         this->comicMenu->ClearItems();
         // maxPage <= 0 renders "(page: N)" without the total (loading state)
-        this->topText->SetText(searchpath::listingHeader(mode, searchString, searchTag, popular, page, 0) + "  loading...");
+        this->setHeaderText(searchpath::listingHeader(mode, searchString, searchTag, popular, page, 0) + "  loading...");
         this->listingSeq = netq::enqueueListing(site::activeId(), req);
     }
     // D1: netq completion entry (called by MainApplication::pumpNet once per
