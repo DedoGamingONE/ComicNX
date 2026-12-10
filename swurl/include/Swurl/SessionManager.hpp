@@ -42,10 +42,12 @@ namespace swurl {
             // UNLIMITED), so a stalled connection blocked the calling thread
             // until the OS TCP stack gave up - minutes-scale freezes of the
             // whole UI. Every transfer is now bounded; app code can retune.
-            static long connectTimeoutSeconds; // CURLOPT_CONNECTTIMEOUT (default 10)
-            static long totalTimeoutSeconds;   // CURLOPT_TIMEOUT (default 90)
-            static long lowSpeedLimitBytes;    // CURLOPT_LOW_SPEED_LIMIT (default 1024; 0 = off)
-            static long lowSpeedSeconds;       // CURLOPT_LOW_SPEED_TIME (default 20)
+            // E1 (t_3f580aa2): retuned to real Switch conditions (see the
+            // definitions in SessionManager.cpp for the device evidence).
+            static long connectTimeoutSeconds; // CURLOPT_CONNECTTIMEOUT (default 30)
+            static long totalTimeoutSeconds;   // CURLOPT_TIMEOUT (default 300)
+            static long lowSpeedLimitBytes;    // CURLOPT_LOW_SPEED_LIMIT (default 256; 0 = off)
+            static long lowSpeedSeconds;       // CURLOPT_LOW_SPEED_TIME (default 60)
             // Polled from the curl progress callback; returning true aborts
             // the transfer. netq::shutdown() wires this so exit cuts an
             // in-flight request short instead of waiting out the timeouts.
@@ -58,6 +60,8 @@ namespace swurl {
         private:
             static curl_slist * _generateHeaders(WebRequest * request);
             static std::string _getMethod(WebRequest * request);
+            // E1 (t_3f580aa2): host portion of a URL (diagnostic log lines).
+            static std::string _hostOf(const std::string & url);
             static size_t _writeHeader(const char * in, std::size_t size, std::size_t num, WebRequest * request);
             static size_t _write(const char* in, std::size_t size, std::size_t num, WebRequest * request);
             static size_t _progress(WebRequest * request, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal, curl_off_t ulnow);

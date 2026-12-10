@@ -16,6 +16,7 @@
  */
 
 #include <sstream>
+#include <stdio.h> // E1 (t_3f580aa2): fprintf stderr diagnostics
 #include <switch.h>
 
 #include "SessionManager.hpp"
@@ -37,10 +38,19 @@ namespace swurl {
     // D1 (t_1f847469, RC-1): bounded-transfer defaults. The old code set no
     // timeout at all (curl default = unlimited); these bound every transfer
     // so a stalled connection can never freeze the app for minutes.
-    long SessionManager::connectTimeoutSeconds = 10;
-    long SessionManager::totalTimeoutSeconds = 90;
-    long SessionManager::lowSpeedLimitBytes = 1024;
-    long SessionManager::lowSpeedSeconds = 20;
+    // E1 (t_3f580aa2): retuned to real Switch conditions. The D1 bounds
+    // (10s connect / 90s total / 1KB/s@20s) were host-sane but device-
+    // unsane: on hardware, every fetch died CURLE_OPERATION_TIMEDOUT
+    // while v1.3.0's unbounded path completed the SAME requests in
+    // minutes (slow sfdnsres lookups, lossy Wi-Fi, bursty CDN
+    // throughput). The new budgets still bound every transfer - a dead
+    // host fails within them and netq::shutdown() cuts in-flight work
+    // short via shouldAbort - they just no longer kill slow-but-working
+    // device transfers.
+    long SessionManager::connectTimeoutSeconds = 30;
+    long SessionManager::totalTimeoutSeconds = 300;
+    long SessionManager::lowSpeedLimitBytes = 256;
+    long SessionManager::lowSpeedSeconds = 60;
     std::function<bool()> SessionManager::shouldAbort;
 
     void SessionManager::initialize() {
@@ -107,13 +117,42 @@ namespace swurl {
         }
 
         CURLcode res = curl_easy_perform(curl);
+        // E1 (t_3f580aa2): per-request transport diagnostics. curl keeps
+        // the phase timings on the easy handle only until cleanup, so
+        // collect them here for EVERY request and log one line (host +
+        // curl code + DNS/TCP/TLS/TTFB/total). This is the device
+        // diagnostic channel: it shows which phase is slow or stalled on
+        // real hardware, and it works for successful requests too (the
+        // v1.3.0 'minutes slow' reports need the same numbers).
+        double tNamelookup = 0.0, tConnect = 0.0, tAppconnect = 0.0, tStarttransfer = 0.0, tTotal = 0.0;
+        curl_easy_getinfo(curl, CURLINFO_NAMELOOKUP_TIME, &tNamelookup);
+        curl_easy_getinfo(curl, CURLINFO_CONNECT_TIME, &tConnect);
+        curl_easy_getinfo(curl, CURLINFO_APPCONNECT_TIME, &tAppconnect);
+        curl_easy_getinfo(curl, CURLINFO_STARTTRANSFER_TIME, &tStarttransfer);
+        curl_easy_getinfo(curl, CURLINFO_TOTAL_TIME, &tTotal);
+        std::string host = _hostOf(request->url);
         if (res != CURLE_OK) {
             // D1 (RC-2): explicit transport failure - statusCode stays 0
             // ("no HTTP response") instead of being left uninitialized (the
             // old error path never assigned it: callers read garbage), and
-            // the curl error text is preserved for the UI/log.
+            // the curl error text is preserved for the UI/log. E1 appends a
+            // compact phase summary - [d<dns ms> c<tcp ms> t<tls-done ms>
+            // f<first-byte ms> T<total ms> #<curl code>], ms from
+            // transfer start, 0 = phase never ran - sized to survive the
+            // UI's 80-char status truncation, so the on-screen ERROR
+            // state carries the same evidence as the log.
             request->response.statusCode = 0;
-            request->response.transportError = string(curl_easy_strerror(res));
+            request->response.transportError =
+                string(curl_easy_strerror(res)) +
+                " [d" + std::to_string((long)(tNamelookup * 1000.0)) +
+                " c" + std::to_string((long)(tConnect * 1000.0)) +
+                " t" + std::to_string((long)(tAppconnect * 1000.0)) +
+                " f" + std::to_string((long)(tStarttransfer * 1000.0)) +
+                " T" + std::to_string((long)(tTotal * 1000.0)) +
+                " #" + std::to_string((int)res) + "]";
+            fprintf(stderr, "WARN: swurl %s FAIL curl=%d (%s) dns=%.3fs tcp=%.3fs tls=%.3fs ttfb=%.3fs total=%.3fs\n",
+                   host.c_str(), (int)res, curl_easy_strerror(res),
+                   tNamelookup, tConnect, tAppconnect, tStarttransfer, tTotal);
             onError(request, request->response.transportError);
 
             curl_easy_cleanup(curl);
@@ -122,6 +161,9 @@ namespace swurl {
         }
 
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &request->response.statusCode);
+        fprintf(stderr, "INFO: swurl %s ok http=%ld dns=%.3fs tcp=%.3fs tls=%.3fs ttfb=%.3fs total=%.3fs\n",
+               host.c_str(), request->response.statusCode,
+               tNamelookup, tConnect, tAppconnect, tStarttransfer, tTotal);
 
         curl_easy_cleanup(curl);
         curl_slist_free_all(headers);
@@ -169,6 +211,19 @@ namespace swurl {
         }
 
         return NULL;
+    }
+
+    // E1 (t_3f580aa2): host portion of a URL for the diagnostic log
+    // lines - full URLs carry long query strings; the host is what
+    // identifies the endpoint on a slow device network.
+    string SessionManager::_hostOf(const string & url) {
+        size_t start = url.find("://");
+        start = (start == string::npos) ? 0 : start + 3;
+        size_t end = url.find('/', start);
+        if (end == string::npos) {
+            end = url.size();
+        }
+        return url.substr(start, end - start);
     }
 
     size_t SessionManager::_writeHeader(const char * in, size_t size, size_t num, WebRequest * request) {
