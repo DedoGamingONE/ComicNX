@@ -46,7 +46,7 @@ namespace swurl {
             // definitions in SessionManager.cpp for the device evidence).
             static long connectTimeoutSeconds; // CURLOPT_CONNECTTIMEOUT (default 30)
             static long totalTimeoutSeconds;   // CURLOPT_TIMEOUT (default 300)
-            static long lowSpeedLimitBytes;    // CURLOPT_LOW_SPEED_LIMIT (default 256; 0 = off)
+            static long lowSpeedLimitBytes;    // CURLOPT_LOW_SPEED_LIMIT (default 32 from StallGuard.hpp; 0 = off)
             static long lowSpeedSeconds;       // CURLOPT_LOW_SPEED_TIME (default 60)
             // Polled from the curl progress callback; returning true aborts
             // the transfer. netq::shutdown() wires this so exit cuts an

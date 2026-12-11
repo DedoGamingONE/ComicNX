@@ -77,10 +77,15 @@ namespace swurl {
             // F1 audit: record the failure on the response too - callers
             // classify transportOk from transportError.empty(), so without
             // this a curl-init failure was misclassified as HTTP_ERROR(0)
-            // with no bracket at all. No handle here, so there are genuinely
-            // no getinfo timings (no bracket) - but the classification is now
-            // honest: transport failed, TRANSPORT_ERROR it is.
-            request->response.transportError = "Unable to initialize CURL.";
+            // with no bracket at all. F1-rework (t_356250aa): the detail now
+            // carries the explicit protected diagnostic token (StallGuard
+            // hpp) - no getinfo timings are possible without a handle, and
+            // the token says exactly that (t/n) plus CURLE_FAILED_INIT (#2,
+            // the documented init-failure CURLcode in the shipped curl
+            // 7.69.1 headers), so EVERY classified-failure path ends
+            // token-bracketed.
+            request->response.transportError =
+                std::string("Unable to initialize CURL ") + swurl::initFailureProtectedToken();
             onError(request, request->response.transportError);
             return;
         }

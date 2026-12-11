@@ -43,9 +43,28 @@
 
 #pragma once
 
+#include <string>
+
 namespace swurl {
     constexpr long LOW_SPEED_LIMIT_BYTES = 32;    // -> CURLOPT_LOW_SPEED_LIMIT
     constexpr long LOW_SPEED_WINDOW_SECONDS = 60; // -> CURLOPT_LOW_SPEED_TIME
+
+    /*
+     * F1-rework (t_356250aa, review finding 3): the curl_easy_init failure
+     * has no easy handle, so curl_easy_getinfo timings are physically
+     * impossible - but the contract says EVERY classified-failure detail
+     * carries a protected diagnostic token. This is that token: an explicit,
+     * space-less (atomic for the header fit) marker that timings are
+     * unavailable because the handle could not be created. curl_easy_init()
+     * returns NULL (no CURLcode of its own); '#2' is CURLE_FAILED_INIT -
+     * the documented CURLcode for initialization failure in the shipped
+     * curl 7.69.1 headers (curl/curl.h, "Failed initialization" per
+     * curl_easy_strerror). Tests mirror the exact composed detail
+     * ("Unable to initialize CURL [t/n,#2]") and prove it survives the fit.
+     */
+    inline std::string initFailureProtectedToken() {
+        return "[t/n,#2]"; // t/n = timings unavailable, no handle
+    }
 
     // The shipped decision (curl's rule, evaluated on its speedometer):
     // abort when the momentary (5 s moving-average) transfer speed is

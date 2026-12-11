@@ -57,6 +57,8 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <map>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -563,6 +565,139 @@ static void test_f1_composed_survival() {
     }
 }
 
+
+// ----------------------------------------------------------------------
+// F1-rework (t_356250aa, review finding 1): exact-renderer-TTF-path witness
+// ----------------------------------------------------------------------
+// The device measures the header through the EXACT renderer TTF path:
+// GetTextWidth(MakeDefaultFontName(40), s) -> GetTextDimensions ->
+// pu::ttf::Font (FreeType TTF metrics; source/pu/ttf/ttf_Font.cpp). The font
+// registered in the DefaultFont@40 slot on-device is the Switch system
+// shared font (main.cpp: AddDefaultAllSharedFonts + AddExtraDefaultFontSize
+// (40)), whose binary lives on hardware; the reproducible host witness
+// therefore measures the pinned TTF binaries below through the same metric
+// (fontTools glyph advances at the same 40 px size; tools/f1_ttf_witness.py
+// downloads the pinned archives, verifies their sha256, and prints the same
+// numbers — tests/README.md carries both source URLs and archive sha256s):
+//   - Roboto Regular — the closest public analogue of the shared font;
+//   - DejaVu Sans    — decisively wider, cross-check bound.
+// Table values are per-glyph UPPER BOUNDS (max(advance, outline right edge)
+// scaled 40/upem, +1 px FreeType-rounding slack) — fits proven under them
+// are at least as strong as under exact metrics. NON-VACUOUS proof (the
+// review finding): for BOTH pinned fonts every witness token measures > 0
+// (the metric is alive — no skipping), <= the 1000 px band, every composed
+// corpus line measures OVER the band (the survival branch genuinely
+// engages), and the exact fitLineWithProtected output through that measured
+// callback RETAINS the whole token.
+
+static const std::map<char, int> ROBOTO40 = {
+
+    {' ', 10}, {'!', 11}, {'\"', 13}, {'#', 25}, {'$', 23}, {'%', 30}, {'&', 25}, {'\'', 7}, {'(', 14},
+
+    {')', 14}, {'*', 18}, {'+', 23}, {',', 8}, {'-', 12}, {'.', 11}, {'/', 17}, {'0', 23}, {'1', 23},
+
+    {'2', 23}, {'3', 23}, {'4', 23}, {'5', 23}, {'6', 23}, {'7', 23}, {'8', 23}, {'9', 23}, {':', 10},
+
+    {';', 9}, {'<', 21}, {'=', 22}, {'>', 21}, {'?', 19}, {'@', 36}, {'A', 27}, {'B', 25}, {'C', 27},
+
+    {'D', 27}, {'E', 23}, {'F', 23}, {'G', 28}, {'H', 29}, {'I', 11}, {'J', 23}, {'K', 26}, {'L', 22},
+
+    {'M', 35}, {'N', 29}, {'O', 28}, {'P', 26}, {'Q', 28}, {'R', 25}, {'S', 24}, {'T', 24}, {'U', 26},
+
+    {'V', 26}, {'W', 36}, {'X', 26}, {'Y', 25}, {'Z', 24}, {'[', 11}, {'\\', 17}, {']', 11}, {'^', 17},
+
+    {'_', 19}, {'`', 13}, {'a', 22}, {'b', 23}, {'c', 21}, {'d', 23}, {'e', 22}, {'f', 14}, {'g', 23},
+
+    {'h', 23}, {'i', 10}, {'j', 10}, {'k', 21}, {'l', 10}, {'m', 36}, {'n', 23}, {'o', 23}, {'p', 23},
+
+    {'q', 23}, {'r', 14}, {'s', 21}, {'t', 14}, {'u', 23}, {'v', 20}, {'w', 31}, {'x', 20}, {'y', 19},
+
+    {'z', 20}, {'{', 14}, {'|', 10}, {'}', 14}, {'~', 28},
+};
+static const std::map<char, int> DEJAVU40 = {
+
+    {' ', 13}, {'!', 17}, {'\"', 19}, {'#', 34}, {'$', 26}, {'%', 39}, {'&', 32}, {'\'', 11}, {'(', 16},
+
+    {')', 16}, {'*', 21}, {'+', 34}, {',', 13}, {'-', 15}, {'.', 13}, {'/', 14}, {'0', 26}, {'1', 26},
+
+    {'2', 26}, {'3', 26}, {'4', 26}, {'5', 26}, {'6', 26}, {'7', 26}, {'8', 26}, {'9', 26}, {':', 14},
+
+    {';', 14}, {'<', 34}, {'=', 34}, {'>', 34}, {'?', 22}, {'@', 41}, {'A', 28}, {'B', 28}, {'C', 28},
+
+    {'D', 31}, {'E', 26}, {'F', 24}, {'G', 31}, {'H', 31}, {'I', 12}, {'J', 12}, {'K', 28}, {'L', 23},
+
+    {'M', 35}, {'N', 30}, {'O', 32}, {'P', 25}, {'Q', 32}, {'R', 28}, {'S', 26}, {'T', 25}, {'U', 30},
+
+    {'V', 28}, {'W', 40}, {'X', 28}, {'Y', 25}, {'Z', 28}, {'[', 16}, {'\\', 14}, {']', 16}, {'^', 34},
+
+    {'_', 21}, {'`', 21}, {'a', 25}, {'b', 26}, {'c', 22}, {'d', 26}, {'e', 25}, {'f', 15}, {'g', 26},
+
+    {'h', 26}, {'i', 12}, {'j', 12}, {'k', 24}, {'l', 12}, {'m', 39}, {'n', 26}, {'o', 25}, {'p', 26},
+
+    {'q', 26}, {'r', 17}, {'s', 21}, {'t', 16}, {'u', 26}, {'v', 24}, {'w', 33}, {'x', 24}, {'y', 24},
+
+    {'z', 21}, {'{', 26}, {'|', 14}, {'}', 26}, {'~', 34},
+};
+
+static textfit::WidthFn tableWidthFn(const std::map<char, int> &tbl) {
+    return [&tbl](const std::string &s) {
+        int w = 0;
+        for (char c : s) {
+            std::map<char, int>::const_iterator it = tbl.find(c);
+            if (it == tbl.end()) return -1; // outside the pinned metric table
+            w += it->second;
+        }
+        return w;
+    };
+}
+
+static void test_f1_pinned_ttf_witness() {
+    const std::string msg = "network error - connection stalled or lost";
+    const std::string br = "[d30,c30,t30,f300,T300,#28]";   // worst realistic perform bracket
+    const std::string guard = "[d1,c29,t29,f59,T60,#28]";   // guard-fired boundary token
+    const std::string init = "[t/n,#2]";                    // curl_easy_init-failure token (t_356250aa)
+    const std::vector<std::tuple<std::string, std::string, std::string>> corpus = {
+        {"device screenshot line", "all sort by: date (page: 1/1)  [" + msg + ": Timeout was reached " + br + "]" + HINTS, br},
+        {"longest real (64-char tag)", std::string(64, 'x') + " sort by: popular (page: 999/9999)  [" + msg + ": Timeout was reached " + br + "]" + HINTS, br},
+        {"multi-word query", "a long multi word search query that the user typed on purpose to stress the header fit sort by: popular (page: 999/9999)  [" + msg + ": Timeout was reached " + br + "]" + HINTS, br},
+        {"guard-fired boundary line", "yuri sort by: date (page: 3/50)  [" + msg + ": Timeout was reached " + guard + "]" + HINTS, guard},
+        {"init-failure line (t_356250aa)", "all sort by: date (page: 1/1)  [" + msg + ": Unable to initialize CURL " + init + "]" + HINTS, init},
+    };
+    const std::pair<const char *, const std::map<char, int> *> fonts[] = {
+        {"roboto40", &ROBOTO40}, {"dejavu40", &DEJAVU40},
+    };
+    for (std::size_t fi = 0; fi < 2; fi++) {
+        const std::string fname = fonts[fi].first;
+        const std::map<char, int> &tbl = *fonts[fi].second;
+        const textfit::WidthFn wf = tableWidthFn(tbl);
+        bool nondegenerate = false;
+        for (std::map<char, int>::const_iterator it = tbl.begin(); it != tbl.end(); ++it)
+            if (it->second > 0) nondegenerate = true;
+        check(nondegenerate, "TTF witness: pinned advance table must be non-degenerate (" + fname + ")");
+        for (std::size_t ci = 0; ci < corpus.size(); ci++) {
+            const std::string &name_ = std::get<0>(corpus[ci]);
+            const std::string &line = std::get<1>(corpus[ci]);
+            const std::string &token = std::get<2>(corpus[ci]);
+            const std::string ctx = name_ + " @pinned-" + fname;
+            // pinned tables cover printable ASCII fully (mirrors tool output)
+            bool covered = true;
+            for (char c : line)
+                if (c != '\n' && tbl.find(c) == tbl.end()) covered = false;
+            check(covered, "TTF witness: corpus fully covered by pinned table: " + ctx);
+            const int tok_px = wf(token);
+            const int line_px = wf(line);
+            check(tok_px > 0 && line_px > 0, "TTF witness: measurements must be non-zero (non-vacuous): " + ctx);
+            check(tok_px <= textfit::HEADER_BAND_WIDTH, "TTF witness: token must measure <= the 1000 px band: " + ctx);
+            check(line_px > textfit::HEADER_BAND_WIDTH, "TTF witness: composed line must measure OVER the band (survival branch engaged): " + ctx);
+            const std::string out = textfit::fitLineWithProtected(line, textfit::HEADER_BAND_WIDTH, wf);
+            check((int)wf(out) <= textfit::HEADER_BAND_WIDTH, "TTF witness: fitted output must fit the band: " + ctx);
+            check(out.find(token) != std::string::npos, "TTF witness: exact fitted output must retain the whole token: " + ctx);
+            std::printf("[TTF witness/%s] %s: token %d px <= 1000, line %d px -> fitted %zu chars, token retained\n",
+                        fname.c_str(), ctx.c_str(), tok_px, line_px, out.size());
+        }
+    }
+}
+
 int main() {
     test_constants();
     test_band_geometry();
@@ -572,6 +707,7 @@ int main() {
     test_no_over_truncation();
     test_degenerate_edges();
     test_f1_composed_survival();
+    test_f1_pinned_ttf_witness();
     std::printf("text fit: %d checks, %d failures\n", checks, failures);
     if (failures == 0) {
         std::printf("ALL PASS\n");

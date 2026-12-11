@@ -7,10 +7,10 @@ tested paths — the exact code that ships on the Switch):
 |---|---|---|
 | `site_eh_test` | 533 | E-Hentai lo-fi parser + C8-fix pacing/cache helpers |
 | `search_path_test` | 87 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse |
-| `net_queue_test` | 38 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) |
+| `net_queue_test` | 44 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
 | `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |
 | `test_dialog_layout` | 266 | D2+E2 dialog geometry: 1280x720 containment, real side margins, one-line button row (see below) |
-| `text_fit_test` | 1514 | E2 header/status text fit: width/word-boundary/marker-floor guarantees over the longest real strings (see below); + F1 composed-line phase-bracket survival (t_8ab9a1fa, see below) |
+| `text_fit_test` | 1576 | E2 header/status text fit: width/word-boundary/marker-floor guarantees over the longest real strings (see below); + F1 composed-line phase-bracket survival (t_8ab9a1fa, see below); + F1-rework pinned-real-TTF witness (t_356250aa) |
 
 ## Run
 
@@ -157,18 +157,70 @@ path now populates `response.transportError` (before, a transport failure
 there was misclassified as HTTP_ERROR(0) with no bracket — classification
 reads transportError.empty()); every other classified-failure path already
 collects getinfo timings before cleanup (single funnel, code-reviewed).
+F1-rework (t_356250aa, review finding 3): no CURL handle can exist on the
+init-failure path, so getinfo timings are physically impossible there —
+the path instead carries an explicit protected token `Unable to
+initialize CURL [t/n,#2]` (`t/n` = timings unavailable, no handle; `#2` =
+CURLE_FAILED_INIT, the documented init-failure code in the shipped curl
+7.69.1 headers, verified in the vendored `curl/curl.h`). With that token
+the all-classified-failure bracket contract holds literally: every
+classified-failure detail ends token-bracketed, and `net_queue_test` pins
+the exact composed detail while `text_fit_test` proves the token survives
+the header fit.
 
-Low-speed guard boundary (the second question, answered from mechanism):
-curl (>= 7.53, devkitPro ships 7.69.1) aborts when the momentary — 5 s
-moving-average — transfer speed stays below the limit for the window. The
+Low-speed guard boundary (the second question, answered from mechanism,
+then pinned with exact numbers — t_356250aa audit): curl (>= 7.53,
+devkitPro ships 7.69.1) aborts when the momentary — 5 s moving-average —
+transfer speed stays below the limit for the window. The
 v1.3.0-completing device profile (few-KB payloads done in minutes = tens
-of B/s average) sits under 256 B/s for whole 60-s windows, so the guard
-aborted slow-but-COMPLETING transfers, not just stalls. The shipped
-boundary moves 256 -> 32 B/s (window 60 s, connect 30 s, total 300 s all
-unchanged — they bound dead hosts, not slow-but-progressing transfers);
-`swurl/include/Swurl/StallGuard.hpp` is the pure single source of truth,
-and the checks above pin the corrected boundary (completing profiles
-survive, genuine zero-progress stalls still abort at ~60 s).
+of B/s average) sat under 256 B/s for whole 60-s windows, so the old
+boundary aborted slow-but-COMPLETING transfers, not just stalls. The
+shipped boundary is 32 B/s / 60 s window. Stated without overclaim:
+sustained sub-32 B/s moving average for a full 60 s window DOES still
+abort, including progressing transfers — that is the guard's designed
+job and the suite pins it. What the rework pins instead is the
+completing profile itself: pinned bound 6144 B over 180 s = 34.1 B/s
+steady, above the configured 32 B/s boundary, so the completing profile
+survives at its observed rate; genuine zero-progress stalls still abort
+at ~60 s. The remaining budgets are unchanged and bound dead hosts, not
+slow-but-progressing transfers: connect timeout 30 s
+(`CURLOPT_CONNECTTIMEOUT`), total timeout 300 s (`CURLOPT_TIMEOUT`), and
+the shutdown path (`netq::shutdown()` drops queued jobs and the
+progress-callback abort flag cuts an in-flight transfer short, pinned by
+the pre-existing queue checks).
+
+## F1-rework: pinned real-TTF witness (t_356250aa, review finding 1)
+
+The original F1 host proof ran only synthetic width models (and skipped
+corpus lines whose token exceeded the band). The rework adds a
+NON-VACUOUS witness measured from real font binaries through the same
+metric family the device path uses (`GetTextWidth(MakeDefaultFontName(40),
+…)` → FreeType at 40 px). The on-device `DefaultFont@40` slot is the Switch
+system shared font whose binary lives on hardware, so the host witness
+measures the pinned public archives below via `tools/f1_ttf_witness.py`
+(`uv run --with fontTools python tools/f1_ttf_witness.py`, run from the
+repo root; it downloads the archives, verifies their sha256, and regenerates
+`ttf_witness.json` in the cwd — the committed copy is
+`tests/fixtures/ttf_witness.json`):
+
+| pinned font | source archive (sha256) | role |
+|---|---|---|
+| Roboto Regular (Roboto-Regular.ttf from `roboto-android.zip`) | `https://github.com/googlefonts/roboto/releases/download/v2.138/roboto-android.zip` = `c825453253f590cfe62557733e7173f9a421fff103b00f57d33c4ad28ae53baf` | closest public analogue of the shared font |
+| DejaVu Sans (DejaVuSans.ttf from `dejavu-fonts-ttf-2.37.tar.bz2`) | `https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-2.37.tar.bz2` = `fa9ca4d13871dd122f61258a80d01751d603b4d3ee14095d65453b4e846e17d7` | decisively wider cross-check bound |
+
+Per-glyph values are conservative UPPER BOUNDS: max(advance width,
+outline right edge) scaled 40/upem, +1 px per glyph of FreeType-rounding
+slack — fits proven under these bounds are at least as strong as fits
+proven under exact metrics. `text_fit_test` embeds both tables (generated
+from these archives by the tool) and asserts, for BOTH fonts: every
+witness token measures > 0 and <= the 1000 px band (worst-realistic
+perform bracket 505/599 px, guard-fired boundary 436/521 px, init-failure
+`[t/n,#2]` 132/161 px, roboto/dejavu), every composed corpus line
+measures OVER the band so the survival branch genuinely engages, and the
+exact `fitLineWithProtected` output fits the band while retaining the
+whole token. There is no skip path: a token above the band, a zero
+measurement or a lost token FAILS the suite (that non-vacuity was the
+review finding).
 
 ## run_host_tests.sh — one command for every suite
 

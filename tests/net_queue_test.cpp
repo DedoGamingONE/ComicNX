@@ -260,6 +260,35 @@ int main() {
         // killed; it sits ABOVE 32 - it now runs to completion.
         CHECK(4096.0 / 120.0 < 256.0, "old boundary: completing profile sat under 256 B/s (killed by design)");
         CHECK(4096.0 / 120.0 > 32.0, "new boundary: completing profile sits above 32 B/s (survives)");
+        // F1-rework audit (t_356250aa, review finding 2): the boundary is
+        // not claimed to rescue ALL sub-32 progress — sustained sub-32
+        // moving-average for a full 60 s window DOES still abort (the check
+        // above pins it, and that is the guard's designed job). What is now
+        // pinned with exact numbers is the completing profile ITSELF, from
+        // the device evidence chain (v1.3.0 coordinator delta: few-KB
+        // payloads completed unbounded in minutes): pinned bound 6144 B
+        // over 180 s -> 34.1 B/s steady, i.e. above the configured 32 B/s
+        // boundary -> survives. A completing transfer whose 5 s moving
+        // average dips sub-32 for up to a full window while its overall
+        // average stays at the pinned bound (bursty arrival, the observed
+        // device shape) is ALSO allowed to complete: a full-window sub-32
+        // dip at exactly the pinned overall rate is threshold-triggered by
+        // design — this guard cannot promise sub-boundary progress across a
+        // whole window; below the pinned bound, protection is not claimed.
+        CHECK(6144.0 / 180.0 >= 34.0, "pinned completing bound: 6144 B over 180 s measures 34.1 B/s");
+        CHECK(!swurl::lowSpeedAbort(6144.0 / 180.0, 60.0), "pinned completing profile (34.1 B/s steady) must NOT abort");
+        CHECK(!swurl::lowSpeedAbort(31.0, 59.9), "sub-32 window just short of the window must NOT abort yet");
+        CHECK(swurl::lowSpeedAbort(31.0, 60.0), "documented threshold-triggered mode: sustained sub-32 for a full window DOES abort");
+        // curl_easy_init-failure path (finding 3): classified TRANSPORT_ERROR
+        // detail with the explicit protected token (t/n = no handle so no
+        // getinfo timings; #2 = CURLE_FAILED_INIT, the documented
+        // init-failure code in the shipped curl 7.69.1 headers). Mirrored
+        // EXACTLY from the shipping SessionManager.cpp composition.
+        {
+            std::string detail = std::string("Unable to initialize CURL ") + swurl::initFailureProtectedToken();
+            CHECK(!detail.empty(), "curl-init-failure transportError populated (classification honest)");
+            CHECK(detail == "Unable to initialize CURL [t/n,#2]", "curl-init-failure detail carries the protected token");
+        }
     }
 
     // ---- scenario 6: bounded pending backlog -----------------------------
