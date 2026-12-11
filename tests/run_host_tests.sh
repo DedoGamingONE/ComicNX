@@ -57,6 +57,18 @@ echo "== site_eh parser suite (t_45863e40) =="
     tests/site_eh_test.cpp source/site_eh.cpp -o "$bindir/site_eh_test"
 "$bindir/site_eh_test" tests/fixtures || rc=$?
 
+echo "== text fit bridge suite: real renderer metric path (t_63fd27a8) =="
+# Builds the vendored real chain (pinned FreeType/SDL2 + Plutonium's real
+# ttf_Font.cpp/sdl2_CustomTtf.c) and runs the witness THROUGH it. Hard-fails
+# when the vendored toolchain (cmake/ninja/pkg-config/network) is missing —
+# no silent skip path (tests/README.md documents the requirements).
+if ! bash tests/host_bridge/build_bridge.sh "$bindir/text_fit_bridge_test"; then
+    echo "bridge suite BUILD FAILED (needs cmake+ninja+pkg-config and network for the pinned vendored downloads)" >&2
+    rc=1
+else
+    "$bindir/text_fit_bridge_test" tests/fixtures || rc=$?
+fi
+
 rm -rf "$bindir"
 if [ "$rc" -ne 0 ]; then
     echo "HOST TESTS FAILED (rc=$rc)" >&2

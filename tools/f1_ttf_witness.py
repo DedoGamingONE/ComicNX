@@ -19,23 +19,38 @@
 # sha256 pins below; the device-run phase bracket is the empirical verifier
 # for the console-font case.
 #
-# Run:  uv run --with fontTools python tools_f1_ttf_witness.py
+# t_63fd27a8 (gate correction): the tool now ALSO extracts the pinned TTF
+# binaries to tests/fixtures/fonts/ (committed) and records their sha256 in
+# the fixture (ttf_file/ttf_sha256 members; table/sha256/pixel_size members
+# unchanged). tests/text_fit_bridge_test.cpp measures the witness corpus
+# THROUGH THE REAL RENDERER BRIDGE on those binaries (real Plutonium
+# pu::ttf::Font + its vendored SDL2_ttf layer + real pinned FreeType — see
+# tests/host_bridge/build_bridge.sh); tests/text_fit_test.cpp keeps
+# consuming the tables as conservative UPPER BOUNDS and the bridge suite
+# asserts bridge measurements stay under them.
+#
+# Run from the repo root:
+#   uv run --with fontTools python tools/f1_ttf_witness.py
 #   (downloads the two pinned release archives into the cache, verifies
-#    sha256, extracts the pinned TTFs, prints the witness transcript)
+#    sha256, extracts the pinned TTFs into tests/fixtures/fonts/, prints the
+#    witness transcript and writes ttf_witness.json)
 import hashlib, io, json, os, sys, urllib.request
 import zipfile, tarfile
 from fontTools.ttLib import TTFont
 
 CACHE = "ttf_cache"
+FONT_OUT_DIR = "tests/fixtures/fonts"
 ARCHIVES = {
     "dejavu-fonts-ttf-2.37.tar.bz2": (
         "https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-2.37.tar.bz2",
         "fa9ca4d13871dd122f61258a80d01751d603b4d3ee14095d65453b4e846e17d7",
-        "dejavu-fonts-ttf-2.37/ttf/DejaVuSans.ttf"),
+        "dejavu-fonts-ttf-2.37/ttf/DejaVuSans.ttf",
+        "dejavu-sans.ttf"),
     "roboto-v2.138.zip": (
         "https://github.com/googlefonts/roboto/releases/download/v2.138/roboto-android.zip",
         "c825453253f590cfe62557733e7173f9a421fff103b00f57d33c4ad28ae53baf",
-        "Roboto-Regular.ttf"),
+        "Roboto-Regular.ttf",
+        "roboto-regular.ttf"),
 }
 PIXEL_SIZE = 40   # pu::ui::MakeDefaultFontName(40) — the header font slot
 TOKENS = {
@@ -60,7 +75,7 @@ CORPUS = [
 def fetch(name):
     os.makedirs(CACHE, exist_ok=True)
     p = os.path.join(CACHE, name)
-    url, sha, member = ARCHIVES[name]
+    url, sha, member, _out_name = ARCHIVES[name]
     if not os.path.exists(p):
         urllib.request.urlretrieve(url, p)
     h = hashlib.sha256(open(p, "rb").read()).hexdigest()
@@ -94,11 +109,19 @@ def adv_table(data):
 
 def main():
     out = {}
+    os.makedirs(FONT_OUT_DIR, exist_ok=True)
     for name in ARCHIVES:
         sha, data = fetch(name)
+        out_name = ARCHIVES[name][3]
+        bin_path = os.path.join(FONT_OUT_DIR, out_name)
+        bin_sha = hashlib.sha256(data).hexdigest()
+        with open(bin_path, "wb") as fh:
+            fh.write(data)
         table = adv_table(data)
-        out[name] = {"sha256": sha, "pixel_size": PIXEL_SIZE, "table": table}
+        out[name] = {"sha256": sha, "pixel_size": PIXEL_SIZE, "table": table,
+                     "ttf_file": out_name, "ttf_sha256": bin_sha}
         print(f"== {name} archive-sha256={sha}")
+        print(f"   binary {bin_path} ttf-sha256={bin_sha}")
         for tn, tok in TOKENS.items():
             w = sum(table[c] for c in tok)
             print(f"   TOKEN {tn} ({len(tok)} ch): bound {w} px -> {'PASS <=1000' if w <= 1000 else 'FAIL'}")

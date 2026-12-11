@@ -8,3 +8,6 @@ out/
 swurl/lib/
 swurl/release/
 swurl/debug/
+.bridge_vendor/
+ttf_cache/
+.test_host_tests/

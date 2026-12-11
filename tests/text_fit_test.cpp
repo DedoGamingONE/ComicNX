@@ -569,6 +569,13 @@ static void test_f1_composed_survival() {
 // ----------------------------------------------------------------------
 // F1-rework (t_356250aa, review finding 1): exact-renderer-TTF-path witness
 // ----------------------------------------------------------------------
+// t_63fd27a8 (gate correction): the LIVE measurement through the real
+// renderer bridge now lives in tests/text_fit_bridge_test.cpp (real
+// pu::ttf::Font + Plutonium's vendored SDL2_ttf layer + pinned FreeType on
+// the pinned font binaries). This suite's fontTools tables are RETAINED as
+// the conservative UPPER BOUNDS (and the bridge suite asserts its real
+// measurements stay under them); the table-consuming witness below stays as
+// the sha256-pinned, non-vacuous upper-bound half of the contract.
 // The device measures the header through the EXACT renderer TTF path:
 // GetTextWidth(MakeDefaultFontName(40), s) -> GetTextDimensions ->
 // pu::ttf::Font (FreeType TTF metrics; source/pu/ttf/ttf_Font.cpp). The font

@@ -10,7 +10,8 @@ tested paths — the exact code that ships on the Switch):
 | `net_queue_test` | 44 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
 | `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |
 | `test_dialog_layout` | 266 | D2+E2 dialog geometry: 1280x720 containment, real side margins, one-line button row (see below) |
-| `text_fit_test` | 1586 | E2 header/status text fit: width/word-boundary/marker-floor guarantees over the longest real strings (see below); + F1 composed-line phase-bracket survival (t_8ab9a1fa, see below); + F1-rework pinned-real-TTF witness (t_356250aa) consuming the committed fixture with sha256 pins (t_d020d8f1) |
+| `text_fit_test` | 1586 | E2 header/status text fit: width/word-boundary/marker-floor guarantees over the longest real strings (see below); + F1 composed-line phase-bracket survival (t_8ab9a1fa, see below); + F1-rework pinned-real-TTF witness (t_356250aa) consuming the committed fixture with sha256 pins (t_d020d8f1) — retained as the UPPER-BOUND half of the contract (t_63fd27a8) |
+| `text_fit_bridge_test` | 108 | F1 gate correction (t_63fd27a8): the same pinned-TTF witness corpus MEASURED THROUGH THE REAL RENDERER METRIC BRIDGE (real Plutonium `pu::ttf::Font` + its vendored SDL2_ttf layer + pinned FreeType/SDL2 builds on the pinned font binaries) — see below |
 
 ## Run
 
@@ -231,11 +232,64 @@ the suite (that non-vacuity was the review finding).
 Exact-font exception (t_d020d8f1, contract-decision record): the on-device
 `DefaultFont@40` slot is the Switch system shared font, resolved at runtime
 through the pl service (`plGetSharedFontByType`); no binary for it exists in
-the repo or the devkitPro toolchain (both searched 2026-12-11), so the
-exact console font cannot be measured on this host. The pinned analogues
-are therefore the honest reproducible ceiling (Roboto = closest match and
-bound font, DejaVu = wider cross-check), and the device-run phase bracket
-is the empirical verifier for the console-font case.
+the repo or the devkitPro toolchain (both searched 2026-12-11), so the exact
+console font cannot be measured on this host. The pinned analogues are
+therefore the honest reproducible ceiling (Roboto = closest match and bound
+font, DejaVu = wider cross-check), and the device-run phase bracket is the
+empirical verifier for the console-font case.
+
+## F1 gate correction: bridge-measured witness (t_63fd27a8)
+
+`text_fit_bridge_test.cpp` fixes the re-review finding that the pinned
+witness above consumed fontTools side tables through a synthetic
+`tableWidthFn`: it MEASURES the same witness corpus (worst-realistic bracket,
+guard-boundary, init-failure tokens, composed lines) THROUGH THE REAL
+RENDERER METRIC BRIDGE — `GetTextWidth -> GetTextDimensions ->
+pu::ttf::Font -> SDL_ttf -> FreeType` — with the pinned analogue fonts loaded
+as real binaries through the real `pu::ttf::Font` path at pixel size 40.
+Which parts are real code and which are documented host mirrors:
+
+- REAL, compiled from the tree: `Plutonium/Plutonium/source/pu/ttf/ttf_Font.cpp`
+  and `Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c` (Plutonium's own
+  vendored SDL2_ttf layer — this is the exact SDL_ttf node of the on-device
+  chain), plus the real headers `pu/ttf/ttf_Font.hpp`,
+  `pu/sdl2/sdl2_Types.hpp`, `pu/sdl2/sdl2_CustomTtf.h`, `pu/ui/ui_Types.hpp`
+  (so `MakeDefaultFontName` is the shipping function).
+- REAL, vendored pinned upstream builds fetched by
+  `tests/host_bridge/build_bridge.sh` (sha256 pins verified before any build;
+  same upstream versions as the devkitPro portlibs the Switch build links,
+  checked 2026-12-11): FreeType 2.13.3
+  (sha256 `0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289`,
+  compression backends off — the pinned `.ttf`s contain no compressed streams)
+  and SDL2 2.28.5 (sha256 `332cb37d0be20cb9541739c61f79bae5a477427d79ae85e352089afdaf6666e4`,
+  static; provides the RWops plumbing `SDL_RWFromMem`/`TTF_OpenFontRW` use).
+- Documented mirrors: the font-name registry plus `AddFont`/
+  `GetTextDimensions`/`GetTextWidth` bodies are copied verbatim from
+  `render_Renderer.cpp` (~lines 296–352) because that file as a whole drags
+  the graphics backend into a host link; `tests/host_bridge/shim/` provides
+  only the libnx typedef header and compile-only `SDL2_*` headers whose
+  symbols the compiled chain never calls.
+- The pinned font binaries are committed as fixtures
+  (`tests/fixtures/fonts/roboto-regular.ttf` = sha256
+  `797e35f7f5d6020a5c6ea13b42ecd668bcfb3bbc4baa0e74773527e5b6cb3174`,
+  `tests/fixtures/fonts/dejavu-sans.ttf` = sha256
+  `7da195a74c55bef988d0d48f9508bd5d849425c1770dba5d7bfc6ce9ed848954`),
+  byte-identical to what `tools/f1_ttf_witness.py` extracts from the pinned
+  archives above (the regenerated fixture re-verifies this on every run).
+
+Assertions (per pinned font, for every corpus line — no skip path): the
+committed binary's sha256 equals the fixture pin equals the generator pin;
+every witness token measures > 0 and <= the 1000 px band THROUGH THE BRIDGE;
+every composed line measures OVER the band THROUGH THE BRIDGE (survival
+branch engaged); the exact `fitLineWithProtected` output under the bridge
+callback fits the band and retains the whole token; and the bridge
+measurement stays <= the retained fontTools upper bound (that is the whole
+point of the bound). The documented console-shared-font exception
+(`plGetSharedFontByType` runtime slot, binary on hardware only) stands
+unchanged — no on-device claims. Requirements on the run host: a C/C++
+compiler, `cmake` + `ninja` (auto-bootstrapped via `uv` if absent), a working
+`pkg-config`/`pkgconf`, and network for the first run's pinned downloads
+(cached under `.bridge_vendor/`). On this host: `CXX=/c/msys64/ucrt64/bin/g++.exe`.
 
 ## run_host_tests.sh — one command for every suite
 
