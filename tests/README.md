@@ -10,7 +10,7 @@ tested paths — the exact code that ships on the Switch):
 | `net_queue_test` | 44 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
 | `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |
 | `test_dialog_layout` | 266 | D2+E2 dialog geometry: 1280x720 containment, real side margins, one-line button row (see below) |
-| `text_fit_test` | 1576 | E2 header/status text fit: width/word-boundary/marker-floor guarantees over the longest real strings (see below); + F1 composed-line phase-bracket survival (t_8ab9a1fa, see below); + F1-rework pinned-real-TTF witness (t_356250aa) |
+| `text_fit_test` | 1586 | E2 header/status text fit: width/word-boundary/marker-floor guarantees over the longest real strings (see below); + F1 composed-line phase-bracket survival (t_8ab9a1fa, see below); + F1-rework pinned-real-TTF witness (t_356250aa) consuming the committed fixture with sha256 pins (t_d020d8f1) |
 
 ## Run
 
@@ -31,6 +31,10 @@ g++ -std=c++17 -Wall -I include -I tests/host_stub \
     tests/net_queue_test.cpp source/net_queue.cpp source/search_path.cpp \
     source/site_eh.cpp -o build/net_queue_test
 ./build/net_queue_test
+
+g++ -std=c++17 -Wall -Wextra -I include \
+    tests/text_fit_test.cpp -o build/text_fit_test
+./build/text_fit_test tests/fixtures
 
 bash tests/run_host_tests.sh   # pctl gate
 ```
@@ -211,16 +215,27 @@ repo root; it downloads the archives, verifies their sha256, and regenerates
 Per-glyph values are conservative UPPER BOUNDS: max(advance width,
 outline right edge) scaled 40/upem, +1 px per glyph of FreeType-rounding
 slack — fits proven under these bounds are at least as strong as fits
-proven under exact metrics. `text_fit_test` embeds both tables (generated
-from these archives by the tool) and asserts, for BOTH fonts: every
+proven under exact metrics. `text_fit_test` consumes both tables from the
+committed generator output `tests/fixtures/ttf_witness.json` — byte-for-
+byte the tool's output, with each archive's sha256 asserted against the
+pin above before any measurement — and asserts, for BOTH fonts: every
 witness token measures > 0 and <= the 1000 px band (worst-realistic
 perform bracket 505/599 px, guard-fired boundary 436/521 px, init-failure
 `[t/n,#2]` 132/161 px, roboto/dejavu), every composed corpus line
 measures OVER the band so the survival branch genuinely engages, and the
 exact `fitLineWithProtected` output fits the band while retaining the
-whole token. There is no skip path: a token above the band, a zero
-measurement or a lost token FAILS the suite (that non-vacuity was the
-review finding).
+whole token. There is no skip path: a missing fixture, a sha256 pin
+mismatch, a token above the band, a zero measurement or a lost token FAILS
+the suite (that non-vacuity was the review finding).
+
+Exact-font exception (t_d020d8f1, contract-decision record): the on-device
+`DefaultFont@40` slot is the Switch system shared font, resolved at runtime
+through the pl service (`plGetSharedFontByType`); no binary for it exists in
+the repo or the devkitPro toolchain (both searched 2026-12-11), so the
+exact console font cannot be measured on this host. The pinned analogues
+are therefore the honest reproducible ceiling (Roboto = closest match and
+bound font, DejaVu = wider cross-check), and the device-run phase bracket
+is the empirical verifier for the console-font case.
 
 ## run_host_tests.sh — one command for every suite
 

@@ -9,6 +9,16 @@
 # FreeType-rounding slack. Roboto is the closest public analogue of the
 # shared font and the bound font; DejaVu Sans (decisively wider) cross-checks.
 #
+# t_d020d8f1 documented exception: the Switch system shared font itself is
+# resolved on-device at runtime through the pl service
+# (AddDefaultAllSharedFonts -> plGetSharedFontByType) and no binary for it
+# exists in the repo or the devkitPro toolchain (both searched
+# 2026-12-11), so the exact console font CANNOT be measured on this host. These analogues are
+# the reproducible upper bound; tests/text_fit_test.cpp consumes THIS
+# tool's committed output (tests/fixtures/ttf_witness.json) and asserts the
+# sha256 pins below; the device-run phase bracket is the empirical verifier
+# for the console-font case.
+#
 # Run:  uv run --with fontTools python tools_f1_ttf_witness.py
 #   (downloads the two pinned release archives into the cache, verifies
 #    sha256, extracts the pinned TTFs, prints the witness transcript)

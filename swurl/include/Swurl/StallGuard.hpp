@@ -32,13 +32,17 @@
  * small payloads here (few-KB lo-fi HTML / JSON) - i.e. an AVERAGE in the
  * tens of B/s. Any such steady-but-slow transfer sits under 256 B/s for
  * whole 60-second windows, so the old limit did not just signal stalls -
- * it aborted transfers that were going to complete. At 32 B/s the boundary
- * sits below the observed completing profile: only genuine sustained
- * stalls (essentially no progress for a full minute) abort, bursts and
- * steady-slow transfers survive - exactly the "sustained-period stall
- * signal, not a burst artifact" the budgets were meant to be. Connect
- * (30 s) and total (300 s) budgets are untouched: they bound dead hosts,
- * not slow-but-progressing transfers.
+ * it aborted transfers that were going to complete. The boundary moved to
+ * 32 B/s so the completing profile sits ABOVE it: 6144 B over 180 s =
+ * 34.1 B/s steady - a DEFINED test scenario (pinned in
+ * tests/net_queue_test.cpp), derived from the device observation "few-KB
+ * payload completes in a couple of minutes" (tens of B/s average), NOT a
+ * directly measured on-device rate. Sustained sub-32 B/s moving average
+ * for a full 60 s window aborts - INCLUDING progressing transfers; the
+ * threshold triggers on the speedometer alone, with no progress exemption.
+ * Genuine zero-progress stalls still abort at ~60 s. Connect (30 s) and
+ * total (300 s) budgets are untouched: they bound dead hosts, not
+ * slow-but-progressing transfers.
  */
 
 #pragma once

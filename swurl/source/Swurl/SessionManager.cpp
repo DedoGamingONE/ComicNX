@@ -55,8 +55,13 @@ namespace swurl {
     // At 256 the guard aborted slow-BUT-COMPLETING transfers: the device
     // profile that v1.3.0 completed unbounded in minutes runs the small
     // payloads here at tens of B/s average, under 256 for whole 60-s
-    // windows. 32 B/s is the genuine-sustained-stall signal (essentially no
-    // progress for a minute); window unchanged. Connect/total budgets kept.
+    // windows. Sustained sub-32 B/s moving average for a full 60-s window
+    // aborts, INCLUDING progressing transfers (threshold-triggered, no
+    // progress exemption); the defined completing profile (6144 B / 180 s =
+    // 34.1 B/s steady - a pinned test scenario derived from the device
+    // observation, not directly measured) sits above the boundary and
+    // survives. Genuine zero-progress stalls still abort at ~60 s. Window
+    // unchanged; connect/total budgets kept.
     long SessionManager::lowSpeedLimitBytes = LOW_SPEED_LIMIT_BYTES;
     long SessionManager::lowSpeedSeconds = LOW_SPEED_WINDOW_SECONDS;
     std::function<bool()> SessionManager::shouldAbort;

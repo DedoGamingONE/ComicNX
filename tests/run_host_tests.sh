@@ -50,7 +50,7 @@ echo "== dialog layout geometry (t_b474c6f7, E2 margin proof t_799bba28) =="
 
 echo "== text fit / header band (t_799bba28) =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/text_fit_test.cpp -o "$bindir/text_fit_test"
-"$bindir/text_fit_test" || rc=$?
+"$bindir/text_fit_test" tests/fixtures || rc=$?
 
 echo "== site_eh parser suite (t_45863e40) =="
 "$CXX" -std=c++17 -Wall -Iinclude -Itests/host_stub \

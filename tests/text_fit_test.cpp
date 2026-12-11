@@ -589,55 +589,136 @@ static void test_f1_composed_survival() {
 // corpus line measures OVER the band (the survival branch genuinely
 // engages), and the exact fitLineWithProtected output through that measured
 // callback RETAINS the whole token.
+//
+// t_d020d8f1 (exact-font criterion, documented exception): the on-device
+// DefaultFont@40 slot is the Switch SYSTEM SHARED FONT, resolved at runtime
+// through the pl service (renderer AddDefaultAllSharedFonts ->
+// plGetSharedFontByType, render_Renderer.cpp:308); no binary for it exists
+// in the repo or the devkitPro toolchain (both searched 2026-12-11), so it
+// cannot be measured on this host. The honest ceiling — per the contract's
+// fallback — is recorded here: the tables are conservative upper bounds
+// from the closest public analogues (Roboto = closest match to the system
+// font, DejaVu = decisively wider cross-check), now CONSUMED FROM THE
+// COMMITTED GENERATOR FIXTURE (tests/fixtures/ttf_witness.json) with
+// sha256 pins against the pinned archives instead of hand-embedded copies,
+// and the device-run phase bracket remains the empirical verifier for the
+// console-font case.
 
-static const std::map<char, int> ROBOTO40 = {
+// t_d020d8f1 (review finding 1 follow-up): the pinned tables are no longer
+// hand-embedded copies — the suite consumes the committed generator output
+// tests/fixtures/ttf_witness.json (regenerate + verify with
+// `uv run --with fontTools python tools/f1_ttf_witness.py`; the tool
+// downloads the pinned archives and verifies their sha256 BEFORE emitting
+// the tables). The pins below are asserted against the fixture, so what
+// this test measures is byte-for-byte auditable generator output, and a
+// fixture that drifted from the pinned archives FAILS the suite (no skip
+// path). The fixtures dir is argv[1] (tests/run_host_tests.sh passes it).
 
-    {' ', 10}, {'!', 11}, {'\"', 13}, {'#', 25}, {'$', 23}, {'%', 30}, {'&', 25}, {'\'', 7}, {'(', 14},
-
-    {')', 14}, {'*', 18}, {'+', 23}, {',', 8}, {'-', 12}, {'.', 11}, {'/', 17}, {'0', 23}, {'1', 23},
-
-    {'2', 23}, {'3', 23}, {'4', 23}, {'5', 23}, {'6', 23}, {'7', 23}, {'8', 23}, {'9', 23}, {':', 10},
-
-    {';', 9}, {'<', 21}, {'=', 22}, {'>', 21}, {'?', 19}, {'@', 36}, {'A', 27}, {'B', 25}, {'C', 27},
-
-    {'D', 27}, {'E', 23}, {'F', 23}, {'G', 28}, {'H', 29}, {'I', 11}, {'J', 23}, {'K', 26}, {'L', 22},
-
-    {'M', 35}, {'N', 29}, {'O', 28}, {'P', 26}, {'Q', 28}, {'R', 25}, {'S', 24}, {'T', 24}, {'U', 26},
-
-    {'V', 26}, {'W', 36}, {'X', 26}, {'Y', 25}, {'Z', 24}, {'[', 11}, {'\\', 17}, {']', 11}, {'^', 17},
-
-    {'_', 19}, {'`', 13}, {'a', 22}, {'b', 23}, {'c', 21}, {'d', 23}, {'e', 22}, {'f', 14}, {'g', 23},
-
-    {'h', 23}, {'i', 10}, {'j', 10}, {'k', 21}, {'l', 10}, {'m', 36}, {'n', 23}, {'o', 23}, {'p', 23},
-
-    {'q', 23}, {'r', 14}, {'s', 21}, {'t', 14}, {'u', 23}, {'v', 20}, {'w', 31}, {'x', 20}, {'y', 19},
-
-    {'z', 20}, {'{', 14}, {'|', 10}, {'}', 14}, {'~', 28},
+struct PinnedWitness {
+    const char *archive;   // key inside tests/fixtures/ttf_witness.json
+    const char *sha256;    // pin — must match the generator's ARCHIVES pin
 };
-static const std::map<char, int> DEJAVU40 = {
-
-    {' ', 13}, {'!', 17}, {'\"', 19}, {'#', 34}, {'$', 26}, {'%', 39}, {'&', 32}, {'\'', 11}, {'(', 16},
-
-    {')', 16}, {'*', 21}, {'+', 34}, {',', 13}, {'-', 15}, {'.', 13}, {'/', 14}, {'0', 26}, {'1', 26},
-
-    {'2', 26}, {'3', 26}, {'4', 26}, {'5', 26}, {'6', 26}, {'7', 26}, {'8', 26}, {'9', 26}, {':', 14},
-
-    {';', 14}, {'<', 34}, {'=', 34}, {'>', 34}, {'?', 22}, {'@', 41}, {'A', 28}, {'B', 28}, {'C', 28},
-
-    {'D', 31}, {'E', 26}, {'F', 24}, {'G', 31}, {'H', 31}, {'I', 12}, {'J', 12}, {'K', 28}, {'L', 23},
-
-    {'M', 35}, {'N', 30}, {'O', 32}, {'P', 25}, {'Q', 32}, {'R', 28}, {'S', 26}, {'T', 25}, {'U', 30},
-
-    {'V', 28}, {'W', 40}, {'X', 28}, {'Y', 25}, {'Z', 28}, {'[', 16}, {'\\', 14}, {']', 16}, {'^', 34},
-
-    {'_', 21}, {'`', 21}, {'a', 25}, {'b', 26}, {'c', 22}, {'d', 26}, {'e', 25}, {'f', 15}, {'g', 26},
-
-    {'h', 26}, {'i', 12}, {'j', 12}, {'k', 24}, {'l', 12}, {'m', 39}, {'n', 26}, {'o', 25}, {'p', 26},
-
-    {'q', 26}, {'r', 17}, {'s', 21}, {'t', 16}, {'u', 26}, {'v', 24}, {'w', 33}, {'x', 24}, {'y', 24},
-
-    {'z', 21}, {'{', 26}, {'|', 14}, {'}', 26}, {'~', 34},
+static const PinnedWitness PINNED_WITNESS[] = {
+    {"roboto-v2.138.zip",
+     "c825453253f590cfe62557733e7173f9a421fff103b00f57d33c4ad28ae53baf"},
+    {"dejavu-fonts-ttf-2.37.tar.bz2",
+     "fa9ca4d13871dd122f61258a80d01751d603b4d3ee14095d65453b4e846e17d7"},
 };
+
+// Minimal JSON subset reader for exactly the generator's shape: nested
+// objects, strings (with \" and \\ escapes) and integers. Nothing else in
+// the repo feeds this parser.
+struct JsonNode {
+    bool isObj = false;
+    bool isStr = false;
+    long long num = 0;
+    std::string str;
+    std::vector<std::pair<std::string, JsonNode>> members;
+    const JsonNode *find(const std::string &key) const {
+        for (std::size_t i = 0; i < members.size(); i++)
+            if (members[i].first == key) return &members[i].second;
+        return nullptr;
+    }
+};
+
+struct JsonParser {
+    const std::string *src;
+    std::size_t pos = 0;
+    bool bad = false;
+    void ws() { // whitespace only (spaces/tabs/CRLF — the fixture is CRLF)
+        while (pos < src->size() && ((*src)[pos] == ' ' || (*src)[pos] == '\t' ||
+               (*src)[pos] == '\n' || (*src)[pos] == '\r'))
+            pos++;
+    }
+    std::string str_lit() { // at opening quote
+        pos++;
+        std::string out;
+        while (pos < src->size()) {
+            char c = (*src)[pos++];
+            if (c == '"') return out;
+            if (c == '\\') {
+                char e = (*src)[pos++];
+                if (e == '"') out += '"';
+                else if (e == '\\') out += '\\';
+                else if (e == 'n') out += '\n';
+                else if (e == 'r') out += '\r';
+                else if (e == 't') out += '\t';
+                else bad = true;
+            } else out += c;
+        }
+        bad = true; return out;
+    }
+    JsonNode value() {
+        JsonNode n;
+        ws();
+        char c = pos < src->size() ? (*src)[pos] : '\0';
+        if (c == '{') {
+            pos++; n.isObj = true;
+            for (;;) {
+                ws();
+                if (pos >= src->size()) { bad = true; return n; }
+                if ((*src)[pos] == '}') { pos++; return n; }
+                std::string k = str_lit();
+                ws();
+                if (pos >= src->size() || (*src)[pos] != ':') { bad = true; return n; }
+                pos++;
+                n.members.push_back(std::make_pair(k, value()));
+                ws();
+                if (pos < src->size() && (*src)[pos] == ',') { pos++; continue; }
+                if (pos < src->size() && (*src)[pos] == '}') { pos++; return n; }
+                bad = true; return n;
+            }
+        }
+        if (c == '"') { n.isStr = true; n.str = str_lit(); return n; }
+        std::size_t start = pos;
+        if ((*src)[pos] == '-') pos++;
+        while (pos < src->size() && (*src)[pos] >= '0' && (*src)[pos] <= '9') pos++;
+        if (pos == start) { bad = true; return n; }
+        n.num = strtoll(src->substr(start, pos - start).c_str(), nullptr, 10);
+        return n;
+    }
+};
+
+static bool readFile(const std::string &path, std::string &out) {
+    std::FILE *f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    char buf[4096];
+    std::size_t n;
+    while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) out.append(buf, n);
+    std::fclose(f);
+    return true;
+}
+
+static std::map<char, int> tableFromJson(const JsonNode *font) {
+    std::map<char, int> tbl;
+    const JsonNode *t = font ? font->find("table") : nullptr;
+    if (!t || !t->isObj) return tbl;
+    for (std::size_t i = 0; i < t->members.size(); i++) {
+        const std::string &k = t->members[i].first;
+        if (k.size() == 1) tbl[k[0]] = (int)t->members[i].second.num;
+    }
+    return tbl;
+}
 
 static textfit::WidthFn tableWidthFn(const std::map<char, int> &tbl) {
     return [&tbl](const std::string &s) {
@@ -651,7 +732,7 @@ static textfit::WidthFn tableWidthFn(const std::map<char, int> &tbl) {
     };
 }
 
-static void test_f1_pinned_ttf_witness() {
+static void test_f1_pinned_ttf_witness(const std::string &fixturesDir) {
     const std::string msg = "network error - connection stalled or lost";
     const std::string br = "[d30,c30,t30,f300,T300,#28]";   // worst realistic perform bracket
     const std::string guard = "[d1,c29,t29,f59,T60,#28]";   // guard-fired boundary token
@@ -663,12 +744,42 @@ static void test_f1_pinned_ttf_witness() {
         {"guard-fired boundary line", "yuri sort by: date (page: 3/50)  [" + msg + ": Timeout was reached " + guard + "]" + HINTS, guard},
         {"init-failure line (t_356250aa)", "all sort by: date (page: 1/1)  [" + msg + ": Unable to initialize CURL " + init + "]" + HINTS, init},
     };
+    const std::string fixturePath = fixturesDir + "/ttf_witness.json";
+    std::string raw;
+    check(readFile(fixturePath, raw), "TTF witness: committed fixture must be readable: " + fixturePath);
+    if (!raw.empty()) {
+        JsonParser p; p.src = &raw;
+        const JsonNode root = p.value();
+        check(!p.bad && root.isObj, "TTF witness: fixture must parse as JSON");
+    }
+    std::map<std::string, std::map<char, int> > tables;
+    {
+        JsonParser p; p.src = &raw;
+        const JsonNode root = p.value();
+        if (!p.bad && root.isObj) {
+            for (std::size_t wi = 0; wi < 2; wi++) {
+                const char *key = PINNED_WITNESS[wi].archive;
+                const JsonNode *font = root.find(key);
+                std::string ctx = std::string("fixture[") + key + "]";
+                check(font != nullptr, "TTF witness: fixture must contain the pinned font " + std::string(key));
+                if (!font) continue;
+                const JsonNode *sha = font->find("sha256");
+                const JsonNode *px = font->find("pixel_size");
+                check(sha && sha->isStr && sha->str == PINNED_WITNESS[wi].sha256,
+                      "TTF witness: fixture sha256 must match the pin for " + std::string(key));
+                check(px && px->num == 40, "TTF witness: fixture pixel_size must be 40 for " + std::string(key));
+                tables[key] = tableFromJson(font);
+            }
+        }
+    }
     const std::pair<const char *, const std::map<char, int> *> fonts[] = {
-        {"roboto40", &ROBOTO40}, {"dejavu40", &DEJAVU40},
+        {PINNED_WITNESS[0].archive, &tables[PINNED_WITNESS[0].archive]},
+        {PINNED_WITNESS[1].archive, &tables[PINNED_WITNESS[1].archive]},
     };
     for (std::size_t fi = 0; fi < 2; fi++) {
         const std::string fname = fonts[fi].first;
         const std::map<char, int> &tbl = *fonts[fi].second;
+        check(!tbl.empty(), "TTF witness: pinned table must be non-empty from fixture: " + fname);
         const textfit::WidthFn wf = tableWidthFn(tbl);
         bool nondegenerate = false;
         for (std::map<char, int>::const_iterator it = tbl.begin(); it != tbl.end(); ++it)
@@ -698,7 +809,7 @@ static void test_f1_pinned_ttf_witness() {
     }
 }
 
-int main() {
+int main(int argc, char **argv) {
     test_constants();
     test_band_geometry();
     test_property_sweep();
@@ -707,7 +818,7 @@ int main() {
     test_no_over_truncation();
     test_degenerate_edges();
     test_f1_composed_survival();
-    test_f1_pinned_ttf_witness();
+    test_f1_pinned_ttf_witness(argc > 1 ? argv[1] : "tests/fixtures");
     std::printf("text fit: %d checks, %d failures\n", checks, failures);
     if (failures == 0) {
         std::printf("ALL PASS\n");
