@@ -40,13 +40,13 @@ include $(DEVKITPRO)/libnx/switch_rules
 # E2 (t_799bba28): owner metadata decision - the .nacp author is the current
 # owner, DedoGamingONE, first and only (no "revival" wording; the original
 # author HookedBehemoth stays credited in the README credits section, not in
-# the author field). The version tracks the v1.3.2 release the integrator
+# the author field). The version tracks the v1.3.3 release the integrator
 # cuts. APP_VERSION is the SINGLE SOURCE OF TRUTH: it is injected into the
 # app as -DAPP_VERSION_STR (see the CFLAGS section below), so the User-Agent
 # in source/main.cpp and the gate log line in source/pctl.cpp read the same
 # string as the .nacp metadata and can never drift from it again.
 APP_AUTHOR	:=	DedoGamingONE
-APP_VERSION	:=	1.3.2
+APP_VERSION	:=	1.3.3
 
 TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build

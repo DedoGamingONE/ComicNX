@@ -6,6 +6,78 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Commit references are short SHAs from this repository's `master` history
 (github.com/DedoGamingONE/ComicNX).
 
+## [1.3.3] - 2026-12-11
+
+Device-diagnostics survival release: merges F1 (`t_8ab9a1fa`,
+`20055b0`..`b5b4ad2`) into `master` — a fast-forward, `master` having
+been unchanged at `850404e` (`v1.3.2`) since the E-lane; tag `v1.3.3`
+is cut on the CHANGELOG commit that follows. Previous tag: `v1.3.2`
+(`850404e`). F1 makes v1.3.2's phase-timing evidence actually survive
+the composed on-device header, brackets the one failure path that
+previously produced no bracket at all, and retunes the low-speed
+boundary so slow-but-completing device-profile transfers stop being
+aborted. No on-device run backs this release yet — the transport itself
+is NOT claimed fixed; the owner's device report on v1.3.3 is the
+verifier, and every classified-failure path now carries the bracket
+that makes that report readable.
+
+### Fixed
+
+- **Phase-timing bracket survival on device** (F1) — v1.3.2 appended a
+  space-separated `[d.. c.. t.. f.. T.. #..]` phase summary to
+  `transportError`, but E2's composed header fit (1000 px logo-clear
+  band) could cut it mid-way, so the on-screen ERROR state could still
+  lose the very evidence the release existed to surface. The summary is
+  now a SINGLE atomic token — `[d<dns>,c<tcp>,t<tls>,f<first-byte>,T<total>,#<curl code>]`
+  — whole seconds, comma-separated, no internal spaces — and the
+  header/status/title lines go through the new
+  `textfit::fitLineWithProtected` (`include/text_fit.hpp`), which
+  guarantees protected tokens survive the fit whole. The worst
+  realistic bracket at full budgets (`[d30,c30,t30,f300,T300,#28]`, 27
+  chars) fits the band by itself at real TTF metrics, so the fit's
+  survival branch is provably non-vacuous; the stderr log keeps the
+  float-seconds form for full resolution. New host suite
+  `text_fit_bridge_test` (108 checks) measures the pinned witness
+  corpus THROUGH the real renderer metric chain (`GetTextWidth ->
+  GetTextDimensions -> pu::ttf::Font -> SDL_ttf -> FreeType`: real
+  Plutonium sources + pinned FreeType 2.13.3 / SDL2 2.28.5 upstream
+  builds on sha256-pinned font binaries); the fontTools tables are
+  retained as upper bounds, and the documented console-shared-font
+  exception stands (the binary exists on hardware only). `b5b4ad2`.
+- **curl-init failure produced no bracket and was misclassified**
+  (F1) — `curl_easy_init()` failure called `onError` without assigning
+  `response.transportError`, and callers classify transport-ok from
+  `transportError.empty()`, so a curl-init failure surfaced as
+  HTTP_ERROR(0) with no phase bracket at all. The path now records
+  `Unable to initialize CURL [t/n,#2]` — an explicit protected token
+  (`t/n` = no handle, so no getinfo timings are possible; `#2` =
+  CURLE_FAILED_INIT, the documented init-failure CURLcode in the
+  shipped curl 7.69.1 headers) — so EVERY classified-failure path ends
+  token-bracketed. Pinned in `net_queue_test` and in the text-fit
+  corpus. `b5b4ad2`.
+
+### Changed
+
+- **Low-speed abort boundary 256 -> 32 B/s** (F1) — at 256 B/s the E1
+  guard aborted slow-BUT-COMPLETING transfers: the device profile that
+  v1.3.0 completed unbounded in minutes runs these small payloads at
+  tens of B/s average, under 256 for whole 60-s windows. The boundary
+  now lives in the new pure, host-tested `swurl/include/Swurl/StallGuard.hpp`
+  (constants + predicate): a sustained sub-32 B/s moving average for a
+  full 60-s window STILL aborts — including progressing transfers
+  (threshold-triggered, no progress exemption) — while the defined
+  completing profile (6144 B / 180 s = 34.1 B/s steady; a pinned test
+  scenario derived from the device observation, not directly measured)
+  sits above the boundary and survives. Genuine zero-progress stalls
+  still abort at ~60 s; the 60-s window and the connect/total budgets
+  (30 s / 300 s) are unchanged. The stale '256' comment in
+  `SessionManager.hpp` is fixed and the guard comments now state the
+  threshold-triggered behavior exactly. `b5b4ad2`.
+- **App version 1.3.2 -> 1.3.3** (release cut) — `APP_VERSION`, the
+  single source of truth, is bumped in the Makefile: the `.nacp`, the
+  User-Agent (`ComicNX/1.3.3 ...`) and the pctl gate log line all
+  track the release.
+
 ## [1.3.2] - 2026-12-10
 
 Device-transport + device-report UI release: merges E1 (`t_3f580aa2`,
