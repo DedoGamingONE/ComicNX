@@ -134,7 +134,10 @@ namespace ui {
     // (tests/text_fit_test.cpp); the width callback measures the REAL 40pt
     // font, so the fit is exact on-device.
     void MainLayout::setHeaderText(const std::string &line) {
-        this->topText->SetText(textfit::fitLineToWidth(line, textfit::HEADER_BAND_WIDTH, &headerTextWidth40));
+        // F1 (t_8ab9a1fa): fitLineWithProtected == the E2 fit for lines with
+        // no atomic bracket token, and guarantees the phase-timing bracket
+        // SURVIVES the fit (placed first, decoration truncated instead).
+        this->topText->SetText(textfit::fitLineWithProtected(line, textfit::HEADER_BAND_WIDTH, &headerTextWidth40));
     }
     void MainLayout::loadPage() {
         // D1 (RC-1): the listing fetch is ENQUEUED on the netq worker - this

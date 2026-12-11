@@ -118,7 +118,9 @@ namespace ui {
         // re-centers on the FITTED text (a no-op under HorizontalAlign::
         // Center, kept as the no-parent-container fallback).
         const std::string raw_title = comic.name.empty() ? std::string("loading...") : comic.name;
-        this->title->SetText(textfit::fitLineToWidth(raw_title, textfit::HEADER_BAND_WIDTH, &headerTextWidth40));
+        // F1 (t_8ab9a1fa): protected-fit (identical to the E2 fit unless the
+        // line carries an atomic bracket token - then the token survives).
+        this->title->SetText(textfit::fitLineWithProtected(raw_title, textfit::HEADER_BAND_WIDTH, &headerTextWidth40));
         // TextBlock has no GetTextWidth anymore; measure via the render namespace with the block's font
         this->title->SetX(640-(pu::ui::render::GetTextWidth(pu::ui::MakeDefaultFontName(40), this->title->GetText())/2));
         this->pages->SetText(comic.pages > 0 ? (std::to_string(comic.pages) + " pages") : std::string("pages unknown"));

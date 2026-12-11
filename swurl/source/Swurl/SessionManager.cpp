@@ -21,6 +21,7 @@
 
 #include "SessionManager.hpp"
 #include "WebResponse.hpp"
+#include "StallGuard.hpp" // F1 (t_8ab9a1fa): pure guard-boundary constants + predicate
 
 using namespace std;
 
@@ -49,8 +50,15 @@ namespace swurl {
     // device transfers.
     long SessionManager::connectTimeoutSeconds = 30;
     long SessionManager::totalTimeoutSeconds = 300;
-    long SessionManager::lowSpeedLimitBytes = 256;
-    long SessionManager::lowSpeedSeconds = 60;
+    // F1 (t_8ab9a1fa): low-speed boundary moved 256 -> 32 B/s (mechanism +
+    // proof: swurl/include/Swurl/StallGuard.hpp, tests/net_queue_test.cpp).
+    // At 256 the guard aborted slow-BUT-COMPLETING transfers: the device
+    // profile that v1.3.0 completed unbounded in minutes runs the small
+    // payloads here at tens of B/s average, under 256 for whole 60-s
+    // windows. 32 B/s is the genuine-sustained-stall signal (essentially no
+    // progress for a minute); window unchanged. Connect/total budgets kept.
+    long SessionManager::lowSpeedLimitBytes = LOW_SPEED_LIMIT_BYTES;
+    long SessionManager::lowSpeedSeconds = LOW_SPEED_WINDOW_SECONDS;
     std::function<bool()> SessionManager::shouldAbort;
 
     void SessionManager::initialize() {
@@ -66,7 +74,14 @@ namespace swurl {
     void SessionManager::makeRequest(WebRequest * request) {
         CURL * curl = curl_easy_init();
         if (!curl) {
-            onError(request, "Unable to initialize CURL.");
+            // F1 audit: record the failure on the response too - callers
+            // classify transportOk from transportError.empty(), so without
+            // this a curl-init failure was misclassified as HTTP_ERROR(0)
+            // with no bracket at all. No handle here, so there are genuinely
+            // no getinfo timings (no bracket) - but the classification is now
+            // honest: transport failed, TRANSPORT_ERROR it is.
+            request->response.transportError = "Unable to initialize CURL.";
+            onError(request, request->response.transportError);
             return;
         }
 
@@ -136,20 +151,25 @@ namespace swurl {
             // ("no HTTP response") instead of being left uninitialized (the
             // old error path never assigned it: callers read garbage), and
             // the curl error text is preserved for the UI/log. E1 appends a
-            // compact phase summary - [d<dns ms> c<tcp ms> t<tls-done ms>
-            // f<first-byte ms> T<total ms> #<curl code>], ms from
-            // transfer start, 0 = phase never ran - sized to survive the
-            // UI's 80-char status truncation, so the on-screen ERROR
-            // state carries the same evidence as the log.
+            // compact phase summary, F1 (t_8ab9a1fa): a SINGLE TOKEN (no
+            // internal spaces - comma-separated, whole seconds) so the
+            // header fit treats it atomically and textfit::fitLineWith-
+            // Protected can provably guarantee it survives on-device:
+            // [d<dns>,c<tcp>,t<tls>,f<first-byte>,T<total>,#<curl code>]
+            // from transfer start, 0 = phase never ran. Worst realistic
+            // bracket (full budgets, [d30,c30,t30,f300,T300,#28]) is 27
+            // chars - inside the band by itself at real TTF metrics, so the
+            // fit's survival branch is provably non-vacuous. The log line
+            // below keeps the float-seconds form for full resolution.
             request->response.statusCode = 0;
             request->response.transportError =
                 string(curl_easy_strerror(res)) +
-                " [d" + std::to_string((long)(tNamelookup * 1000.0)) +
-                " c" + std::to_string((long)(tConnect * 1000.0)) +
-                " t" + std::to_string((long)(tAppconnect * 1000.0)) +
-                " f" + std::to_string((long)(tStarttransfer * 1000.0)) +
-                " T" + std::to_string((long)(tTotal * 1000.0)) +
-                " #" + std::to_string((int)res) + "]";
+                " [d" + std::to_string((long)tNamelookup) +
+                ",c" + std::to_string((long)tConnect) +
+                ",t" + std::to_string((long)tAppconnect) +
+                ",f" + std::to_string((long)tStarttransfer) +
+                ",T" + std::to_string((long)tTotal) +
+                ",#" + std::to_string((int)res) + "]";
             fprintf(stderr, "WARN: swurl %s FAIL curl=%d (%s) dns=%.3fs tcp=%.3fs tls=%.3fs ttfb=%.3fs total=%.3fs\n",
                    host.c_str(), (int)res, curl_easy_strerror(res),
                    tNamelookup, tConnect, tAppconnect, tStarttransfer, tTotal);

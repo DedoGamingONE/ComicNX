@@ -1,0 +1,57 @@
+/*
+ * Swurl
+ * Copyright (c) 2019 Nichole Mattera
+ * 
+ * Permission to use, copy, modify, and/or distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above 
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+
+/*
+ * F1 (t_8ab9a1fa): the low-speed guard boundary, as a pure host-testable
+ * single source of truth. Plain C++17 std only - compiled into libSwurl on
+ * device AND included by tests/net_queue_test.cpp on the host.
+ *
+ * Semantics (verified against the curl project; devkitPro ships curl
+ * 7.69.1): libcurl aborts a transfer when the momentary transfer speed -
+ * a moving average over the last ~5 s (curl >= 7.53; the pre-7.53 rule was
+ * even stricter, an average since transfer start) - stays BELOW
+ * CURLOPT_LOW_SPEED_LIMIT for CURLOPT_LOW_SPEED_TIME seconds straight.
+ * A second above the limit resets the run.
+ *
+ * Why the boundary moved from 256 B/s to 32 B/s (window 60 s unchanged):
+ * the device-completing profile (v1.3.0, unbounded) needed MINUTES for the
+ * small payloads here (few-KB lo-fi HTML / JSON) - i.e. an AVERAGE in the
+ * tens of B/s. Any such steady-but-slow transfer sits under 256 B/s for
+ * whole 60-second windows, so the old limit did not just signal stalls -
+ * it aborted transfers that were going to complete. At 32 B/s the boundary
+ * sits below the observed completing profile: only genuine sustained
+ * stalls (essentially no progress for a full minute) abort, bursts and
+ * steady-slow transfers survive - exactly the "sustained-period stall
+ * signal, not a burst artifact" the budgets were meant to be. Connect
+ * (30 s) and total (300 s) budgets are untouched: they bound dead hosts,
+ * not slow-but-progressing transfers.
+ */
+
+#pragma once
+
+namespace swurl {
+    constexpr long LOW_SPEED_LIMIT_BYTES = 32;    // -> CURLOPT_LOW_SPEED_LIMIT
+    constexpr long LOW_SPEED_WINDOW_SECONDS = 60; // -> CURLOPT_LOW_SPEED_TIME
+
+    // The shipped decision (curl's rule, evaluated on its speedometer):
+    // abort when the momentary (5 s moving-average) transfer speed is
+    // strictly below the limit AND that run has reached the window.
+    inline bool lowSpeedAbort(double movingAvgBytesPerSec, double secondsBelowLimit) {
+        return (movingAvgBytesPerSec < static_cast<double>(LOW_SPEED_LIMIT_BYTES)) &&
+               (secondsBelowLimit >= static_cast<double>(LOW_SPEED_WINDOW_SECONDS));
+    }
+} // namespace swurl

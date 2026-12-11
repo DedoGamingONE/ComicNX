@@ -481,6 +481,88 @@ static void test_degenerate_edges() {
           "edge: band exactly the marker width must yield the bare marker");
 }
 
+// ----------------------------------------------------------------------
+// F1 (t_8ab9a1fa): composed header + protected phase-bracket survival
+// ----------------------------------------------------------------------
+// The COMBINED behavior neither E1 nor E2 covered alone: the ERROR status
+// line composes header + '  [' + message + ': ' + detail + ']' + hints,
+// and the detail carries swurl's phase-timing bracket — single-token
+// (no internal spaces, comma-separated, whole seconds) since this card,
+// so the fit can never cut inside it. The device reality (v1.3.2): the
+// composed line is wider than the band on hardware, so the plain fit cut
+// BEFORE the bracket could display ('...[network error -'). Guarantee now
+// proved for the composed line = real sort/status strings + the worst
+// realistic bracket (full budgets [d30,c30,t30,f300,T300,#28]) at the
+// realistic-upper-bound model — and UNCONDITIONALLY for any width
+// function whenever the bracket alone fits the band (true-TTF bridging:
+// the device passes real TTF metrics as the width callback; the
+// guarantee holds for ANY width function, so it holds for the real one).
+static const char *const F1_BRACKET = "[d30,c30,t30,f300,T300,#28]";
+
+static void f1_survival(const std::string &line, const std::string &expect_token,
+                        const textfit::WidthFn &width_of, const std::string &model) {
+    const std::string token = textfit::findProtectedToken(line);
+    check(token == expect_token, "F1 detect: the phase bracket must be the protected token under " + model);
+    if (width_of(token) > textfit::HEADER_BAND_WIDTH)
+        return; // survival guarantee is vacuous under this model (bracket alone exceeds the band)
+    const std::string out = textfit::fitLineWithProtected(line, textfit::HEADER_BAND_WIDTH, width_of);
+    check((int)width_of(out) <= textfit::HEADER_BAND_WIDTH, "F1 width: the fitted line must fit the band under " + model);
+    check(out.find(token) != std::string::npos, "F1 survival: the full bracket must appear in the fitted line under " + model);
+}
+
+static void test_f1_composed_survival() {
+    const std::string msg = "network error - connection stalled or lost";
+    const std::string detail = std::string("Timeout was reached ") + F1_BRACKET; // worst realistic detail
+    // 1) the device screenshot line verbatim (all/date/page 1/1 + message + bracket)
+    const std::string device_line = "all sort by: date (page: 1/1)  [" + msg + ": " + detail + "]" + HINTS;
+    // 2) the longest real composed header (64-char tag stress) + bracketed detail
+    const std::string longest = std::string(64, 'x') + " sort by: popular (page: 999/9999)  [" + msg + ": " + detail + "]" + HINTS;
+    // 3) multi-word query variant
+    const std::string multi = "a long multi word search query that the user typed on purpose to stress the header fit sort by: popular (page: 999/9999)  [" + msg + ": " + detail + "]" + HINTS;
+    // 4) realistic mid-size guard-fired line (the boundary case the moved
+    //    guard exists for: T just over 60 s of sub-32 B/s transfer)
+    const std::string guard_tok = "[d1,c29,t29,f59,T60,#28]";
+    const std::string guard = "yuri sort by: date (page: 3/50)  [network error - connection stalled or lost: Timeout was reached " + guard_tok + "]" + HINTS;
+    const std::vector<std::pair<std::string, std::string>> corpus = {
+        {"device screenshot line", device_line},
+        {"longest real (64-char tag)", longest},
+        {"multi-word query", multi},
+        {"guard-fired boundary line", guard},
+    };
+    for (const auto &c : corpus) {
+        for (const auto &m : models()) {
+            f1_survival(c.second, c.first == "guard-fired boundary line" ? guard_tok : std::string(F1_BRACKET),
+                        m.second, m.first);
+        }
+        f1_survival(c.second, c.first == "guard-fired boundary line" ? guard_tok : std::string(F1_BRACKET),
+                    textfit::WidthFn(&width_nonmono), "nonmono");
+    }
+    // Determinism: a line WITHOUT a protected bracket behaves exactly like
+    // the plain E2 fit (no behavior change for normal headers).
+    for (const auto &h : typical_headers()) {
+        for (const auto &m : models()) {
+            check(textfit::fitLineWithProtected(h, textfit::HEADER_BAND_WIDTH, m.second) ==
+                      textfit::fitLineToWidth(h, textfit::HEADER_BAND_WIDTH, m.second),
+                  "F1 determinism: no-token line matches the plain fit under " + m.first);
+        }
+    }
+    // Whole-line-fits identity (bracket inside, fits the band under this
+    // width fn). NOTE: under the real-metric models a full realistic
+    // bracket line NEVER fits the band on-device - the reorder branch is
+    // the permanent state for the composed error line; the identity path
+    // is only exercisable through the any-width-function clause.
+    const std::string shortl = std::string("yuri sort by: date (page: 1) ") + F1_BRACKET;
+    check(textfit::fitLineToWidth(shortl, textfit::HEADER_BAND_WIDTH, &width_nonmono) != shortl ||
+          textfit::fitLineWithProtected(shortl, textfit::HEADER_BAND_WIDTH, &width_nonmono) == shortl,
+          "F1 identity: whenever the plain fit says it fits, the protected fit is the identity");
+    // Headline transcript: what the device line becomes under the realistic model.
+    {
+        const std::string out = textfit::fitLineWithProtected(device_line, textfit::HEADER_BAND_WIDTH, &width_real24);
+        std::printf("[F1 @band/real24] device line %zu -> %zu chars, head='%s'\n",
+                    device_line.size(), out.size(), out.substr(0, 42).c_str());
+    }
+}
+
 int main() {
     test_constants();
     test_band_geometry();
@@ -489,6 +571,7 @@ int main() {
     test_device_fragment_family();
     test_no_over_truncation();
     test_degenerate_edges();
+    test_f1_composed_survival();
     std::printf("text fit: %d checks, %d failures\n", checks, failures);
     if (failures == 0) {
         std::printf("ALL PASS\n");

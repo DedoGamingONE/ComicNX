@@ -123,4 +123,71 @@ namespace textfit {
         return std::string();
     }
 
+    // ------------------------------------------------------------------
+    // F1 (t_8ab9a1fa): diagnostic-survival fit
+    // ------------------------------------------------------------------
+    // Device truth (v1.3.2 hardware): the composed ERROR line (header +
+    // '  [' + message + ': ' + detail + ']' + hints) is longer than the
+    // band, and the plain fit cut it at a word boundary BEFORE the E1
+    // phase-timing bracket could display - the one diagnostic that pins
+    // which transport phase failed. Diagnostic survival now beats
+    // decoration: the bracket must survive on-device.
+    //
+    // A protected token is an ATOMIC bracketed span with NO internal
+    // spaces - the compact phase bracket swurl appends to transportError
+    // (single-token since this card). Bracketed prose with spaces
+    // ('[no results]', the message bracket) is decoration, never picked.
+    inline std::string findProtectedToken(const std::string &line) {
+        for (std::size_t lb = line.find('['); lb != std::string::npos; lb = line.find('[', lb + 1)) {
+            const std::size_t rb = line.find(']', lb + 1);
+            if (rb == std::string::npos) break;
+            if (lb + 1 >= rb) continue;                  // empty bracket
+            if (line.find(' ', lb + 1) < rb) continue;   // spaces inside: decoration
+            return line.substr(lb, rb - lb + 1);         // atomic token
+        }
+        return std::string();
+    }
+
+    // Fit `line` into `available_px` with the token protected. Guarantee
+    // (UNCONDITIONAL, any width function): whenever width_of(token) <=
+    // available_px, the returned string contains `token` WHOLE - when the
+    // whole line fits that is trivially true (identity); when it does not,
+    // the token is placed first and the decoration is fitted behind it
+    // with the plain word-boundary rules (G1/G2/G3 inherited). If even
+    // the token alone does not fit, the plain fit runs (survival cannot
+    // be promised for a token wider than the whole band). No protected
+    // token => exactly fitLineToWidth (E2 behavior byte-identical).
+    inline std::string fitLineWithProtected(const std::string &line, int available_px, const WidthFn &width_of) {
+        const std::string token = findProtectedToken(line);
+        if (token.empty()) {
+            return fitLineToWidth(line, available_px, width_of);
+        }
+        if (available_px < 0) {
+            available_px = 0;
+        }
+        if (width_of(line) <= available_px) {
+            return line; // whole line fits: identity, order untouched
+        }
+        if (width_of(token) > available_px) {
+            return fitLineToWidth(line, available_px, width_of);
+        }
+        // survival branch: token first, decoration behind.
+        std::string rest = line;
+        rest.erase(line.find(token), token.size());
+        const std::string sep(" ");
+        const int token_px = width_of(token + sep);
+        if (token_px > available_px) {
+            return token; // no room for the separator under this width fn
+        }
+        const std::string decorated = fitLineToWidth(rest, available_px - token_px, width_of);
+        if (decorated.empty()) {
+            return token;
+        }
+        const std::string out = token + sep + decorated;
+        if (width_of(out) <= available_px) {
+            return out;
+        }
+        return token; // non-monotone width fn: drop the decoration, keep the diagnostic
+    }
+
 } // namespace textfit

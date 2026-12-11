@@ -7,10 +7,10 @@ tested paths — the exact code that ships on the Switch):
 |---|---|---|
 | `site_eh_test` | 533 | E-Hentai lo-fi parser + C8-fix pacing/cache helpers |
 | `search_path_test` | 87 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse |
-| `net_queue_test` | 27 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown |
+| `net_queue_test` | 38 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) |
 | `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |
 | `test_dialog_layout` | 266 | D2+E2 dialog geometry: 1280x720 containment, real side margins, one-line button row (see below) |
-| `text_fit_test` | 1475 | E2 header/status text fit: width/word-boundary/marker-floor guarantees over the longest real strings (see below) |
+| `text_fit_test` | 1514 | E2 header/status text fit: width/word-boundary/marker-floor guarantees over the longest real strings (see below); + F1 composed-line phase-bracket survival (t_8ab9a1fa, see below) |
 
 ## Run
 
@@ -130,6 +130,45 @@ screen edge — for every width), hard mirrors of the device geometry
 constants, and no-over-truncation of typical headers under the realistic
 model. The device passes the real TTF metrics as the width callback, so
 the on-device fit is exact (model-bridging note in the test header).
+
+## F1: composed-line bracket survival + low-speed guard boundary (t_8ab9a1fa)
+
+Device truth (v1.3.2 hardware): the composed ERROR line (header + '  [' +
+message + ': ' + detail + ']') is wider than the logo-clear band, so E2's
+plain fit cut it at a word boundary BEFORE E1's phase-timing bracket could
+display — the one diagnostic that pins which transport phase failed (DNS
+was proven working by the owner's resolver log; only the bracket can say
+whether the failure is TCP, TLS, first byte or the guard itself).
+
+What ships (all pure + host-proven): swurl appends the phase bracket as a
+SINGLE token (`[d<dns>,c<tcp>,t<tls>,f<first-byte>,T<total>,#<code>]`,
+whole seconds, worst realistic 27 chars); `textfit::fitLineWithProtected`
+guarantees — for ANY width function, so for the real TTF metrics the device
+passes — that whenever the bracket alone fits the band, the rendered line
+contains it WHOLE: the bracket goes first, decoration is word-boundary
+fitted behind it (diagnostic survival beats decoration). No-token lines
+behave exactly as before (determinism checks pin this). The suite proves
+survival for the device screenshot line, the 64-char-tag longest string,
+the multi-word query and a realistic guard-fired line under all three
+width models.
+
+Audit results folded into the code: the swurl `curl_easy_init` failure
+path now populates `response.transportError` (before, a transport failure
+there was misclassified as HTTP_ERROR(0) with no bracket — classification
+reads transportError.empty()); every other classified-failure path already
+collects getinfo timings before cleanup (single funnel, code-reviewed).
+
+Low-speed guard boundary (the second question, answered from mechanism):
+curl (>= 7.53, devkitPro ships 7.69.1) aborts when the momentary — 5 s
+moving-average — transfer speed stays below the limit for the window. The
+v1.3.0-completing device profile (few-KB payloads done in minutes = tens
+of B/s average) sits under 256 B/s for whole 60-s windows, so the guard
+aborted slow-but-COMPLETING transfers, not just stalls. The shipped
+boundary moves 256 -> 32 B/s (window 60 s, connect 30 s, total 300 s all
+unchanged — they bound dead hosts, not slow-but-progressing transfers);
+`swurl/include/Swurl/StallGuard.hpp` is the pure single source of truth,
+and the checks above pin the corrected boundary (completing profiles
+survive, genuine zero-progress stalls still abort at ~60 s).
 
 ## run_host_tests.sh — one command for every suite
 

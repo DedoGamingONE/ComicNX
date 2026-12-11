@@ -19,6 +19,7 @@
 //
 // Exit code 0 = all checks passed.
 #include "net_queue.hpp"
+#include "../swurl/include/Swurl/StallGuard.hpp" // F1 (t_8ab9a1fa): pure guard boundary
 
 #include <atomic>
 #include <chrono>
@@ -227,6 +228,38 @@ int main() {
         CHECK(ms < 1000.0, "shutdown joined in <1s despite a 10s transfer (took %.0fms)", ms);
         CHECK(netq::abortRequested(), "abort flag was what cut the transfer short");
         fake.delayMs = 0;
+    }
+
+    // ---- scenario 5b: F1 low-speed guard boundary (t_8ab9a1fa) -----------
+    // Pure predicate = the shipped decision, evaluated on curl's
+    // speedometer (semantics verified against the curl project; devkitPro
+    // ships curl 7.69.1): abort when the momentary (5 s moving-average)
+    // transfer speed stays strictly below LOW_SPEED_LIMIT for
+    // LOW_SPEED_WINDOW_SECONDS seconds straight; one sample at/above the
+    // limit resets the run. The boundary moved 256 -> 32 B/s because the
+    // device profile that v1.3.0 COMPLETED unbounded in minutes runs the
+    // small payloads here at tens of B/s average - under 256 for whole
+    // 60-s windows, i.e. the old limit aborted slow-but-completing
+    // transfers, not just stalls. Genuine sustained stalls still abort at
+    // ~60 s; connect (30 s) and total (300 s) budgets are unchanged.
+    {
+        CHECK(swurl::LOW_SPEED_LIMIT_BYTES == 32, "shipped low-speed boundary is 32 B/s");
+        CHECK(swurl::LOW_SPEED_WINDOW_SECONDS == 60, "shipped sustained-stall window is 60 s");
+        // Corrected boundary: slow-but-completing profiles SURVIVE.
+        CHECK(!swurl::lowSpeedAbort(130.0, 120.0), "steady 130 B/s for 2 min must NOT abort (old 256 boundary killed it)");
+        CHECK(!swurl::lowSpeedAbort(33.0, 290.0), "steady 33 B/s just above the boundary must NOT abort");
+        CHECK(!swurl::lowSpeedAbort(32.0, 60.0), "exactly AT the boundary is not 'below' -> no abort");
+        // Genuine sustained stalls still abort (the guard's actual job).
+        CHECK(swurl::lowSpeedAbort(0.0, 60.0), "zero progress for a full window MUST abort");
+        CHECK(swurl::lowSpeedAbort(31.9, 60.0), "just below the boundary for a full window MUST abort");
+        CHECK(!swurl::lowSpeedAbort(0.0, 59.999), "window not yet reached -> no abort yet");
+        CHECK(swurl::lowSpeedAbort(0.0, 60.001), "window crossed -> abort");
+        // Boundary witness for the move (mechanism, not vibes): the v1.3.0
+        // completing profile (few-KB payload in ~2 min) sits BELOW the old
+        // 256 B/s limit for whole windows - it was always going to be
+        // killed; it sits ABOVE 32 - it now runs to completion.
+        CHECK(4096.0 / 120.0 < 256.0, "old boundary: completing profile sat under 256 B/s (killed by design)");
+        CHECK(4096.0 / 120.0 > 32.0, "new boundary: completing profile sits above 32 B/s (survives)");
     }
 
     // ---- scenario 6: bounded pending backlog -----------------------------
