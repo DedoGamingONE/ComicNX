@@ -89,12 +89,15 @@ Current state:
 PENDING:
 
 - Final icon font choice plus completed license audit (t_6cad7efa, blocked
-  at scaffold time).
+  at scaffold time). DONE 2026-12-12, see Appendix A.
 - Glyph inventory: Switch button set, row badges (site, language, offline,
-  AI), status icons.
+  AI), status icons. DONE (locked inventory Appendix A.4; per-badge final
+  picks remain with t_db377ad5).
 - Real-bridge measurement results at the required sizes (harness output).
+  DONE, Appendix A.5 plus committed evidence.
 - Hint-bar glyph mapping table (A, B, X, Y, L, R, ZL, ZR, plus, minus, HOME,
-  and any capture-style combos the UI needs).
+  and any capture-style combos the UI needs). DONE, Appendix A.4.1a;
+  L3/R3 subset extension stays open for t_ace4e475.
 
 ## 2. Themes
 
@@ -195,3 +198,225 @@ Every decision below is PENDING at scaffold time.
 | 6 | status bar layout and verbose-timing setting | t_db377ad5 |
 | 7 | credits trigger and asset manifest schema | t_435aace6 |
 | 8 | SD assets folder path and fallback policy | t_435aace6 |
+
+DECIDED since scaffold (t_6cad7efa): row 1, and the font side of row 2
+(inventory A.4 plus the hint-bar mapping table A.4.1); row-layout
+assignments under row 2 remain with t_db377ad5.
+
+## Appendix A. Icon-font audit and real-bridge measurements (t_6cad7efa)
+
+Audit complete 2026-12-12 on this branch. fontTools used ONLY as the
+semantic cmap/name precheck (selection step, evidence A.7); every
+measurement below went through the real renderer metric bridge, no side
+tables.
+
+### A.0 Decision
+
+- Button glyphs (bottom hint bar, real Switch button symbols):
+  promptfont v1.10 (SIL OFL 1.1, upstream declares no RFN; family renamed
+  ComicNX Button Font as a belt-and-braces rename), subset committed as
+  tests/fixtures/fonts/cni-button-font.ttf, 17 pinned codepoints (A.4.1).
+- UI badges (site, language, offline, AI, status): Font Awesome 6 Free
+  6.7.2 (font binaries SIL OFL 1.1 with RFN "Font Awesome" -> renamed
+  ComicNX UI Icons per the OFL Modified-Version clause; the SVG/JS packs
+  are CC BY 4.0 but only font binaries are used), subset committed as
+  tests/fixtures/fonts/cni-ui-icons.otf, 27 pinned codepoints (A.4.2).
+- Both subsets render every pinned glyph through the real bridge at the
+  two UI tiers, 27 px (Small, used by the hint bar) and 37 px
+  (MediumLarge, used by buttons/toggles), per
+  Plutonium/Plutonium/include/pu/ui/ui_Types.hpp DefaultFontSizes
+  {27, 30, 37, 45}. 457 checks green, no glyph measures empty, no
+  .notdef fallback (A.5). One clipping caveat (A.6).
+- Candidates rejected: MDI / Material Symbols (Apache-2.0), Bootstrap
+  Icons (MIT), Phosphor (MIT), Lucide (ISC), Game Icons (CC0): none is
+  OFL (the preferred license class here), none carries a per-button
+  Nintendo Switch glyph set. Desk review; fontTools verification ran on
+  the two selected fonts only.
+
+### A.1 Rights and obligations (both selected fonts, SIL OFL 1.1)
+
+Permitted: use, private study, copying, modification (subsetting is a
+Modified Version), merging, embedding, redistribution, sale bundled with
+software. Obligations honoured by this repo: (1) Modified Versions stay
+under the OFL; (2) no Reserved Font Name used as a Modified Version's
+name: FA's RFN "Font Awesome" -> family/fullname/PS renamed (A.3);
+promptfont declares no RFN so its rename is precautionary; the retained
+upstream unique-identifier/version strings are provenance fields, not
+family names; (3) no standalone sale of the font; (4) the license text
+accompanies every distribution: LICENSE-PromptFont.txt and
+LICENSE-Font-Awesome.txt sit with the fixtures, byte-identical to
+upstream, and upstream originals are committed under
+tests/fixtures/fonts/upstream/. Credits obligations feeding section 5:
+promptfont requires the line 'PromptFont by Yukari "Shinmera" Hafner,
+available at https://shinmera.com/promptfont' (font based on Xolonium by
+Severin Meyer; both copyright lines are in its committed license); Font
+Awesome asks for attribution to https://fontawesome.com/license/free.
+Both lines belong on the section 5 credits page.
+
+### A.2 Pins (authoritative)
+
+| file | upstream (committed under tests/fixtures/fonts/upstream/) | upstream sha256 | committed sha256 |
+|---|---|---|---|
+| tests/fixtures/fonts/cni-button-font.ttf | PromptFont-1.10/promptfont.ttf | 742889883800bac0b4540113b42e65df72057dcddda204a6400d86f3b7745ed2 | 0f33305d97787f14e701b01748cfaa95ea9dd03f42d81d9f474be3b1f8a18967 |
+| tests/fixtures/fonts/cni-ui-icons.otf | fontawesome-free-6.7.2-desktop/otfs/Font Awesome 6 Free-Solid-900.otf | d247dd2e4fb1d4b48c8b9af075037227f5441238e20320e0f222c093a107611c | ba24b61a4da6d3f84cab09829025c9a8b3135a3e3cd1de1b81c2534e79fec79a |
+
+The cni-ui-icons.otf committed here was regenerated from the pinned
+upstream at the finalized inventory (gear U+2699 added; the prior pinned
+binary 52c1956a... lacked it). tools/h0_font_subset.py reproduces the
+pipeline (fontTools 4.69.1 default subset options + nameID 1/4/6 rewrite,
+platform 3/1/0x409) but is NOT byte-deterministic across runs on this
+machine; the provenance chain is upstream sha pin -> semantic subset check
+(cmap exactly equals the pinned set, names per A.1) -> committed bytes
+frozen by the sha256 pin. Do not re-run the tool over committed fixtures
+without refreshing the pins in tests/h0_font_audit_test.cpp.
+
+### A.3 Bridge
+
+tests/h0_font_audit_test.cpp on the established mirror-registry approach
+(tests/text_fit_bridge_test.cpp precedent): real Plutonium
+pu::ttf::Font AddFont/FindValidFontFor, its vendored sdl2_CustomTtf.c
+layer, pinned vendored SDL2 2.28.5 (sha256
+332cb37d0be20cb9541739c61f79bae5a477427d79ae85e352089afdaf6666e4) and
+FreeType 2.13.3 (sha256
+05503506666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289).
+Per pinned codepoint the suite requires: real-chain lookup non-zero,
+TTF_GlyphMetrics success, non-empty ink box, non-zero TTF_SizeUTF8
+extent, and width distinct from the measured .notdef fallback (a real
+glyph may coincidentally share the .notdef advance, so equality is noted,
+not failed). Build: bash tests/host_bridge/build_bridge.sh OUT
+tests/h0_font_audit_test.cpp; run through bash tests/run_host_tests.sh.
+
+### A.4 Glyph inventory (pinned codepoints)
+
+Roles for the button font from upstream pf/glyphs.json; roles for the
+badge font are the intended ComicNX assignments (final per-badge choice
+belongs to t_db377ad5; the inventory is locked here).
+
+#### A.4.1 cni-button-font.ttf (17)
+
+| cp | upstream name | tags | ComicNX role |
+|---|---|---|---|
+| U+21D3 | Button A | button,xbox,a | hint bar A |
+| U+21D2 | Button B | button,xbox,b | hint bar B |
+| U+21D0 | Button X | button,xbox,x | hint bar X |
+| U+21D1 | Button Y | button,xbox,y | hint bar Y |
+| U+21CE | Dpad | generic,dpad | dpad cross |
+| U+219F | Dpad Up | generic,dpad,move-u | dpad up |
+| U+21A1 | Dpad Down | generic,dpad,move-d | dpad down |
+| U+219E | Dpad Left | generic,dpad,move-l | dpad left |
+| U+21A0 | Dpad Right | generic,dpad,move-r | dpad right |
+| U+219C | Left Shoulder (L) | button,nintendo,l1,wide-alternate | hint bar L |
+| U+219D | Right Shoulder (R) | button,nintendo,r1,wide-alternate | hint bar R |
+| U+219A | Left Trigger (ZL) | trigger,nintendo,l2 | hint bar ZL |
+| U+219B | Right Trigger (ZR) | trigger,nintendo,r2 | hint bar ZR |
+| U+21FD | Minus | button,nintendo,minus,switch | hint bar minus |
+| U+21FE | Plus | button,nintendo,plus,switch | hint bar plus |
+| U+21F9 | Home/Menu | button,generic,home,menu,wide-alternate | hint bar HOME |
+| U+21FA | Share/Capture/View | button,xbox,share,capture,view | capture-style combos |
+
+The lettered glyphs draw their letters (not positions), so they are
+correct for Switch even where upstream tags them xbox-layout; the
+nintendo/switch-tagged entries are the Switch-accurate ones. U+21FA is a
+cross-console share glyph: promptfont has no Switch-specific capture
+icon; if one is required it must come from elsewhere.
+
+#### A.4.1a Hint-bar glyph mapping (section 1 requirement)
+
+A->U+21D3, B->U+21D2, X->U+21D0, Y->U+21D1, L->U+219C, R->U+219D,
+ZL->U+219A, ZR->U+219B, minus->U+21FD, plus->U+21FE, HOME->U+21F9,
+capture-style->U+21FA, dpad->U+21CE (cross) or U+219F/U+21A1/U+219E/U+21A0
+(directions). OPEN for t_ace4e475: t_435aace6's credits trigger is a
+silent L3+R3 hold, so no displayed glyph is needed today; if the hint bar
+ever shows it, U+21BA (l3) and U+21BB (r3) (plus generic U+21B8) exist
+upstream and would join this subset with a pin refresh.
+
+#### A.4.2 cni-ui-icons.otf (27)
+
+| cp | upstream glyph | ComicNX role |
+|---|---|---|
+| U+F0AC | globe | site badge (e-hentai) |
+| U+F518 | book-open | site badge alt / library |
+| U+F1AB | language | language badge |
+| U+F544 | robot | AI badge |
+| U+F0A0 | hard-drive | offline/local |
+| U+F0ED | cloud-arrow-down | offline (downloaded) |
+| U+F019 | download | download |
+| U+F0CA | list-ul | list |
+| U+F3FD | gauge-high | status perf (see A.6 caveat) |
+| U+F252 | hourglass-half | queue busy |
+| U+F1C0 | database | cache |
+| U+F07C | folder-open | SD/storage |
+| U+F1EB | wifi | network |
+| U+E069 | plane-slash | offline (airplane) |
+| U+F127 | link-slash | network down |
+| U+F012 | signal | signal strength |
+| U+F06E | eye | visible |
+| U+F070 | eye-slash | hidden |
+| U+F0B0 | filter | filter |
+| U+F058 | circle-check | ok |
+| U+F06A | circle-exclamation | warn |
+| U+F057 | circle-xmark | error |
+| U+F05E | ban | blocked (see A.6 caveat) |
+| U+2B50 | star | favorite |
+| U+F02E | bookmark | saved |
+| U+2699 | gear | settings |
+| U+E2CA | wand-magic-sparkles | AI alt (explicit-variant easter egg, t_435aace6 SD slot badge_anal_filter is an SD asset, not this font) |
+
+### A.5 Measurements through the real bridge
+
+Baseline pairs reported by the bridge (TTF_FontAscent / TTF_FontDescent /
+TTF_FontLineSkip) and the measured .notdef reference:
+
+| font | size | ascent | descent | lineskip | .notdef width |
+|---|---|---|---|---|---|
+| cni-button-font.ttf | 27 | 26 | -7 | 33 | 10 px |
+| cni-button-font.ttf | 37 | 35 | -9 | 45 | 13 px |
+| cni-ui-icons.otf | 27 | 24 | -3 | 27 | 20 px |
+| cni-ui-icons.otf | 37 | 33 | -4 | 37 | 28 px |
+
+All 17 + 27 pinned codepoints pass real-chain coverage and measure
+non-empty ink at both sizes with widths clearly above the .notdef
+reference (no fallback rendering). Full per-glyph table (size, ink
+bounds minx/maxx/miny/maxy, advance, per codepoint per size) is in
+docs/evidence/t_6cad7efa/real_bridge_measurements.txt; suite result
+457 checks, 0 failures.
+
+### A.6 Clipping and legibility findings
+
+- Button font: every pinned glyph's ink fits within the ascent/descent
+  box at both sizes. At 37 px U+219E starts 1 px left of the pen origin
+  and U+21A0 ends 1 px past the advance: kerning-level only for
+  single-glyph badges, relevant if adjacent glyphs run together in
+  composed hint strings.
+- Badge font: the font's reported descent line is shallower than the ink
+  of most glyphs (ink sits 1-2 px below the descent line; single-glyph
+  blits keep it, see per-size cells), except U+F3FD (gauge-high) and
+  U+F05E (ban) whose ink boxes exceed the reported cells by 1 px at
+  27 px and 2 px at 37 px (maxy exceeds the ascent line): in a
+  height-tight cell those extreme rows can drop. Recommend 2 px vertical
+  padding for badge slots using these two glyphs, or a device eyeball
+  pass before shipping them tight.
+- Smallest ink at 27 px: U+F252 hourglass-half and U+F02E bookmark
+  (21 px wide, 28 px cell). Legible but thin-featured at badge size;
+  noted for the row-layout design (t_db377ad5).
+- No pinned glyph failed through the bridge at either size; no untested
+  pinned case remains.
+
+### A.7 Repeatable commands
+
+    # semantic precheck, selection step only (fontTools 4.69.1)
+    <python-with-fontTools> tools/h0_font_subset.py
+    # full host suites incl. this audit through the real bridge
+    # (needs cmake+ninja+pkg-config and the pinned vendored builds in .bridge_vendor)
+    bash tests/run_host_tests.sh
+
+### A.8 Evidence (committed)
+
+- docs/evidence/t_6cad7efa/run_host_tests_full.txt : full suite run on
+  this machine, all suites green (pctl, dialog 266, text-fit 1586,
+  site_eh 533, bridge witness 108, h0 audit 457).
+- docs/evidence/t_6cad7efa/real_bridge_measurements.txt : audit-suite
+  output section plus the box-model clip analysis.
+- docs/evidence/t_6cad7efa/fonttools_cmap_precheck.txt : the fontTools
+  semantic precheck (pins, cmap == pinned sets, name tables, .notdef
+  absence, upstream roles).

@@ -1,0 +1,150 @@
+[cni-button-font.ttf @ 27 px] baseline (bridge): ascent=26 descent=-7 lineskip=33
+[cni-button-font.ttf @ 27 px] .notdef baseline: 10 px
+[cni-button-font.ttf @ 27 px] U+21D3: 27 x 34 px ink(minx=3,maxx=24,miny=-3,maxy=19) adv=27
+[cni-button-font.ttf @ 27 px] U+21D2: 27 x 34 px ink(minx=3,maxx=24,miny=-3,maxy=19) adv=27
+[cni-button-font.ttf @ 27 px] U+21D0: 27 x 34 px ink(minx=3,maxx=24,miny=-3,maxy=19) adv=27
+[cni-button-font.ttf @ 27 px] U+21D1: 27 x 34 px ink(minx=3,maxx=24,miny=-3,maxy=19) adv=27
+[cni-button-font.ttf @ 27 px] U+21CE: 27 x 34 px ink(minx=0,maxx=27,miny=-6,maxy=22) adv=27
+[cni-button-font.ttf @ 27 px] U+219F: 27 x 34 px ink(minx=0,maxx=27,miny=-6,maxy=21) adv=27
+[cni-button-font.ttf @ 27 px] U+21A1: 27 x 34 px ink(minx=0,maxx=27,miny=-6,maxy=22) adv=27
+[cni-button-font.ttf @ 27 px] U+219E: 27 x 34 px ink(minx=0,maxx=27,miny=-6,maxy=22) adv=27
+[cni-button-font.ttf @ 27 px] U+21A0: 27 x 34 px ink(minx=0,maxx=27,miny=-6,maxy=22) adv=27
+[cni-button-font.ttf @ 27 px] U+219C: 27 x 34 px ink(minx=0,maxx=27,miny=3,maxy=13) adv=27
+[cni-button-font.ttf @ 27 px] U+219D: 27 x 34 px ink(minx=1,maxx=27,miny=3,maxy=13) adv=27
+[cni-button-font.ttf @ 27 px] U+219A: 27 x 34 px ink(minx=6,maxx=22,miny=-5,maxy=21) adv=27
+[cni-button-font.ttf @ 27 px] U+219B: 27 x 34 px ink(minx=6,maxx=22,miny=-5,maxy=21) adv=27
+[cni-button-font.ttf @ 27 px] U+21FD: 27 x 34 px ink(minx=3,maxx=24,miny=-3,maxy=19) adv=27
+[cni-button-font.ttf @ 27 px] U+21FE: 27 x 34 px ink(minx=3,maxx=24,miny=-3,maxy=19) adv=27
+[cni-button-font.ttf @ 27 px] U+21F9: 27 x 34 px ink(minx=1,maxx=26,miny=-1,maxy=16) adv=27
+[cni-button-font.ttf @ 27 px] U+21FA: 27 x 34 px ink(minx=3,maxx=24,miny=-2,maxy=18) adv=27
+[cni-button-font.ttf @ 37 px] baseline (bridge): ascent=35 descent=-9 lineskip=45
+[cni-button-font.ttf @ 37 px] .notdef baseline: 13 px
+[cni-button-font.ttf @ 37 px] U+21D3: 37 x 45 px ink(minx=5,maxx=33,miny=-4,maxy=25) adv=37
+[cni-button-font.ttf @ 37 px] U+21D2: 37 x 45 px ink(minx=4,maxx=33,miny=-4,maxy=25) adv=37
+[cni-button-font.ttf @ 37 px] U+21D0: 37 x 45 px ink(minx=5,maxx=33,miny=-4,maxy=25) adv=37
+[cni-button-font.ttf @ 37 px] U+21D1: 37 x 45 px ink(minx=5,maxx=33,miny=-4,maxy=25) adv=37
+[cni-button-font.ttf @ 37 px] U+21CE: 37 x 45 px ink(minx=0,maxx=37,miny=-8,maxy=29) adv=37
+[cni-button-font.ttf @ 37 px] U+219F: 37 x 45 px ink(minx=0,maxx=37,miny=-8,maxy=30) adv=37
+[cni-button-font.ttf @ 37 px] U+21A1: 37 x 45 px ink(minx=0,maxx=37,miny=-9,maxy=29) adv=37
+[cni-button-font.ttf @ 37 px] U+219E: 38 x 45 px ink(minx=-1,maxx=37,miny=-8,maxy=29) adv=37
+[cni-button-font.ttf @ 37 px] U+21A0: 38 x 45 px ink(minx=0,maxx=38,miny=-8,maxy=29) adv=37
+[cni-button-font.ttf @ 37 px] U+219C: 37 x 45 px ink(minx=0,maxx=36,miny=4,maxy=18) adv=37
+[cni-button-font.ttf @ 37 px] U+219D: 37 x 45 px ink(minx=1,maxx=37,miny=4,maxy=18) adv=37
+[cni-button-font.ttf @ 37 px] U+219A: 37 x 45 px ink(minx=7,maxx=29,miny=-7,maxy=29) adv=37
+[cni-button-font.ttf @ 37 px] U+219B: 37 x 45 px ink(minx=8,maxx=29,miny=-7,maxy=29) adv=37
+[cni-button-font.ttf @ 37 px] U+21FD: 37 x 45 px ink(minx=4,maxx=32,miny=-3,maxy=25) adv=37
+[cni-button-font.ttf @ 37 px] U+21FE: 37 x 45 px ink(minx=4,maxx=32,miny=-3,maxy=25) adv=37
+[cni-button-font.ttf @ 37 px] U+21F9: 37 x 45 px ink(minx=1,maxx=36,miny=0,maxy=22) adv=37
+[cni-button-font.ttf @ 37 px] U+21FA: 37 x 45 px ink(minx=4,maxx=33,miny=-4,maxy=25) adv=37
+[cni-ui-icons.otf @ 27 px] baseline (bridge): ascent=24 descent=-3 lineskip=27
+[cni-ui-icons.otf @ 27 px] .notdef baseline: 20 px
+[cni-ui-icons.otf @ 27 px] U+F0AC: 27 x 28 px ink(minx=0,maxx=27,miny=-4,maxy=24) adv=27
+[cni-ui-icons.otf @ 27 px] U+F518: 31 x 28 px ink(minx=0,maxx=31,miny=-2,maxy=22) adv=30
+[cni-ui-icons.otf @ 27 px] U+F1AB: 34 x 28 px ink(minx=0,maxx=34,miny=0,maxy=21) adv=34
+[cni-ui-icons.otf @ 27 px] U+F544: 34 x 28 px ink(minx=0,maxx=34,miny=-4,maxy=24) adv=34
+[cni-ui-icons.otf @ 27 px] U+F0A0: 27 x 28 px ink(minx=0,maxx=27,miny=-2,maxy=22) adv=27
+[cni-ui-icons.otf @ 27 px] U+F0ED: 34 x 28 px ink(minx=0,maxx=34,miny=-2,maxy=22) adv=34
+[cni-ui-icons.otf @ 27 px] U+F019: 27 x 28 px ink(minx=0,maxx=27,miny=-4,maxy=24) adv=27
+[cni-ui-icons.otf @ 27 px] U+F0CA: 27 x 28 px ink(minx=0,maxx=27,miny=-1,maxy=22) adv=27
+[cni-ui-icons.otf @ 27 px] U+F3FD: 27 x 28 px ink(minx=0,maxx=27,miny=-4,maxy=25) adv=27
+[cni-ui-icons.otf @ 27 px] U+F252: 21 x 28 px ink(minx=0,maxx=21,miny=-4,maxy=24) adv=20
+[cni-ui-icons.otf @ 27 px] U+F1C0: 24 x 28 px ink(minx=0,maxx=24,miny=-4,maxy=24) adv=24
+[cni-ui-icons.otf @ 27 px] U+F07C: 32 x 28 px ink(minx=-1,maxx=31,miny=-2,maxy=22) adv=30
+[cni-ui-icons.otf @ 27 px] U+F1EB: 35 x 28 px ink(minx=-1,maxx=34,miny=-2,maxy=22) adv=34
+[cni-ui-icons.otf @ 27 px] U+E069: 35 x 28 px ink(minx=-1,maxx=34,miny=-4,maxy=24) adv=34
+[cni-ui-icons.otf @ 27 px] U+F127: 35 x 28 px ink(minx=-1,maxx=34,miny=-4,maxy=24) adv=34
+[cni-ui-icons.otf @ 27 px] U+F012: 34 x 28 px ink(minx=1,maxx=33,miny=-4,maxy=24) adv=34
+[cni-ui-icons.otf @ 27 px] U+F06E: 32 x 28 px ink(minx=-1,maxx=31,miny=-2,maxy=22) adv=30
+[cni-ui-icons.otf @ 27 px] U+F070: 35 x 28 px ink(minx=-1,maxx=34,miny=-4,maxy=24) adv=34
+[cni-ui-icons.otf @ 27 px] U+F0B0: 29 x 28 px ink(minx=-1,maxx=28,miny=-2,maxy=22) adv=27
+[cni-ui-icons.otf @ 27 px] U+F058: 29 x 28 px ink(minx=-1,maxx=28,miny=-4,maxy=24) adv=27
+[cni-ui-icons.otf @ 27 px] U+F06A: 29 x 28 px ink(minx=-1,maxx=28,miny=-4,maxy=24) adv=27
+[cni-ui-icons.otf @ 27 px] U+F057: 29 x 28 px ink(minx=-1,maxx=28,miny=-4,maxy=24) adv=27
+[cni-ui-icons.otf @ 27 px] U+F05E: 27 x 28 px ink(minx=0,maxx=27,miny=-4,maxy=25) adv=27
+[cni-ui-icons.otf @ 27 px] U+2B50: 30 x 28 px ink(minx=1,maxx=30,miny=-4,maxy=24) adv=30
+[cni-ui-icons.otf @ 27 px] U+F02E: 21 x 28 px ink(minx=0,maxx=21,miny=-4,maxy=24) adv=20
+[cni-ui-icons.otf @ 27 px] U+2699: 27 x 28 px ink(minx=0,maxx=27,miny=-4,maxy=24) adv=27
+[cni-ui-icons.otf @ 27 px] U+E2CA: 30 x 28 px ink(minx=0,maxx=29,miny=-4,maxy=24) adv=30
+[cni-ui-icons.otf @ 37 px] baseline (bridge): ascent=33 descent=-4 lineskip=37
+[cni-ui-icons.otf @ 37 px] .notdef baseline: 28 px
+[cni-ui-icons.otf @ 37 px] U+F0AC: 37 x 38 px ink(minx=0,maxx=37,miny=-5,maxy=33) adv=37
+[cni-ui-icons.otf @ 37 px] U+F518: 42 x 38 px ink(minx=0,maxx=42,miny=-2,maxy=31) adv=42
+[cni-ui-icons.otf @ 37 px] U+F1AB: 47 x 38 px ink(minx=0,maxx=47,miny=0,maxy=28) adv=46
+[cni-ui-icons.otf @ 37 px] U+F544: 47 x 38 px ink(minx=0,maxx=47,miny=-5,maxy=33) adv=46
+[cni-ui-icons.otf @ 37 px] U+F0A0: 37 x 38 px ink(minx=0,maxx=37,miny=-3,maxy=31) adv=37
+[cni-ui-icons.otf @ 37 px] U+F0ED: 47 x 38 px ink(minx=0,maxx=47,miny=-3,maxy=31) adv=46
+[cni-ui-icons.otf @ 37 px] U+F019: 37 x 38 px ink(minx=0,maxx=37,miny=-5,maxy=33) adv=37
+[cni-ui-icons.otf @ 37 px] U+F0CA: 37 x 38 px ink(minx=1,maxx=37,miny=-2,maxy=29) adv=37
+[cni-ui-icons.otf @ 37 px] U+F3FD: 37 x 39 px ink(minx=0,maxx=37,miny=-6,maxy=34) adv=37
+[cni-ui-icons.otf @ 37 px] U+F252: 28 x 38 px ink(minx=0,maxx=28,miny=-5,maxy=33) adv=28
+[cni-ui-icons.otf @ 37 px] U+F1C0: 33 x 38 px ink(minx=0,maxx=33,miny=-5,maxy=33) adv=32
+[cni-ui-icons.otf @ 37 px] U+F07C: 43 x 38 px ink(minx=-1,maxx=42,miny=-3,maxy=31) adv=42
+[cni-ui-icons.otf @ 37 px] U+F1EB: 48 x 38 px ink(minx=-1,maxx=47,miny=-3,maxy=31) adv=46
+[cni-ui-icons.otf @ 37 px] U+E069: 48 x 38 px ink(minx=-1,maxx=47,miny=-5,maxy=33) adv=46
+[cni-ui-icons.otf @ 37 px] U+F127: 48 x 38 px ink(minx=-1,maxx=47,miny=-5,maxy=33) adv=46
+[cni-ui-icons.otf @ 37 px] U+F012: 46 x 38 px ink(minx=2,maxx=44,miny=-5,maxy=33) adv=46
+[cni-ui-icons.otf @ 37 px] U+F06E: 43 x 38 px ink(minx=-1,maxx=42,miny=-3,maxy=31) adv=42
+[cni-ui-icons.otf @ 37 px] U+F070: 48 x 38 px ink(minx=-1,maxx=47,miny=-5,maxy=33) adv=46
+[cni-ui-icons.otf @ 37 px] U+F0B0: 39 x 38 px ink(minx=-1,maxx=38,miny=-3,maxy=31) adv=37
+[cni-ui-icons.otf @ 37 px] U+F058: 39 x 38 px ink(minx=-1,maxx=38,miny=-5,maxy=33) adv=37
+[cni-ui-icons.otf @ 37 px] U+F06A: 39 x 38 px ink(minx=-1,maxx=38,miny=-5,maxy=33) adv=37
+[cni-ui-icons.otf @ 37 px] U+F057: 39 x 38 px ink(minx=-1,maxx=38,miny=-5,maxy=33) adv=37
+[cni-ui-icons.otf @ 37 px] U+F05E: 37 x 39 px ink(minx=0,maxx=37,miny=-6,maxy=34) adv=37
+[cni-ui-icons.otf @ 37 px] U+2B50: 42 x 38 px ink(minx=1,maxx=41,miny=-5,maxy=33) adv=42
+[cni-ui-icons.otf @ 37 px] U+F02E: 28 x 38 px ink(minx=0,maxx=28,miny=-5,maxy=33) adv=28
+[cni-ui-icons.otf @ 37 px] U+2699: 37 x 38 px ink(minx=0,maxx=37,miny=-5,maxy=33) adv=37
+[cni-ui-icons.otf @ 37 px] U+E2CA: 42 x 38 px ink(minx=0,maxx=40,miny=-5,maxy=33) adv=42
+h0_font_audit: 457 checks, 0 failures
+
+GLYPHS WITH INK OUTSIDE THE BASELINE/EM BOX (renderer box model clip risk):
+cni-button-font.ttf @37 U+219E: left-of-pen
+cni-button-font.ttf @37 U+21A0: past-advance
+cni-ui-icons.otf @27 U+F0AC: below-descent(-4<-3)
+cni-ui-icons.otf @27 U+F518: past-advance
+cni-ui-icons.otf @27 U+F544: below-descent(-4<-3)
+cni-ui-icons.otf @27 U+F019: below-descent(-4<-3)
+cni-ui-icons.otf @27 U+F3FD: below-descent(-4<-3) above-ascent(25>24)
+cni-ui-icons.otf @27 U+F252: below-descent(-4<-3) past-advance
+cni-ui-icons.otf @27 U+F1C0: below-descent(-4<-3)
+cni-ui-icons.otf @27 U+F07C: left-of-pen past-advance
+cni-ui-icons.otf @27 U+F1EB: left-of-pen
+cni-ui-icons.otf @27 U+E069: below-descent(-4<-3) left-of-pen
+cni-ui-icons.otf @27 U+F127: below-descent(-4<-3) left-of-pen
+cni-ui-icons.otf @27 U+F012: below-descent(-4<-3)
+cni-ui-icons.otf @27 U+F06E: left-of-pen past-advance
+cni-ui-icons.otf @27 U+F070: below-descent(-4<-3) left-of-pen
+cni-ui-icons.otf @27 U+F0B0: left-of-pen past-advance
+cni-ui-icons.otf @27 U+F058: below-descent(-4<-3) left-of-pen past-advance
+cni-ui-icons.otf @27 U+F06A: below-descent(-4<-3) left-of-pen past-advance
+cni-ui-icons.otf @27 U+F057: below-descent(-4<-3) left-of-pen past-advance
+cni-ui-icons.otf @27 U+F05E: below-descent(-4<-3) above-ascent(25>24)
+cni-ui-icons.otf @27 U+2B50: below-descent(-4<-3)
+cni-ui-icons.otf @27 U+F02E: below-descent(-4<-3) past-advance
+cni-ui-icons.otf @27 U+2699: below-descent(-4<-3)
+cni-ui-icons.otf @27 U+E2CA: below-descent(-4<-3)
+cni-ui-icons.otf @37 U+F0AC: below-descent(-5<-4)
+cni-ui-icons.otf @37 U+F1AB: past-advance
+cni-ui-icons.otf @37 U+F544: below-descent(-5<-4) past-advance
+cni-ui-icons.otf @37 U+F0ED: past-advance
+cni-ui-icons.otf @37 U+F019: below-descent(-5<-4)
+cni-ui-icons.otf @37 U+F3FD: below-descent(-6<-4) above-ascent(34>33)
+cni-ui-icons.otf @37 U+F252: below-descent(-5<-4)
+cni-ui-icons.otf @37 U+F1C0: below-descent(-5<-4) past-advance
+cni-ui-icons.otf @37 U+F07C: left-of-pen
+cni-ui-icons.otf @37 U+F1EB: left-of-pen past-advance
+cni-ui-icons.otf @37 U+E069: below-descent(-5<-4) left-of-pen past-advance
+cni-ui-icons.otf @37 U+F127: below-descent(-5<-4) left-of-pen past-advance
+cni-ui-icons.otf @37 U+F012: below-descent(-5<-4)
+cni-ui-icons.otf @37 U+F06E: left-of-pen
+cni-ui-icons.otf @37 U+F070: below-descent(-5<-4) left-of-pen past-advance
+cni-ui-icons.otf @37 U+F0B0: left-of-pen past-advance
+cni-ui-icons.otf @37 U+F058: below-descent(-5<-4) left-of-pen past-advance
+cni-ui-icons.otf @37 U+F06A: below-descent(-5<-4) left-of-pen past-advance
+cni-ui-icons.otf @37 U+F057: below-descent(-5<-4) left-of-pen past-advance
+cni-ui-icons.otf @37 U+F05E: below-descent(-6<-4) above-ascent(34>33)
+cni-ui-icons.otf @37 U+2B50: below-descent(-5<-4)
+cni-ui-icons.otf @37 U+F02E: below-descent(-5<-4)
+cni-ui-icons.otf @37 U+2699: below-descent(-5<-4)
+cni-ui-icons.otf @37 U+E2CA: below-descent(-5<-4)
+run_host_tests_full.txt non-ascii bytes: 0
+precheck_final.txt non-ascii bytes: 0

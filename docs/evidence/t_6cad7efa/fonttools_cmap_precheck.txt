@@ -1,0 +1,58 @@
+======================================================================
+FILE: cni-button-font.ttf
+sha256: 0f33305d97787f14e701b01748cfaa95ea9dd03f42d81d9f474be3b1f8a18967 MATCH pin
+sha256 upstream: 742889883800bac0b4540113b42e65df72057dcddda204a6400d86f3b7745ed2
+COMMITTED name table: {"family": "ComicNX Button Font", "unique": "PromptFont 1.0", "full": "ComicNX Button Font", "version": "Version 1.0", "ps": "ComicNXButtonFont", "license": "SIL Open Font License 1.1", "license_url": "http://scripts.sil.org/OFL", "copyright": "Copyright 2018-2023, Yukari Hafner\nCopyright 2011-2016, Severin Meyer\n"}
+cmap: pinned present: True | extra: NONE | missing: NONE => OK
+  role U+21D3 Button A button,xbox,a
+  role U+21D2 Button B button,xbox,b
+  role U+21D0 Button X button,xbox,x
+  role U+21D1 Button Y button,xbox,y
+  role U+21CE Dpad generic,dpad
+  role U+219F Dpad Up generic,dpad,move-u
+  role U+21A1 Dpad Down generic,dpad,move-d
+  role U+219E Dpad Left generic,dpad,move-l
+  role U+21A0 Dpad Right generic,dpad,move-r
+  role U+219C Left Shoulder (L) button,nintendo,l1,wide-alternate
+  role U+219D Right Shoulder (R) button,nintendo,r1,wide-alternate
+  role U+219A Left Trigger (ZL) trigger,nintendo,l2
+  role U+219B Right Trigger (ZR) trigger,nintendo,r2
+  role U+21FD Minus button,nintendo,minus,switch
+  role U+21FE Plus button,nintendo,plus,switch
+  role U+21F9 Home/Menu button,generic,home,menu,wide-alternate
+  role U+21FA Share/Capture/View button,xbox,share,capture,view
+======================================================================
+FILE: cni-ui-icons.otf
+sha256: ba24b61a4da6d3f84cab09829025c9a8b3135a3e3cd1de1b81c2534e79fec79a MATCH pin
+sha256 upstream: d247dd2e4fb1d4b48c8b9af075037227f5441238e20320e0f222c093a107611c
+COMMITTED name table: {"family": "ComicNX UI Icons", "unique": "Font Awesome 6 Free Solid-6.7.2", "full": "ComicNX UI Icons", "version": "Version 775.01953125 (Font Awesome version: 6.7.2)", "ps": "ComicNXUIIcons", "license": null, "license_url": null, "copyright": "Copyright (c) Font Awesome"}
+cmap: pinned present: True | extra: NONE | missing: NONE => OK
+FA role U+F0AC -> globe
+FA role U+F518 -> book-open
+FA role U+F1AB -> language
+FA role U+F544 -> robot
+FA role U+F0A0 -> hard-drive
+FA role U+F0ED -> cloud-arrow-down
+FA role U+F019 -> download
+FA role U+F0CA -> list-ul
+FA role U+F3FD -> gauge-high
+FA role U+F252 -> hourglass-half
+FA role U+F1C0 -> database
+FA role U+F07C -> folder-open
+FA role U+F1EB -> wifi
+FA role U+E069 -> plane-slash
+FA role U+F127 -> link-slash
+FA role U+F012 -> signal
+FA role U+F06E -> eye
+FA role U+F070 -> eye-slash
+FA role U+F0B0 -> filter
+FA role U+F058 -> circle-check
+FA role U+F06A -> circle-exclamation
+FA role U+F057 -> circle-xmark
+FA role U+F05E -> ban
+FA role U+2B50 -> star
+FA role U+F02E -> bookmark
+FA role U+2699 -> gear
+FA role U+E2CA -> wand-magic-sparkles
+NOTDEF cp present in any subset: False (must be False)
+PRECHECK: OK

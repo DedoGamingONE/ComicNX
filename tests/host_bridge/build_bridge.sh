@@ -33,7 +33,10 @@
 # on this host the defaults are the MSYS2 UCRT64 gcc/g++ (the MSYS base shell
 # has no g++), with cmake/ninja from a uv-managed venv in $BRIDGE_VENDOR_DIR.
 #
-# Usage: bash tests/host_bridge/build_bridge.sh [output-exe-path]
+# Usage: bash tests/host_bridge/build_bridge.sh [output-exe-path] [test-source-file]
+#   test-source-file defaults to tests/text_fit_bridge_test.cpp; any test
+#   built as (own main + the verbatim registry mirror) against the real chain
+#   can be passed, e.g. tests/h0_font_audit_test.cpp (t_6cad7efa).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 REPO="$PWD"
@@ -95,6 +98,7 @@ build_static freetype-2.13.3 -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_BZIP2=ON \
 build_static SDL2-2.28.5 -DSDL_STATIC=ON -DSDL_SHARED=OFF -DSDL_TEST=OFF
 
 OUT="${1:-$REPO/.test_host_tests/text_fit_bridge_test}"
+TEST_SRC="${2:-tests/text_fit_bridge_test.cpp}"
 mkdir -p "$(dirname "$OUT")"
 export PKG_CONFIG_PATH="$(npath "$VENDOR")/prefix/lib/pkgconfig"
 "$CC_BIN" -std=c++17 -Wall -Wextra \
@@ -103,7 +107,7 @@ export PKG_CONFIG_PATH="$(npath "$VENDOR")/prefix/lib/pkgconfig"
     -I Plutonium/Plutonium/include \
     -I "$VENDOR_NATIVE/prefix/include" \
     -I "$VENDOR_NATIVE/prefix/include/freetype2" \
-    tests/text_fit_bridge_test.cpp \
+    "$TEST_SRC" \
     Plutonium/Plutonium/source/pu/ttf/ttf_Font.cpp \
     Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c \
     -o "$OUT" \

@@ -13,14 +13,23 @@
 // Contract (no skip path; every failure fails the suite):
 //   - the committed subset binaries under tests/fixtures/fonts/ sha256-match
 //     the pins below (pins recorded in docs/feature_design_v21.md appendix A);
-//   - TTF_Init succeeds; every fixture LoadFromFile succeeds; every pinned
-//     codepoint measures width > 0 and height > 0 THROUGH THE BRIDGE at BOTH
-//     sizes (the sizes row badges, button glyphs and the status bar render
-//     at);
+//   - TTF_Init succeeds once; every fixture LoadFromFile succeeds; every
+//     pinned codepoint is real-chain covered (pu::ttf::Font::FindValidFontFor
+//     resolves it and TTF_GlyphIsProvided confirms it on the face) and
+//     measures width > 0 and height > 0 THROUGH THE BRIDGE at BOTH sizes (the
+//     sizes row badges, button glyphs and the status bar render at) and the
+//     fontTools cmap precheck in appendix A must have confirmed every pinned
+//     codepoint present in the committed subset before the run;
+//   - per size each font reports its baseline pair (TTF_FontAscent/
+//     TTF_FontDescent) and line skip THROUGH THE BRIDGE, and every pinned
+//     glyph reports its ink bounds and advance through TTF_GlyphMetrics; an
+//     empty ink box fails the suite;
 //   - the .notdef baseline codepoint (U+10FFFF, absent from both fonts) is
-//     measured for reference and each pinned glyph's width must differ from
-//     it when the baseline itself is non-zero (proves the glyph is not
-//     silently falling back to .notdef through the bridge's cmap lookup).
+//     measured at each size for reference only (a real glyph may coincidentally
+//     share the .notdef advance, so equality is NOT a failure signal);
+//   - fonts are destroyed (real dtor -> TTF_CloseFont) while TTF is still
+//     init'd, and TTF_Quit runs exactly once at the end (same discipline as
+//     tests/text_fit_bridge_test.cpp).
 //
 // The rename audit trail (OFL: a Modified Version of an RFN font must not
 // carry the RFN): cni-button-font.ttf family "ComicNX Button Font" (subset of
@@ -45,6 +54,7 @@ namespace pu::ui::render
     }
 }
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdint>
 #include <cstdlib>
@@ -220,6 +230,7 @@ static const uint32_t ICON_CPS[] = {
     0x2B50, // star
     0xF02E, // bookmark
     0x2699, // gear (settings)
+    0xE2CA, // wand-magic-sparkles (AI badge alt; SD asset slot 'cute badge' may override)
 };
 
 static const uint32_t NOTDEF_CP = 0x10FFFF; // absent from both fonts
@@ -228,11 +239,9 @@ int main(int argc, char **argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     const std::string fixturesDir = argc > 1 ? argv[1] : "tests/fixtures";
 
-    static const uint32_t *button = BUTTON_CPS;
-    static const uint32_t *icons = ICON_CPS;
     FontAudit audits[] = {
-        {"cni-button-font.ttf", "0f33305d97787f14e701b01748cfaa95ea9dd03f42d81d9f474be3b1f8a18967", button, sizeof(button)/sizeof(uint32_t)},
-        {"cni-ui-icons.otf",    "52c1956a4d7c1c039e0620f356880ca403a5cbaac88e6f700791ebc65a58a550", icons,  sizeof(icons)/sizeof(uint32_t)},
+        {"cni-button-font.ttf", "0f33305d97787f14e701b01748cfaa95ea9dd03f42d81d9f474be3b1f8a18967", BUTTON_CPS, sizeof(BUTTON_CPS)/sizeof(uint32_t)},
+        {"cni-ui-icons.otf",    "ba24b61a4da6d3f84cab09829025c9a8b3135a3e3cd1de1b81c2534e79fec79a", ICON_CPS,  sizeof(ICON_CPS)/sizeof(uint32_t)},
     };
     const u32 SIZES[] = {27, 37}; // the sizes row badges / button glyphs / status bar render at
 
@@ -256,6 +265,16 @@ int main(int argc, char **argv) {
             auto regFont = font;
             check(AddFont(name, regFont), std::string("AddFont mirror must succeed: ") + name);
 
+            // real-chain handle for the pinned face (same lookup the renderer
+            // performs per glyph); every pinned cp is cmap-present so the
+            // first one must resolve
+            auto handle = font->FindValidFontFor(static_cast<Uint16>(a.cps[0]));
+            check(handle != nullptr, std::string("FindValidFontFor must resolve the pinned face: ") + a.file + " @ " + std::to_string(sz));
+
+            if (handle) {
+                std::printf("[%s @ %u px] baseline (bridge): ascent=%d descent=%d lineskip=%d\n",
+                            a.file, sz, TTF_FontAscent(handle), TTF_FontDescent(handle), TTF_FontLineSkip(handle));
+            }
             const s32 base_w = GetTextWidth(name, utf8(NOTDEF_CP));
             std::printf("[%s @ %u px] .notdef baseline: %d px\n", a.file, sz, base_w);
             for (size_t i = 0; i < a.n; i++) {
@@ -265,14 +284,27 @@ int main(int argc, char **argv) {
                 const std::string ctx = std::string(a.file) + " U+" + [&]{ char b[8]; std::sprintf(b, "%04X", a.cps[i]); return std::string(b); }() + " @ " + std::to_string(sz);
                 check(ok, "bridge lookup must resolve font: " + ctx);
                 check(w > 0 && h > 0, "glyph must measure non-zero THROUGH THE BRIDGE: " + ctx);
-                if (base_w > 0 && w > 0)
-                    check(w != base_w, "glyph must differ from .notdef baseline: " + ctx);
-                std::printf("[%s @ %u px] U+%04X: %d x %d px\n", a.file, sz, a.cps[i], w, h);
+                if (handle) {
+                    check(TTF_GlyphIsProvided(handle, static_cast<Uint16>(a.cps[i])) != 0, "real chain must provide glyph: " + ctx);
+                    int minx = 0, miny = 0, maxx = 0, maxy = 0, adv = 0;
+                    // vendor signature order: minx, maxx, miny, maxy, advance
+                    const int gm = TTF_GlyphMetrics(handle, static_cast<Uint16>(a.cps[i]), &minx, &maxx, &miny, &maxy, &adv);
+                    check(gm == 0, "TTF_GlyphMetrics must succeed THROUGH THE BRIDGE: " + ctx);
+                    check(maxx > minx && maxy > miny, "ink box must be non-empty THROUGH THE BRIDGE: " + ctx);
+                    std::printf("[%s @ %u px] U+%04X: %d x %d px ink(minx=%d,maxx=%d,miny=%d,maxy=%d) adv=%d\n",
+                                a.file, sz, a.cps[i], w, h, minx, maxx, miny, maxy, adv);
+                }
             }
+            // drop the test-local reference; the registry mirror still owns
+            // the Font, and the erase below destroys it (real dtor ->
+            // TTF_CloseFont) while TTF is still init'd
+            font.reset();
+            g_FontTable.erase(std::remove_if(g_FontTable.begin(), g_FontTable.end(),
+                            [](const std::pair<std::string, std::shared_ptr<pu::ttf::Font>> &e){ return e.second.unique(); }),
+                          g_FontTable.end());
         }
-        TTF_Quit();
-        check(TTF_Init() == 0, "TTF re-init between fonts must succeed");
     }
+    TTF_Quit();
 
     std::printf("\nh0_font_audit: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

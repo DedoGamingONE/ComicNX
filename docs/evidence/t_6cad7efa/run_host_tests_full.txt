@@ -1,0 +1,288 @@
+== pctl gate logic (t_5faf9b8f) ==
+ok   pctl::decideTempUnlock(false, false)
+ok   pctl::decideTempUnlock(false, true)
+ok   pctl::decideTempUnlock(true, true)
+ok   pctl::decideTempUnlock(true, false)
+pctl_gate tests: ALL PASS
+== dialog layout geometry (t_b474c6f7, E2 margin proof t_799bba28) ==
+[root-cause @1920x1080] dialog=(108,300 1703x480) right=1811 bottom=780 options=5
+    option rect=( 175, 653  171x90) right=346
+    option rect=( 376, 653  252x90) right=628
+    option rect=( 658, 653  468x90) right=1126
+    option rect=(1156, 653  360x90) right=1516  <- off-screen
+    option rect=(1546, 653  198x90) right=1744  <- off-screen
+[fix @1280x720] Category (MainLayout.cpp:147): dialog=(7,120 1265x480) bottom=600 hint_bar_top=676 rows=1 rows_fit=1 options=5
+    option[0] rect=(  33, 473 115x90) text=(  50, 497  81x41) right=148 bottom=563
+    option[1] rect=( 159, 473 196x90) text=( 176, 497 162x41) right=355 bottom=563
+    option[2] rect=( 366, 473 412x90) text=( 383, 497 378x41) right=778 bottom=563
+    option[3] rect=( 789, 473 304x90) text=( 806, 497 270x41) right=1093 bottom=563
+    option[4] rect=(1104, 473 142x90) text=(1121, 497 108x41) right=1246 bottom=563
+[fix @1280x720] Exit (MainLayout.cpp:49): dialog=(58,120 1163x480) bottom=600 hint_bar_top=676 clears_bar=yes
+[fix @1280x720] not-possible-for-all (MainLayout.cpp:157): dialog=(0,120 1280x480) bottom=600 hint_bar_top=676 clears_bar=yes
+[fix @1280x720] Site (MainLayout.cpp:176): dialog=(77,120 1125x480) bottom=600 hint_bar_top=676 clears_bar=yes
+[fix @1280x720] keyboard-warning (MainLayout.cpp:191): dialog=(0,30 1280x660) bottom=690 hint_bar_top=676 clears_bar=conservative-bounds-only
+[fix @1280x720] tag-confirm (DetailLayout.cpp:113): dialog=(0,120 1280x480) bottom=600 hint_bar_top=676 clears_bar=yes
+[invariant] over-wide: single 4950px option anchors row one at x=67 (degenerate, as pre-patch; no crash)
+[invariant] many-options: options_fit_height=false (honest - 12 options over 4 rows cannot all fit 720p)
+[E2 @1280x720] Category (MainLayout.cpp:147): dialog=(69,120 1141x480) margins L=69 R=70 rows=1 (button row incl. 'popular-toggle' on one line)
+    option[0] 'all' rect=(  83, 473  99x90) right=182
+    option[1] 'search' rect=( 188, 473 180x90) right=368
+    option[2] 'popular-toggle' rect=( 374, 473 396x90) right=770
+    option[3] 'tag-search' rect=( 776, 473 288x90) right=1064
+    option[4] 'site' rect=(1070, 473 126x90) right=1196
+[E2 @1280x720] Category-5x-longest-label (stress): dialog=(64,15 1152x690) margins L=64 R=64 rows=3 (wrap safety net, no scaling - budget<=0)
+[E2 band] longest error status: 261 chars -> 25 chars (fitted 1000px <= 1000px band, centered at x=140)
+[E2 invariant] min_side_margin=-1: fallback to the bare clamp - dialog=(58,120 1163x480) on-surface
+[E2 invariant] min_side_margin=700: fallback to the bare clamp - dialog=(58,120 1163x480) on-surface
+dialog layout geometry: 266 checks, 0 failures
+ALL PASS
+== text fit / header band (t_799bba28) ==
+[corpus] longest real ERROR status: 261 chars (64-char tag token + 42-char message + 80-char detail + hints)
+[fit @band/cons40] degenerate char cut (no word fits the band): 261 -> 25 chars, tail='...xxxxxxxxxxxxxxxxx...'
+[fit @band/real24] degenerate char cut (no word fits the band): 261 -> 41 chars, tail='...xxxxxxxxxxxxxxxxx...'
+[fit @band/cons40] device-fragment family: 100 -> 25 chars
+[fit @band/real24] device-fragment family: 100 -> 41 chars
+[fit @band/cons40] multiform query: word cut at 17 chars, tail='...a long multi word...'
+[fit @band/real24] multiform query: word cut at 35 chars, tail='...search query that...'
+[F1 @band/real24] device line 156 -> 39 chars, head='[d30,c30,t30,f300,T300,#28] all sort...'
+[TTF witness/roboto-v2.138.zip] device screenshot line @pinned-roboto-v2.138.zip: token 505 px <= 1000, line 2723 px -> fitted 55 chars, token retained
+[TTF witness/roboto-v2.138.zip] longest real (64-char tag) @pinned-roboto-v2.138.zip: token 505 px <= 1000, line 4133 px -> fitted 53 chars, token retained
+[TTF witness/roboto-v2.138.zip] multi-word query @pinned-roboto-v2.138.zip: token 505 px <= 1000, line 4403 px -> fitted 55 chars, token retained
+[TTF witness/roboto-v2.138.zip] guard-fired boundary line @pinned-roboto-v2.138.zip: token 436 px <= 1000, line 2701 px -> fitted 53 chars, token retained
+[TTF witness/roboto-v2.138.zip] init-failure line (t_356250aa) @pinned-roboto-v2.138.zip: token 132 px <= 1000, line 2401 px -> fitted 59 chars, token retained
+[TTF witness/dejavu-fonts-ttf-2.37.tar.bz2] device screenshot line @pinned-dejavu-fonts-ttf-2.37.tar.bz2: token 599 px <= 1000, line 3147 px -> fitted 48 chars, token retained
+[TTF witness/dejavu-fonts-ttf-2.37.tar.bz2] longest real (64-char tag) @pinned-dejavu-fonts-ttf-2.37.tar.bz2: token 599 px <= 1000, line 4829 px -> fitted 45 chars, token retained
+[TTF witness/dejavu-fonts-ttf-2.37.tar.bz2] multi-word query @pinned-dejavu-fonts-ttf-2.37.tar.bz2: token 599 px <= 1000, line 5064 px -> fitted 43 chars, token retained
+[TTF witness/dejavu-fonts-ttf-2.37.tar.bz2] guard-fired boundary line @pinned-dejavu-fonts-ttf-2.37.tar.bz2: token 521 px <= 1000, line 3125 px -> fitted 46 chars, token retained
+[TTF witness/dejavu-fonts-ttf-2.37.tar.bz2] init-failure line (t_356250aa) @pinned-dejavu-fonts-ttf-2.37.tar.bz2: token 161 px <= 1000, line 2776 px -> fitted 51 chars, token retained
+text fit: 1586 checks, 0 failures
+ALL PASS
+== site_eh parser suite (t_45863e40) ==
+PASSED: 533 checks, 0 failures
+== text fit bridge suite: real renderer metric path (t_63fd27a8) ==
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'void TTF_SetFTError(const char*, FT_Error)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:303:54: warning: unused parameter 'error' [-Wunused-parameter]
+  303 | static void TTF_SetFTError(const char *msg, FT_Error error)
+      |                                             ~~~~~~~~~^~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'FT_Error Load_Glyph(TTF_Font*, Uint16, c_glyph*, int)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:746:28: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  746 |             for ( i = 0; i < src->rows; i++ ) {
+      |                          ~~^~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:754:40: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  754 |                         for ( j = 0; j < src->width; j += 8 ) {
+      |                                      ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:773:40: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  773 |                         for ( j = 0; j < src->width; j += 4 ) {
+      |                                      ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:784:40: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  784 |                         for ( j = 0; j < src->width; j += 2 ) {
+      |                                      ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:791:40: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  791 |                         for ( j = 0; j < src->width; j++ ) {
+      |                                      ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:810:36: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  810 |                     for ( j = 0; j < src->width; j += 8) {
+      |                                  ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:826:36: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  826 |                     for ( j = 0; j < src->width; j += 4 ) {
+      |                                  ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:842:36: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  842 |                     for ( j = 0; j < src->width; j += 2 ) {
+      |                                  ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'SDL_Surface* TTF_RenderUTF8_Solid(TTF_Font*, const char*, SDL_Color)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:1451:28: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+ 1451 |         for ( row = 0; row < current->rows; ++row ) {
+      |                        ~~~~^~~~~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'SDL_Surface* TTF_RenderUTF8_Shaded(TTF_Font*, const char*, SDL_Color, SDL_Color)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:1640:28: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+ 1640 |         for ( row = 0; row < current->rows; ++row ) {
+      |                        ~~~~^~~~~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'SDL_Surface* TTF_RenderUTF8_Blended(TTF_Font*, const char*, SDL_Color)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:1815:28: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+ 1815 |         for ( row = 0; row < glyph->pixmap.rows; ++row ) {
+      |                        ~~~~^~~~~~~~~~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'SDL_Surface* TTF_RenderUTF8_Blended_Wrapped(TTF_Font*, const char*, SDL_Color, Uint32)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:2091:32: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+ 2091 |             for ( row = 0; row < glyph->pixmap.rows; ++row ) {
+      |                            ~~~~^~~~~~~~~~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'SDL_Surface* TTF_RenderUTF8_Blended(TTF_Font*, const char*, SDL_Color)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:1770:15: warning: 'font' may be used uninitialized [-Wmaybe-uninitialized]
+ 1770 |     TTF_Font *font = font;
+      |               ^~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:1770:15: note: 'font' was declared here
+ 1770 |     TTF_Font *font = font;
+      |               ^~~~
+build_bridge: built .test_host_tests/text_fit_bridge_test
+[bridge/roboto-v2.138.zip] TTF via real pu::ttf::Font -> SDL_ttf -> FreeType, name=DefaultFont@40
+[bridge/roboto-v2.138.zip] TOKEN [d30,c30,t30,f300,T300,#28]: 485 px <= 1000 (bound 505)
+[bridge/roboto-v2.138.zip] TOKEN [d1,c29,t29,f59,T60,#28]: 419 px <= 1000 (bound 436)
+[bridge/roboto-v2.138.zip] TOKEN [t/n,#2]: 128 px <= 1000 (bound 132)
+[bridge/roboto-v2.138.zip] device screenshot line: token 485 px, line 2674 px (bound 2723), fitted 55 chars, token retained
+[bridge/roboto-v2.138.zip] longest real (64-char tag): token 485 px, line 4080 px (bound 4133), fitted 54 chars, token retained
+[bridge/roboto-v2.138.zip] multi-word query: token 485 px, line 4318 px (bound 4403), fitted 55 chars, token retained
+[bridge/roboto-v2.138.zip] guard-fired boundary line: token 419 px, line 2653 px (bound 2701), fitted 59 chars, token retained
+[bridge/roboto-v2.138.zip] init-failure line (F1-rework): token 128 px, line 2369 px (bound 2401), fitted 59 chars, token retained
+[bridge/dejavu-fonts-ttf-2.37.tar.bz2] TTF via real pu::ttf::Font -> SDL_ttf -> FreeType, name=DefaultFont@40
+[bridge/dejavu-fonts-ttf-2.37.tar.bz2] TOKEN [d30,c30,t30,f300,T300,#28]: 582 px <= 1000 (bound 599)
+[bridge/dejavu-fonts-ttf-2.37.tar.bz2] TOKEN [d1,c29,t29,f59,T60,#28]: 507 px <= 1000 (bound 521)
+[bridge/dejavu-fonts-ttf-2.37.tar.bz2] TOKEN [t/n,#2]: 158 px <= 1000 (bound 161)
+[bridge/dejavu-fonts-ttf-2.37.tar.bz2] device screenshot line: token 582 px, line 3063 px (bound 3147), fitted 48 chars, token retained
+[bridge/dejavu-fonts-ttf-2.37.tar.bz2] longest real (64-char tag): token 582 px, line 4737 px (bound 4829), fitted 46 chars, token retained
+[bridge/dejavu-fonts-ttf-2.37.tar.bz2] multi-word query: token 582 px, line 4933 px (bound 5064), fitted 48 chars, token retained
+[bridge/dejavu-fonts-ttf-2.37.tar.bz2] guard-fired boundary line: token 507 px, line 3042 px (bound 3125), fitted 46 chars, token retained
+[bridge/dejavu-fonts-ttf-2.37.tar.bz2] init-failure line (F1-rework): token 158 px, line 2702 px (bound 2776), fitted 51 chars, token retained
+bridge witness: 108 checks, 0 failures
+ALL PASS
+== h0 icon-font audit suite: real renderer metric bridge (t_6cad7efa) ==
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'void TTF_SetFTError(const char*, FT_Error)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:303:54: warning: unused parameter 'error' [-Wunused-parameter]
+  303 | static void TTF_SetFTError(const char *msg, FT_Error error)
+      |                                             ~~~~~~~~~^~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'FT_Error Load_Glyph(TTF_Font*, Uint16, c_glyph*, int)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:746:28: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  746 |             for ( i = 0; i < src->rows; i++ ) {
+      |                          ~~^~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:754:40: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  754 |                         for ( j = 0; j < src->width; j += 8 ) {
+      |                                      ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:773:40: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  773 |                         for ( j = 0; j < src->width; j += 4 ) {
+      |                                      ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:784:40: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  784 |                         for ( j = 0; j < src->width; j += 2 ) {
+      |                                      ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:791:40: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  791 |                         for ( j = 0; j < src->width; j++ ) {
+      |                                      ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:810:36: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  810 |                     for ( j = 0; j < src->width; j += 8) {
+      |                                  ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:826:36: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  826 |                     for ( j = 0; j < src->width; j += 4 ) {
+      |                                  ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:842:36: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+  842 |                     for ( j = 0; j < src->width; j += 2 ) {
+      |                                  ~~^~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'SDL_Surface* TTF_RenderUTF8_Solid(TTF_Font*, const char*, SDL_Color)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:1451:28: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+ 1451 |         for ( row = 0; row < current->rows; ++row ) {
+      |                        ~~~~^~~~~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'SDL_Surface* TTF_RenderUTF8_Shaded(TTF_Font*, const char*, SDL_Color, SDL_Color)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:1640:28: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+ 1640 |         for ( row = 0; row < current->rows; ++row ) {
+      |                        ~~~~^~~~~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'SDL_Surface* TTF_RenderUTF8_Blended(TTF_Font*, const char*, SDL_Color)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:1815:28: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+ 1815 |         for ( row = 0; row < glyph->pixmap.rows; ++row ) {
+      |                        ~~~~^~~~~~~~~~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'SDL_Surface* TTF_RenderUTF8_Blended_Wrapped(TTF_Font*, const char*, SDL_Color, Uint32)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:2091:32: warning: comparison of integer expressions of different signedness: 'int' and 'unsigned int' [-Wsign-compare]
+ 2091 |             for ( row = 0; row < glyph->pixmap.rows; ++row ) {
+      |                            ~~~~^~~~~~~~~~~~~~~~~~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c: In function 'SDL_Surface* TTF_RenderUTF8_Blended(TTF_Font*, const char*, SDL_Color)':
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:1770:15: warning: 'font' may be used uninitialized [-Wmaybe-uninitialized]
+ 1770 |     TTF_Font *font = font;
+      |               ^~~~
+Plutonium/Plutonium/source/pu/sdl2/sdl2_CustomTtf.c:1770:15: note: 'font' was declared here
+ 1770 |     TTF_Font *font = font;
+      |               ^~~~
+build_bridge: built .test_host_tests/h0_font_audit_test
+[cni-button-font.ttf @ 27 px] baseline (bridge): ascent=26 descent=-7 lineskip=33
+[cni-button-font.ttf @ 27 px] .notdef baseline: 10 px
+[cni-button-font.ttf @ 27 px] U+21D3: 27 x 34 px ink(minx=3,maxx=24,miny=-3,maxy=19) adv=27
+[cni-button-font.ttf @ 27 px] U+21D2: 27 x 34 px ink(minx=3,maxx=24,miny=-3,maxy=19) adv=27
+[cni-button-font.ttf @ 27 px] U+21D0: 27 x 34 px ink(minx=3,maxx=24,miny=-3,maxy=19) adv=27
+[cni-button-font.ttf @ 27 px] U+21D1: 27 x 34 px ink(minx=3,maxx=24,miny=-3,maxy=19) adv=27
+[cni-button-font.ttf @ 27 px] U+21CE: 27 x 34 px ink(minx=0,maxx=27,miny=-6,maxy=22) adv=27
+[cni-button-font.ttf @ 27 px] U+219F: 27 x 34 px ink(minx=0,maxx=27,miny=-6,maxy=21) adv=27
+[cni-button-font.ttf @ 27 px] U+21A1: 27 x 34 px ink(minx=0,maxx=27,miny=-6,maxy=22) adv=27
+[cni-button-font.ttf @ 27 px] U+219E: 27 x 34 px ink(minx=0,maxx=27,miny=-6,maxy=22) adv=27
+[cni-button-font.ttf @ 27 px] U+21A0: 27 x 34 px ink(minx=0,maxx=27,miny=-6,maxy=22) adv=27
+[cni-button-font.ttf @ 27 px] U+219C: 27 x 34 px ink(minx=0,maxx=27,miny=3,maxy=13) adv=27
+[cni-button-font.ttf @ 27 px] U+219D: 27 x 34 px ink(minx=1,maxx=27,miny=3,maxy=13) adv=27
+[cni-button-font.ttf @ 27 px] U+219A: 27 x 34 px ink(minx=6,maxx=22,miny=-5,maxy=21) adv=27
+[cni-button-font.ttf @ 27 px] U+219B: 27 x 34 px ink(minx=6,maxx=22,miny=-5,maxy=21) adv=27
+[cni-button-font.ttf @ 27 px] U+21FD: 27 x 34 px ink(minx=3,maxx=24,miny=-3,maxy=19) adv=27
+[cni-button-font.ttf @ 27 px] U+21FE: 27 x 34 px ink(minx=3,maxx=24,miny=-3,maxy=19) adv=27
+[cni-button-font.ttf @ 27 px] U+21F9: 27 x 34 px ink(minx=1,maxx=26,miny=-1,maxy=16) adv=27
+[cni-button-font.ttf @ 27 px] U+21FA: 27 x 34 px ink(minx=3,maxx=24,miny=-2,maxy=18) adv=27
+[cni-button-font.ttf @ 37 px] baseline (bridge): ascent=35 descent=-9 lineskip=45
+[cni-button-font.ttf @ 37 px] .notdef baseline: 13 px
+[cni-button-font.ttf @ 37 px] U+21D3: 37 x 45 px ink(minx=5,maxx=33,miny=-4,maxy=25) adv=37
+[cni-button-font.ttf @ 37 px] U+21D2: 37 x 45 px ink(minx=4,maxx=33,miny=-4,maxy=25) adv=37
+[cni-button-font.ttf @ 37 px] U+21D0: 37 x 45 px ink(minx=5,maxx=33,miny=-4,maxy=25) adv=37
+[cni-button-font.ttf @ 37 px] U+21D1: 37 x 45 px ink(minx=5,maxx=33,miny=-4,maxy=25) adv=37
+[cni-button-font.ttf @ 37 px] U+21CE: 37 x 45 px ink(minx=0,maxx=37,miny=-8,maxy=29) adv=37
+[cni-button-font.ttf @ 37 px] U+219F: 37 x 45 px ink(minx=0,maxx=37,miny=-8,maxy=30) adv=37
+[cni-button-font.ttf @ 37 px] U+21A1: 37 x 45 px ink(minx=0,maxx=37,miny=-9,maxy=29) adv=37
+[cni-button-font.ttf @ 37 px] U+219E: 38 x 45 px ink(minx=-1,maxx=37,miny=-8,maxy=29) adv=37
+[cni-button-font.ttf @ 37 px] U+21A0: 38 x 45 px ink(minx=0,maxx=38,miny=-8,maxy=29) adv=37
+[cni-button-font.ttf @ 37 px] U+219C: 37 x 45 px ink(minx=0,maxx=36,miny=4,maxy=18) adv=37
+[cni-button-font.ttf @ 37 px] U+219D: 37 x 45 px ink(minx=1,maxx=37,miny=4,maxy=18) adv=37
+[cni-button-font.ttf @ 37 px] U+219A: 37 x 45 px ink(minx=7,maxx=29,miny=-7,maxy=29) adv=37
+[cni-button-font.ttf @ 37 px] U+219B: 37 x 45 px ink(minx=8,maxx=29,miny=-7,maxy=29) adv=37
+[cni-button-font.ttf @ 37 px] U+21FD: 37 x 45 px ink(minx=4,maxx=32,miny=-3,maxy=25) adv=37
+[cni-button-font.ttf @ 37 px] U+21FE: 37 x 45 px ink(minx=4,maxx=32,miny=-3,maxy=25) adv=37
+[cni-button-font.ttf @ 37 px] U+21F9: 37 x 45 px ink(minx=1,maxx=36,miny=0,maxy=22) adv=37
+[cni-button-font.ttf @ 37 px] U+21FA: 37 x 45 px ink(minx=4,maxx=33,miny=-4,maxy=25) adv=37
+[cni-ui-icons.otf @ 27 px] baseline (bridge): ascent=24 descent=-3 lineskip=27
+[cni-ui-icons.otf @ 27 px] .notdef baseline: 20 px
+[cni-ui-icons.otf @ 27 px] U+F0AC: 27 x 28 px ink(minx=0,maxx=27,miny=-4,maxy=24) adv=27
+[cni-ui-icons.otf @ 27 px] U+F518: 31 x 28 px ink(minx=0,maxx=31,miny=-2,maxy=22) adv=30
+[cni-ui-icons.otf @ 27 px] U+F1AB: 34 x 28 px ink(minx=0,maxx=34,miny=0,maxy=21) adv=34
+[cni-ui-icons.otf @ 27 px] U+F544: 34 x 28 px ink(minx=0,maxx=34,miny=-4,maxy=24) adv=34
+[cni-ui-icons.otf @ 27 px] U+F0A0: 27 x 28 px ink(minx=0,maxx=27,miny=-2,maxy=22) adv=27
+[cni-ui-icons.otf @ 27 px] U+F0ED: 34 x 28 px ink(minx=0,maxx=34,miny=-2,maxy=22) adv=34
+[cni-ui-icons.otf @ 27 px] U+F019: 27 x 28 px ink(minx=0,maxx=27,miny=-4,maxy=24) adv=27
+[cni-ui-icons.otf @ 27 px] U+F0CA: 27 x 28 px ink(minx=0,maxx=27,miny=-1,maxy=22) adv=27
+[cni-ui-icons.otf @ 27 px] U+F3FD: 27 x 28 px ink(minx=0,maxx=27,miny=-4,maxy=25) adv=27
+[cni-ui-icons.otf @ 27 px] U+F252: 21 x 28 px ink(minx=0,maxx=21,miny=-4,maxy=24) adv=20
+[cni-ui-icons.otf @ 27 px] U+F1C0: 24 x 28 px ink(minx=0,maxx=24,miny=-4,maxy=24) adv=24
+[cni-ui-icons.otf @ 27 px] U+F07C: 32 x 28 px ink(minx=-1,maxx=31,miny=-2,maxy=22) adv=30
+[cni-ui-icons.otf @ 27 px] U+F1EB: 35 x 28 px ink(minx=-1,maxx=34,miny=-2,maxy=22) adv=34
+[cni-ui-icons.otf @ 27 px] U+E069: 35 x 28 px ink(minx=-1,maxx=34,miny=-4,maxy=24) adv=34
+[cni-ui-icons.otf @ 27 px] U+F127: 35 x 28 px ink(minx=-1,maxx=34,miny=-4,maxy=24) adv=34
+[cni-ui-icons.otf @ 27 px] U+F012: 34 x 28 px ink(minx=1,maxx=33,miny=-4,maxy=24) adv=34
+[cni-ui-icons.otf @ 27 px] U+F06E: 32 x 28 px ink(minx=-1,maxx=31,miny=-2,maxy=22) adv=30
+[cni-ui-icons.otf @ 27 px] U+F070: 35 x 28 px ink(minx=-1,maxx=34,miny=-4,maxy=24) adv=34
+[cni-ui-icons.otf @ 27 px] U+F0B0: 29 x 28 px ink(minx=-1,maxx=28,miny=-2,maxy=22) adv=27
+[cni-ui-icons.otf @ 27 px] U+F058: 29 x 28 px ink(minx=-1,maxx=28,miny=-4,maxy=24) adv=27
+[cni-ui-icons.otf @ 27 px] U+F06A: 29 x 28 px ink(minx=-1,maxx=28,miny=-4,maxy=24) adv=27
+[cni-ui-icons.otf @ 27 px] U+F057: 29 x 28 px ink(minx=-1,maxx=28,miny=-4,maxy=24) adv=27
+[cni-ui-icons.otf @ 27 px] U+F05E: 27 x 28 px ink(minx=0,maxx=27,miny=-4,maxy=25) adv=27
+[cni-ui-icons.otf @ 27 px] U+2B50: 30 x 28 px ink(minx=1,maxx=30,miny=-4,maxy=24) adv=30
+[cni-ui-icons.otf @ 27 px] U+F02E: 21 x 28 px ink(minx=0,maxx=21,miny=-4,maxy=24) adv=20
+[cni-ui-icons.otf @ 27 px] U+2699: 27 x 28 px ink(minx=0,maxx=27,miny=-4,maxy=24) adv=27
+[cni-ui-icons.otf @ 27 px] U+E2CA: 30 x 28 px ink(minx=0,maxx=29,miny=-4,maxy=24) adv=30
+[cni-ui-icons.otf @ 37 px] baseline (bridge): ascent=33 descent=-4 lineskip=37
+[cni-ui-icons.otf @ 37 px] .notdef baseline: 28 px
+[cni-ui-icons.otf @ 37 px] U+F0AC: 37 x 38 px ink(minx=0,maxx=37,miny=-5,maxy=33) adv=37
+[cni-ui-icons.otf @ 37 px] U+F518: 42 x 38 px ink(minx=0,maxx=42,miny=-2,maxy=31) adv=42
+[cni-ui-icons.otf @ 37 px] U+F1AB: 47 x 38 px ink(minx=0,maxx=47,miny=0,maxy=28) adv=46
+[cni-ui-icons.otf @ 37 px] U+F544: 47 x 38 px ink(minx=0,maxx=47,miny=-5,maxy=33) adv=46
+[cni-ui-icons.otf @ 37 px] U+F0A0: 37 x 38 px ink(minx=0,maxx=37,miny=-3,maxy=31) adv=37
+[cni-ui-icons.otf @ 37 px] U+F0ED: 47 x 38 px ink(minx=0,maxx=47,miny=-3,maxy=31) adv=46
+[cni-ui-icons.otf @ 37 px] U+F019: 37 x 38 px ink(minx=0,maxx=37,miny=-5,maxy=33) adv=37
+[cni-ui-icons.otf @ 37 px] U+F0CA: 37 x 38 px ink(minx=1,maxx=37,miny=-2,maxy=29) adv=37
+[cni-ui-icons.otf @ 37 px] U+F3FD: 37 x 39 px ink(minx=0,maxx=37,miny=-6,maxy=34) adv=37
+[cni-ui-icons.otf @ 37 px] U+F252: 28 x 38 px ink(minx=0,maxx=28,miny=-5,maxy=33) adv=28
+[cni-ui-icons.otf @ 37 px] U+F1C0: 33 x 38 px ink(minx=0,maxx=33,miny=-5,maxy=33) adv=32
+[cni-ui-icons.otf @ 37 px] U+F07C: 43 x 38 px ink(minx=-1,maxx=42,miny=-3,maxy=31) adv=42
+[cni-ui-icons.otf @ 37 px] U+F1EB: 48 x 38 px ink(minx=-1,maxx=47,miny=-3,maxy=31) adv=46
+[cni-ui-icons.otf @ 37 px] U+E069: 48 x 38 px ink(minx=-1,maxx=47,miny=-5,maxy=33) adv=46
+[cni-ui-icons.otf @ 37 px] U+F127: 48 x 38 px ink(minx=-1,maxx=47,miny=-5,maxy=33) adv=46
+[cni-ui-icons.otf @ 37 px] U+F012: 46 x 38 px ink(minx=2,maxx=44,miny=-5,maxy=33) adv=46
+[cni-ui-icons.otf @ 37 px] U+F06E: 43 x 38 px ink(minx=-1,maxx=42,miny=-3,maxy=31) adv=42
+[cni-ui-icons.otf @ 37 px] U+F070: 48 x 38 px ink(minx=-1,maxx=47,miny=-5,maxy=33) adv=46
+[cni-ui-icons.otf @ 37 px] U+F0B0: 39 x 38 px ink(minx=-1,maxx=38,miny=-3,maxy=31) adv=37
+[cni-ui-icons.otf @ 37 px] U+F058: 39 x 38 px ink(minx=-1,maxx=38,miny=-5,maxy=33) adv=37
+[cni-ui-icons.otf @ 37 px] U+F06A: 39 x 38 px ink(minx=-1,maxx=38,miny=-5,maxy=33) adv=37
+[cni-ui-icons.otf @ 37 px] U+F057: 39 x 38 px ink(minx=-1,maxx=38,miny=-5,maxy=33) adv=37
+[cni-ui-icons.otf @ 37 px] U+F05E: 37 x 39 px ink(minx=0,maxx=37,miny=-6,maxy=34) adv=37
+[cni-ui-icons.otf @ 37 px] U+2B50: 42 x 38 px ink(minx=1,maxx=41,miny=-5,maxy=33) adv=42
+[cni-ui-icons.otf @ 37 px] U+F02E: 28 x 38 px ink(minx=0,maxx=28,miny=-5,maxy=33) adv=28
+[cni-ui-icons.otf @ 37 px] U+2699: 37 x 38 px ink(minx=0,maxx=37,miny=-5,maxy=33) adv=37
+[cni-ui-icons.otf @ 37 px] U+E2CA: 42 x 38 px ink(minx=0,maxx=40,miny=-5,maxy=33) adv=42
+
+h0_font_audit: 457 checks, 0 failures
+HOST TESTS: all suites passed
