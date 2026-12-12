@@ -7,6 +7,7 @@
 #include "rapidjson/document.h"
 
 #include <cctype>
+#include <algorithm>
 
 namespace searchpath {
 
@@ -144,11 +145,86 @@ namespace searchpath {
 
     std::string ehListingUrl(const listingRequest &req, const std::string &cursor) {
         std::string url = FORMAT_EH_LOFI;
-        if(!req.query.empty())
-            url += "?f_search=" + site::eh::encodeQuery(req.query);
+        // G4 (hide-AI): the exclusion term is part of f_search. encodeQuery
+        // passes '-' and '+' through (site_eh.cpp pass-through set), so the
+        // term rides the existing encoder untouched. Empty-query browse gets
+        // the term alone ("?f_search=-ai_generated" is honored, G0 appendix
+        // B probe 2); a non-empty query gets it combined ("query+-term",
+        // appendix B probe 4).
+        std::string fsearch;
+        if(req.aiExclude) {
+            fsearch = req.query.empty() ? std::string("-ai_generated")
+                                        : (site::eh::encodeQuery(req.query) + "+-ai_generated");
+        } else if(!req.query.empty()) {
+            fsearch = site::eh::encodeQuery(req.query);
+        }
+        if(!fsearch.empty())
+            url += "?f_search=" + fsearch;
         if(req.pageNo > 1 && !cursor.empty())
-            url += req.query.empty() ? ("?next=" + cursor) : ("&next=" + cursor);
+            // the cursor joins the SAME query string: '&' whenever f_search
+            // is present (including the aiExclude-only empty-query case),
+            // '?' otherwise (the pre-G4 rule keyed on req.query.empty()).
+            url += fsearch.empty() ? ("?next=" + cursor) : ("&next=" + cursor);
         return url;
+    }
+
+    // ----------------------------------------------------------------------
+    // G4 hide-AI-generated filter (pure predicate seam)
+    // ----------------------------------------------------------------------
+    namespace {
+        // trimmed, case-insensitive comparison against kAiGeneratedTagName
+        // (lo-fi tag names are entity-decoded at parse time; the trim guards
+        // exotic spacing, the case fold guards markup drift - the backstop's
+        // whole job is catching what the server-side exclusion leaks).
+        bool eqAiTagName(const std::string &s) {
+            size_t b = 0, e = s.size();
+            while(b < e && isspace((unsigned char)s[b])) b++;
+            while(e > b && isspace((unsigned char)s[e - 1])) e--;
+            const std::string &name = kAiGeneratedTagName;
+            if(e - b != name.size()) return false;
+            for(size_t i = 0; i < name.size(); i++) {
+                char c = s[b + i];
+                if(c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+                if(c != name[i]) return false;
+            }
+            return true;
+        }
+        // stable in-place drop: survivors keep their order, dropped count out
+        template<bool (*Pred)(const model::comic &)>
+        int filterWith(std::vector<model::comic> &comics) {
+            auto newEnd = std::stable_partition(comics.begin(), comics.end(),
+                [](const model::comic &c) { return !Pred(c); });
+            int dropped = (int)(comics.end() - newEnd);
+            comics.erase(newEnd, comics.end());
+            return dropped;
+        }
+    }
+
+    bool hasAiTagByName(const model::comic &c) {
+        for(size_t i = 0; i < c.tags.size(); i++)
+            if(eqAiTagName(c.tags[i].name)) return true;
+        return false;
+    }
+
+    bool hasAiTagById(const model::comic &c) {
+        for(size_t i = 0; i < c.tagIds.size(); i++)
+            if(c.tagIds[i] == kAiGeneratedTagId) return true;
+        // enriched comics carry named tags with their real ids
+        for(size_t i = 0; i < c.tags.size(); i++)
+            if(c.tags[i].id == kAiGeneratedTagId) return true;
+        return false;
+    }
+
+    bool isAiGenerated(const model::comic &c) {
+        return hasAiTagByName(c) || hasAiTagById(c);
+    }
+
+    int filterAiGeneratedByName(std::vector<model::comic> &comics) {
+        return filterWith<hasAiTagByName>(comics);
+    }
+
+    int filterAiGeneratedById(std::vector<model::comic> &comics) {
+        return filterWith<hasAiTagById>(comics);
     }
 
     // ----------------------------------------------------------------------
@@ -238,8 +314,19 @@ namespace searchpath {
         // mediaFType stays size 1 (thumbnail only) for list data - getPath() is
         // bounds-checked against it; per-page extensions arrive with the detail.
         comic->mediaFType.push_back((int)getFtype(comic->thumbnailPath));
-        // tags/language deferred: tag_ids carries no names; the grid must not
-        // depend on language before the detail fetch (RichMenu guards UNKNOWN).
+        // G4 (hide-AI): v2 LIST items carry "tag_ids" (bare ints, no names);
+        // capture them for the client-side AI filter. Guarded like every
+        // other member; non-int entries are skipped (the recorded live shape
+        // is bare ints, G0 appendix C). Named tags stay deferred: the grid
+        // and the detail tag menu must not depend on tag data before the
+        // detail fetch (RichMenu guards UNKNOWN).
+        const Value *tagIds = member(itemJson, "tag_ids");
+        if(tagIds != nullptr && tagIds->IsArray()) {
+            for(const Value &tagIdJson : tagIds->GetArray()) {
+                if(tagIdJson.IsInt())
+                    comic->tagIds.push_back(tagIdJson.GetInt());
+            }
+        }
         return *comic;
     }
 

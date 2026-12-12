@@ -69,6 +69,13 @@ namespace searchpath {
         int pageNo = 1;
         bool popular = false;
         int tagId = -1;     // >= 0: picked tag -> nhentai /galleries/tagged
+        // G4 (hide-AI, t_509ca024): the persisted hide_ai_generated setting.
+        // e-hentai turns it into the server-side f_search exclusion term
+        // (ehListingUrl, G0 appendix B probes); nhentai's browse-all surface
+        // does NOT honor a negative-only query (G0 appendix C), so its
+        // adapter filters client-side at the seam instead - the flag rides
+        // along so both adapters receive the uniform request shape.
+        bool aiExclude = false;
     };
 
     // mode/searchString/searchTag -> listingRequest (MainLayout's old
@@ -85,7 +92,47 @@ namespace searchpath {
     // e-hentai lo-fi listing URL. pageNo > 1 replays the cursor emitted by
     // page pageNo-1; an empty cursor means "not cached yet" (the adapter
     // decides what to do — see EhAdapter::search).
+    // aiExclude appends the "-ai_generated" exclusion term to f_search (G0
+    // appendix B: the anonymous lo-fi surface honors the term alone and
+    // combined with a positive term; site::eh::encodeQuery passes '-' and
+    // '+' through untouched). The cursor joins the same query string with
+    // '&' whenever f_search is present, including the aiExclude-only
+    // empty-query case.
     std::string ehListingUrl(const listingRequest &req, const std::string &cursor);
+
+    // ---------------------------------------------------------------------
+    // G4 hide-AI-generated filter (pure predicate seam, card t_509ca024)
+    // ---------------------------------------------------------------------
+    // Pinned nhentai tag id for the "ai generated" tag, verified live
+    // 2026-12-11 via GET /api/v2/tags/ids?ids=145703 -> name "ai generated",
+    // slug "ai-generated" (G0 design doc appendix C). v2 LIST items carry
+    // tag_ids without names, so the nhentai-side predicate consumes ids;
+    // e-hentai lo-fi rows carry full tag tables, so its backstop predicate
+    // consumes names (e-hentai tag ids are client-side FNV hashes, not
+    // server ids). If nhentai ever re-tags the class the pinned id changes
+    // and the nhentai filter degrades to a no-op; re-verify with the probe
+    // command above (G0 documents the degradation as accepted).
+    inline constexpr int kAiGeneratedTagId = 145703;
+    // The e-hentai lo-fi tag-table name for the same class, matched in any
+    // namespace (appendix B probe 1 found it under namespace "other").
+    inline const char kAiGeneratedTagName[] = "ai generated";
+
+    // name form (e-hentai rows): true when any parsed tag carries the
+    // "ai generated" name (trimmed, case-insensitive; any namespace).
+    bool hasAiTagByName(const model::comic &c);
+    // id form (nhentai list items): true when the item's tag_ids contain
+    // the pinned id, or a named tag carries it (detail-enriched comics).
+    bool hasAiTagById(const model::comic &c);
+    // either form: the uniform seam predicate. Both forms agree on
+    // enriched comics (they carry the id AND the name).
+    bool isAiGenerated(const model::comic &c);
+    // In-place listing filters: drop every comic the form matches, keep
+    // the survivors in order (stable), return the dropped count. The
+    // adapters call their site's form: EhAdapter the name form (server-
+    // side exclusion is primary, this is the leak backstop), NhentaiAdapter
+    // the id form (client-side IS the mechanism there).
+    int filterAiGeneratedByName(std::vector<model::comic> &comics);
+    int filterAiGeneratedById(std::vector<model::comic> &comics);
 
     // ---------------------------------------------------------------------
     // Response classification (RC-2: no more silent empty pages)
