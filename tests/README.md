@@ -6,6 +6,7 @@ tested paths — the exact code that ships on the Switch):
 | suite | checks | covers |
 |---|---|---|
 | `site_eh_test` | 533 | E-Hentai lo-fi parser + C8-fix pacing/cache helpers |
+| `persist_test` | 71 | G1 shared persistence layer (t_0e256f48): envelope parse/serialize against byte fixtures, schema-validation violations, corruption-policy decision table, ts ordering, dedupe/insert/cap rules |
 | `search_path_test` | 87 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse |
 | `net_queue_test` | 44 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
 | `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |
@@ -22,6 +23,10 @@ mkdir -p build
 g++ -std=c++17 -Wall -I include -I tests/host_stub \
     tests/site_eh_test.cpp source/site_eh.cpp -o build/site_eh_test
 ./build/site_eh_test tests/fixtures
+
+g++ -std=c++17 -Wall -Wextra -I include \
+    tests/persist_test.cpp source/persist.cpp -o build/persist_test
+./build/persist_test tests/fixtures
 
 g++ -std=c++17 -Wall -I include -I tests/host_stub \
     tests/search_path_test.cpp source/search_path.cpp source/site_eh.cpp \
