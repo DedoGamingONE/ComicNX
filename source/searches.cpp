@@ -208,6 +208,30 @@ namespace searches {
                       // rebuild must not trust its caller)
     }
 
+    // ---------------------------------------------------------------------
+    // Save-result dialog decision (G2 rework, card t_fa86478c): the
+    // dialog follows the recordSave commit outcome - success only after
+    // a successful commit, an honest session-only message otherwise
+    // ---------------------------------------------------------------------
+    saveDialog saveDialogFor(bool committed, const entry& e) {
+        std::string shown = displayQuery(e.query);
+        if (shown.size() > 48) shown = shown.substr(0, 47) + "...";
+        saveDialog d;
+        if (committed) {
+            // the entry is committed to searches.json: it survives an exit
+            d.title = "Search saved";
+            d.body = e.site + " / " + e.mode + ": " + shown;
+        } else {
+            // the commit failed (SD I/O): the record stays in the in-memory
+            // list for this session only, so the message says exactly that
+            // and never claims the search survived
+            d.title = "Search not saved";
+            d.body = e.site + " / " + e.mode + ": " + shown +
+                     " was not written to searches.json: it stays available for this session only";
+        }
+        return d;
+    }
+
 } // namespace searches
 
 // ---------------------------------------------------------------------

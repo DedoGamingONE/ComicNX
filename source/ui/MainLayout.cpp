@@ -278,10 +278,18 @@ namespace ui {
                 mainApp->CreateShowDialog("save-search", "nothing to save: the 'all' browse is not a query - run a search or tag search first", {"OK"}, true);
                 return;
             }
-            searches::recordSave(se);
-            std::string shown = searches::displayQuery(se.query);
-            if(shown.size() > 48) shown = shown.substr(0, 47) + "...";
-            mainApp->CreateShowDialog("Search saved", se.site + " / " + se.mode + ": " + shown, {"OK"}, true);
+            // G2 rework (t_fa86478c): recordSave's bool IS the commit
+            // outcome - false means searches.json was NOT committed (SD
+            // I/O failure) and the record stays in memory for this
+            // session only, so the old unconditional "Search saved"
+            // dialog claimed persistence that had not happened. The
+            // dialog now follows the pure, host-tested decision
+            // (searches::saveDialogFor, pinned by tests/searches_test.cpp):
+            // success only after a successful commit, an honest
+            // session-only message otherwise.
+            bool committed = searches::recordSave(se);
+            searches::saveDialog sd = searches::saveDialogFor(committed, se);
+            mainApp->CreateShowDialog(sd.title, sd.body, {"OK"}, true);
             return;
         } else if(opts == 7) {
             // G2 (t_cc2c8dc8): saved-searches view - rebuilds itself on

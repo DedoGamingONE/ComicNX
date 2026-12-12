@@ -146,6 +146,32 @@ namespace searches {
     bool stateFromEntry(const entry& e, searchState& out);
 
     // ---------------------------------------------------------------------
+    // Save-result dialog decision (pure; G2 rework, card t_fa86478c)
+    // ---------------------------------------------------------------------
+    // The save-search confirmation the UI shows after recordSave(). The
+    // bool IS the commit outcome: committed=true means the entry is in
+    // searches.json (it survives an exit) -> the success dialog;
+    // committed=false means the commit failed and the record stays in the
+    // in-memory list for this session only -> an honest session-only
+    // message that never claims the search survived. Pure so the failure
+    // path is host-tested (tests/searches_test.cpp): MainLayout's
+    // save-search entry shows exactly what this returns, so the UI can
+    // never claim persistence before the commit succeeded.
+    struct saveDialog {
+        std::string title;
+        std::string body;
+    };
+
+    // Build the dialog for one save attempt. The query is shown in the
+    // display form ('+' back to spaces), bounded to 48 characters (the
+    // bound the UI applied inline before the rework; it now lives here so
+    // both branches truncate identically). committed=false covers the
+    // commit failure: the record is in memory for this session. The UI
+    // reaches the function only after entryFromState succeeded, so the
+    // entry always carries a site, a mode and a query here.
+    saveDialog saveDialogFor(bool committed, const entry& e);
+
+    // ---------------------------------------------------------------------
     // Device half (Switch-only): the searches.json file edge. UI thread
     // only, at commit points (explicit saves) - never on the render
     // thread, never from the netq worker.

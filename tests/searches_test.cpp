@@ -28,7 +28,12 @@
 //    picked tags with spaces (the nhentai tagged URL is byte-identical
 //    because it keys on tag_id; the e-hentai f_search values decode to
 //    the same query);
-//  * saved searches survive the shared envelope byte-exact.
+//  * saved searches survive the shared envelope byte-exact;
+//  * saveDialogFor maps the recordSave commit outcome to the save-search
+//    dialog: committed -> the "Search saved" success dialog (body
+//    byte-identical to the pre-rework UI), failed -> an honest
+//    session-only message that never claims persistence (the failure-path
+//    pin for the UI decision, G2 rework card t_fa86478c);
 //
 // Build & run (host toolchain, from the repo root):
 //   g++ -std=c++17 -Wall -Wextra -Iinclude -Itests/host_stub
@@ -497,6 +502,52 @@ int main(int argc, char **argv) {
         CHECK(searches::displayQuery("tag:yuri") == "tag:yuri",
               "displayQuery: untouched when there is no '+'");
         CHECK(searches::displayQuery("") == "", "displayQuery: empty stays empty");
+    }
+
+    // -------------------------------------------------------------------
+    // save-result dialog decision (G2 rework, card t_fa86478c): the UI
+    // shows the success dialog ONLY after a successful commit; the
+    // failure path is an honest session-only message (the failure-path
+    // pin for the UI decision)
+    // -------------------------------------------------------------------
+    {
+        searches::entry e;
+        e.site = "e-hentai";
+        e.mode = "search";
+        e.query = "hot+spring";
+        // committed: the success dialog, byte-identical to the pre-rework
+        // UI's "Search saved" dialog (the rework keeps it for success)
+        searches::saveDialog ok = searches::saveDialogFor(true, e);
+        CHECK(ok.title == "Search saved", "saveDialogFor(committed): success title");
+        CHECK(ok.body == "e-hentai / search: hot spring",
+              "saveDialogFor(committed): success body byte-exact (site / mode: display query)");
+        // failed: NOT the success dialog, and honest about persistence
+        searches::saveDialog bad = searches::saveDialogFor(false, e);
+        CHECK(bad.title != "Search saved", "saveDialogFor(failed): not the success title");
+        CHECK(bad.body == "e-hentai / search: hot spring was not written to searches.json: it stays available for this session only",
+              "saveDialogFor(failed): session-only body byte-exact (never claims persistence)");
+        CHECK(bad.body.find("Search saved") == std::string::npos,
+              "saveDialogFor(failed): body never claims the search is saved");
+    }
+    {
+        // tag mode + the 48-char display bound apply to BOTH branches
+        // identically (the bound moved from the UI into the decision)
+        searches::entry e;
+        e.site = "nhentai";
+        e.mode = "tag";
+        // no '+': the display form equals the query; 51 chars > the 48 bound
+        e.query = "q01 q02 q03 q04 q05 q06 q07 q08 q09 q10 q11 q12 q13";
+        std::string shown = e.query;
+        CHECK(shown.size() > 48, "dialog decision: fixture query exceeds the 48-char bound");
+        std::string cut = shown.substr(0, 47) + "...";
+        searches::saveDialog ok = searches::saveDialogFor(true, e);
+        searches::saveDialog bad = searches::saveDialogFor(false, e);
+        CHECK(ok.body.find("nhentai / tag: ") == 0,
+              "saveDialogFor: tag-mode prefix (site / mode)");
+        CHECK(ok.body.find(cut) != std::string::npos && ok.body.find(shown) == std::string::npos,
+              "saveDialogFor(committed): display query bounded at 47 chars + marker");
+        CHECK(bad.body.find(cut) != std::string::npos && bad.body.find(shown) == std::string::npos,
+              "saveDialogFor(failed): the same bound, identical truncation");
     }
 
     // -------------------------------------------------------------------

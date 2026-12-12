@@ -14,6 +14,8 @@
 #   - searches_test:      saved-search store: record shape + (site, mode,
 #                         query) dedupe + record flow + save/open builders
 #                         + the listingRequestFor round-trip (t_cc2c8dc8)
+#                         + the save-dialog decision: honest commit-outcome
+#                         reporting (t_fa86478c)
 # Needs only a host C++17 compiler. Exits non-zero if any suite fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
