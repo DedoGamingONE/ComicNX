@@ -6,7 +6,8 @@ tested paths — the exact code that ships on the Switch):
 | suite | checks | covers |
 |---|---|---|
 | `site_eh_test` | 533 | E-Hentai lo-fi parser + C8-fix pacing/cache helpers |
-| `search_path_test` | 87 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse |
+| `search_path_test` | 128 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse; + G4 hide-AI (t_509ca024): the f_search -ai_generated exclusion builder and the name/tag-id filter predicates |
+| `app_settings_test` | 59 | G4 settings store (t_509ca024): the pure settings.json document - default document, round-trip, unknown-key preservation, corruption policy, non-bool normalization, dirty-flag semantics |
 | `net_queue_test` | 44 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
 | `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |
 | `test_dialog_layout` | 266 | D2+E2 dialog geometry: 1280x720 containment, real side margins, one-line button row (see below) |
@@ -32,6 +33,10 @@ g++ -std=c++17 -Wall -I include -I tests/host_stub \
     tests/net_queue_test.cpp source/net_queue.cpp source/search_path.cpp \
     source/site_eh.cpp -o build/net_queue_test
 ./build/net_queue_test
+
+g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub \
+    tests/app_settings_test.cpp source/app_settings.cpp -o build/app_settings_test
+./build/app_settings_test
 
 g++ -std=c++17 -Wall -Wextra -I include \
     tests/text_fit_test.cpp -o build/text_fit_test
