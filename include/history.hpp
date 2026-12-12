@@ -83,6 +83,12 @@ namespace history {
     // host-testable at small caps.
     void recordIn(std::vector<std::string>& items, const entry& e, std::size_t cap);
 
+    // Row freshness label for the History view (pure): human-readable age
+    // of ts relative to now. ts <= 0 (never recorded / hand-edited) ->
+    // "unknown"; clock skew (now < ts) -> "just now"; < 60 s -> "just
+    // now"; < 1 h -> "N min ago"; < 24 h -> "N h ago"; else "N d ago".
+    std::string formatAge(long long ts, long long now);
+
     // ---------------------------------------------------------------------
     // Reopen (pure; spec section 1.3 replay fields)
     // ---------------------------------------------------------------------

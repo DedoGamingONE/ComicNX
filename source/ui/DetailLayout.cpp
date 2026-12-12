@@ -8,6 +8,7 @@
 #include "fs.hpp"
 #include "net_queue.hpp"
 #include "text_fit.hpp"
+#include "history.hpp"
 
 extern model::theme theme;
 
@@ -79,6 +80,11 @@ namespace ui {
         // download is in flight — both are netq jobs now (RC-1).
     }
     void DetailLayout::showComicDetail() {
+        // G1 (t_0e256f48): recording a gallery open is a commit point -
+        // write-through to history.json (UI thread, explicit user action;
+        // the (site, id) dedupe moves re-opens to the top instead of
+        // duplicating; an empty comic id records nothing)
+        history::recordOpen(comic);
         this->tagMenu->SetCooldownEnabled(true);
         this->tagMenu->SetSelectedIndex(0);
         PRINTF("INFO: setting local comic...\n");

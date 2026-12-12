@@ -11,3 +11,4 @@ swurl/debug/
 .bridge_vendor/
 ttf_cache/
 .test_host_tests/
+.g1build/

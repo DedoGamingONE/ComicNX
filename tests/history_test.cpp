@@ -193,6 +193,22 @@ int main(int argc, char** argv) {
     }
 
     // -------------------------------------------------------------------
+    // row freshness label (pure)
+    // -------------------------------------------------------------------
+    {
+        CHECK(history::formatAge(0, 1000) == "unknown", "formatAge: ts 0 -> unknown");
+        CHECK(history::formatAge(-5, 1000) == "unknown", "formatAge: negative ts -> unknown");
+        CHECK(history::formatAge(1000, 1000) == "just now", "formatAge: zero age -> just now");
+        CHECK(history::formatAge(941, 1000) == "just now", "formatAge: 59 s -> just now");
+        CHECK(history::formatAge(940, 1000) == "1 min ago", "formatAge: 60 s -> 1 min ago");
+        CHECK(history::formatAge(100000 - 3599, 100000) == "59 min ago", "formatAge: 3599 s -> 59 min ago");
+        CHECK(history::formatAge(200000 - 3600, 200000) == "1 h ago", "formatAge: 1 h -> 1 h ago");
+        CHECK(history::formatAge(200000 - 86399, 200000) == "23 h ago", "formatAge: 86399 s -> 23 h ago");
+        CHECK(history::formatAge(200000 - 86400, 200000) == "1 d ago", "formatAge: 24 h -> 1 d ago");
+        CHECK(history::formatAge(1000 + 60, 1000) == "just now", "formatAge: clock skew -> just now");
+    }
+
+    // -------------------------------------------------------------------
     // record flow: insert, re-open move, cap
     // -------------------------------------------------------------------
     {

@@ -99,6 +99,18 @@ namespace history {
         persist::insertNewest(items, entryToJson(e), cap, dedupeKeyOfItem);
     }
 
+    std::string formatAge(long long ts, long long now) {
+        if (ts <= 0) return "unknown";
+        long long age = now - ts;
+        if (age < 0) age = 0; // clock skew: show the freshest label
+        if (age < 60) return "just now";
+        long long mins = age / 60;
+        if (mins < 60) return std::to_string(mins) + " min ago";
+        long long hours = mins / 60;
+        if (hours < 24) return std::to_string(hours) + " h ago";
+        return std::to_string(hours / 24) + " d ago";
+    }
+
     // ---------------------------------------------------------------------
     // Reopen
     // ---------------------------------------------------------------------

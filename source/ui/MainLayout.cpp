@@ -201,7 +201,7 @@ namespace ui {
         this->comicMenu->ApplyImageResult(res);
     }
     void MainLayout::showOptions() {
-        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search", "site"}, true);
+        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search", "site", "history"}, true);
         if(opts == -1 || opts == -2) return;
         if(opts == 0) {
             mode = model::searchMode::ALL;
@@ -239,6 +239,13 @@ namespace ui {
                 return;
             }
             page = 1;
+        } else if(opts == 5) {
+            // G1 (t_0e256f48): history view - rebuilds itself on entry and
+            // opens galleries through the existing detail path; no listing
+            // reload happens here, so return before loadPage()
+            mainApp->historyLayout->loadItems();
+            mainApp->LoadLayout(mainApp->historyLayout);
+            return;
         }
         loadPage();
     }

@@ -6,6 +6,7 @@
 #include "MainLayout.hpp"
 #include "DetailLayout.hpp"
 #include "ImageLayout.hpp"
+#include "HistoryLayout.hpp"
 #include "PCTLFailLayout.hpp"
 #include "web.hpp"
 
@@ -21,6 +22,7 @@ namespace ui {
             MainLayout::Ref mainLayout;
             DetailLayout::Ref detailLayout;
             ImageLayout::Ref imageLayout;
+            HistoryLayout::Ref historyLayout;
             PCTLFailLayout::Ref pctlFailLayout;
         private:
             void allow();
