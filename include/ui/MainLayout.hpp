@@ -4,6 +4,7 @@
 #include "model.hpp"
 #include "net_queue.hpp"
 #include "search_path.hpp"
+#include "searches.hpp"
 #include "ui/plutonium/elm_DetailedMenu.hpp"
 
 using namespace pu::ui::elm;
@@ -18,6 +19,12 @@ namespace ui {
             // result arrives via onNetResult() (never a blocked UI thread).
             void loadPage();
             void tagSearch();
+            // G2 (t_cc2c8dc8): open a SAVED query through the existing
+            // search path (spec section 1.3): fill mode/searchString/
+            // searchTag exactly as the interactive path does, reset to
+            // page 1 and reload the listing. The state comes from the
+            // pure searches::stateFromEntry rebuild.
+            void openSearchState(const searches::searchState &st);
             // D1: completion-pump entry (MainApplication::pumpNet calls this
             // once per frame). Seq-matched: superseded/stale results are
             // dropped here; IMG_* results fill the grid's RichMenu thumbs.

@@ -8,10 +8,11 @@ tested paths — the exact code that ships on the Switch):
 | `site_eh_test` | 533 | E-Hentai lo-fi parser + C8-fix pacing/cache helpers |
 | `persist_test` | 71 | G1 shared persistence layer (t_0e256f48): envelope parse/serialize against byte fixtures, schema-validation violations, corruption-policy decision table, ts ordering, dedupe/insert/cap rules |
 | `history_test` | 64 | G1 read-history store (t_0e256f48): record shape (deterministic serialization, replay-field omission, tolerant parse), (site, id) dedupe, insert/move/cap record flow, row-age label, reopen rebuild, composition with the shared envelope |
+| `searches_test` | 86 | G2 saved-search store (t_cc2c8dc8): record shape (spec section 1.3: deterministic serialization, tag_id null/integer, tolerant parse), (site, mode, query) dedupe, insert/move/cap record flow, save-side builder (normalized wire query / picked tag_id / `tag:` manual query), open-side rebuild + the `listingRequestFor` request round-trip (byte-identical for SEARCH + manual TAG; wire-equivalent for spaced picked tags), composition with the shared envelope |
 | `search_path_test` | 87 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse |
 | `net_queue_test` | 44 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
 | `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |
-| `test_dialog_layout` | 266 | D2+E2 dialog geometry: 1280x720 containment, real side margins, one-line button row (see below) |
+| `test_dialog_layout` | 296 | D2+E2 dialog geometry: 1280x720 containment, real side margins, button-row wrap proof (G2, t_cc2c8dc8: the 8-option Category row wraps to three contained lines that clear the hint bar under the tightened content gap) (see below) |
 | `text_fit_test` | 1586 | E2 header/status text fit: width/word-boundary/marker-floor guarantees over the longest real strings (see below); + F1 composed-line phase-bracket survival (t_8ab9a1fa, see below); + F1-rework pinned-real-TTF witness (t_356250aa) consuming the committed fixture with sha256 pins (t_d020d8f1) — retained as the UPPER-BOUND half of the contract (t_63fd27a8) |
 | `text_fit_bridge_test` | 108 | F1 gate correction (t_63fd27a8): the same pinned-TTF witness corpus MEASURED THROUGH THE REAL RENDERER METRIC BRIDGE (real Plutonium `pu::ttf::Font` + its vendored SDL2_ttf layer + pinned FreeType/SDL2 builds on the pinned font binaries) — see below |
 
@@ -32,6 +33,11 @@ g++ -std=c++17 -Wall -Wextra -I include \
 g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub \
     tests/history_test.cpp source/history.cpp source/persist.cpp -o build/history_test
 ./build/history_test tests/fixtures
+
+g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub \
+    tests/searches_test.cpp source/searches.cpp source/persist.cpp \
+    source/search_path.cpp source/site_eh.cpp -o build/searches_test
+./build/searches_test tests/fixtures
 
 g++ -std=c++17 -Wall -I include -I tests/host_stub \
     tests/search_path_test.cpp source/search_path.cpp source/site_eh.cpp \

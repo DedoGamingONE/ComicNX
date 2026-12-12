@@ -9,6 +9,7 @@
 #include "net_queue.hpp"
 #include "netq_device.hpp"
 #include "history.hpp"
+#include "searches.hpp"
 
 using namespace swurl;
 model::theme theme;
@@ -19,6 +20,9 @@ void init(){
     // the shared corruption policy (the .bad backup happens at the next
     // commit)
     history::load();
+    // G2 (t_cc2c8dc8): load saved searches once at startup (same policy and
+    // ordering as history: the searches.json store rides the shared layer)
+    searches::load();
     #ifdef DEBUG
         socketInitializeDefault();
         nxlinkStdio();
