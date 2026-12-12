@@ -106,6 +106,19 @@ else
     "$bindir/text_fit_bridge_test" tests/fixtures || rc=$?
 fi
 
+echo "== h0 icon-font audit suite: real renderer metric bridge (t_6cad7efa) =="
+# The H0 audit: committed OFL subsets (tests/fixtures/fonts/) sha256-pinned,
+# every pinned codepoint covered + measured THROUGH THE BRIDGE at the
+# 27 px (row badges/hint bar/status) and 37 px (row title) tiers, including
+# baseline pairs and ink bounds. The fontTools cmap precheck for this suite is
+# tools/h0_font_subset.py + docs/feature_design_v21.md appendix A.
+if ! bash tests/host_bridge/build_bridge.sh "$bindir/h0_font_audit_test" tests/h0_font_audit_test.cpp; then
+    echo "h0 audit BUILD FAILED (needs cmake+ninja+pkg-config and the pinned vendored builds)" >&2
+    rc=1
+else
+    "$bindir/h0_font_audit_test" tests/fixtures || rc=$?
+fi
+
 rm -rf "$bindir"
 if [ "$rc" -ne 0 ]; then
     echo "HOST TESTS FAILED (rc=$rc)" >&2
