@@ -18,6 +18,13 @@
 //  * the ordering rule (stable ts-desc normalize), the dedupe+insert rule
 //    (index 0, drop matches, tail-drop overflow) and the item ts reader.
 //
+// Rework additions (card t_6dfad69f), the failure-path commit contract:
+//  * the injectable commit flow (persist_io.hpp commitStoreWithOps) run
+//    against an in-memory filesystem with fault injection, proving that a
+//    failed tmp-to-target rename NEVER overwrites the prior target (no
+//    direct-write fallback) and a failed .bad backup write NEVER clears
+//    the pending original or rewrites the target.
+//
 // Build & run (host toolchain, from the repo root):
 //   g++ -std=c++17 -Wall -Wextra -Iinclude
 //       tests/persist_test.cpp source/persist.cpp -o build/persist_test
@@ -25,8 +32,11 @@
 //
 // Exit code 0 = all checks passed.
 #include "persist.hpp"
+#include "persist_io.hpp"
 
+#include <cstdint>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -115,6 +125,72 @@ static std::string siteIdKey(const std::string& itemJson) {
     }
     if (site.empty() || id.empty()) return std::string();
     return site + "\x1f" + id;
+}
+
+// -------------------------------------------------------------------
+// In-memory filesystem + fault injection for the failure-path commit
+// tests (rework card t_6dfad69f). The commitOps function table binds
+// these statics, so persist::commitStoreWithOps (the EXACT flow the
+// device commitStore runs) executes against this fs and every injected
+// fault is observable: which paths were written (in order), which were
+// removed, how many renames were attempted, and the final file map.
+// -------------------------------------------------------------------
+struct MemFs {
+    std::map<std::string, std::string> files; // path -> bytes
+    std::vector<std::string> writes;          // writeFile paths, in order
+    std::vector<std::string> removes;         // removeFile paths, in order
+    int renameCalls = 0;
+    bool failRename = false;                  // rename always fails
+    std::string failWritePath;                // writeFile fails on this exact path
+    std::string failWritePrefix;              // writeFile fails on this prefix
+};
+
+static MemFs* g_memfs = nullptr;
+
+static bool memMkpath(const std::string& path) {
+    (void)path; // informational on the device; always "succeeds" here
+    return true;
+}
+
+static bool memWriteFile(const std::string& path, const std::string& bytes) {
+    g_memfs->writes.push_back(path);
+    if (path == g_memfs->failWritePath) return false;
+    if (!g_memfs->failWritePrefix.empty() &&
+        path.compare(0, g_memfs->failWritePrefix.size(), g_memfs->failWritePrefix) == 0)
+        return false;
+    g_memfs->files[path] = bytes;
+    return true;
+}
+
+static bool memFileExists(const std::string& path) {
+    return g_memfs->files.count(path) != 0;
+}
+
+static int memRename(const std::string& from, const std::string& to) {
+    ++g_memfs->renameCalls;
+    if (g_memfs->failRename) return -1; // nonzero = failure (libc convention)
+    std::map<std::string, std::string>::iterator it = g_memfs->files.find(from);
+    if (it == g_memfs->files.end()) return -1;
+    g_memfs->files[to] = it->second;
+    g_memfs->files.erase(it);
+    return 0;
+}
+
+static void memRemove(const std::string& path) {
+    g_memfs->removes.push_back(path);
+    g_memfs->files.erase(path);
+}
+
+static const persist::commitOps kMemOps = {
+    memMkpath, memWriteFile, memFileExists, memRename, memRemove
+};
+
+// was writeFile ever called on this exact path? (the direct-write-fallback
+// proof: a failed rename must leave ZERO write calls on the target)
+static bool memWroteTo(const std::string& path) {
+    for (size_t i = 0; i < g_memfs->writes.size(); i++)
+        if (g_memfs->writes[i] == path) return true;
+    return false;
 }
 
 int main(int argc, char** argv) {
@@ -319,6 +395,148 @@ int main(int argc, char** argv) {
         persist::insertNewest(nk, noKey1, 0, siteIdKey);
         persist::insertNewest(nk, noKey2, 0, siteIdKey);
         CHECK(nk.size() == 2, "insert: empty keys are never deduped against");
+    }
+
+    // -------------------------------------------------------------------
+    // failure-path commit mechanics (rework card t_6dfad69f): the injectable
+    // commit flow runs against the in-memory fs above with fault injection.
+    // Contract 1: a failed tmp-to-target rename NEVER falls back to a
+    // direct write on the existing target (that would delete/truncate the
+    // old file and break the G0 atomic-commit contract): the commit
+    // aborts, the tmp is cleaned up, the prior target stays byte-intact.
+    // Contract 2: a failed .bad backup write NEVER clears the pending
+    // original and continues with the rewrite: the commit aborts, the
+    // event stays pending, and a later commit retries (backup first, then
+    // the atomic rewrite).
+    // -------------------------------------------------------------------
+    {
+        using namespace persist;
+        const std::string target = storePath(STORE_HISTORY);
+        const std::string tmpPath = target + ".tmp";
+        const std::string bad1 = target + ".bad.1";
+        const std::string oldBytes = "{\"schema\":1,\"items\":[\"PRIOR\"]}";
+
+        // baseline: happy path - the rename exchanges the new file in
+        {
+            MemFs fs; g_memfs = &fs;
+            fs.files[target] = oldBytes;
+            corruptState state; // no pending event
+            std::vector<std::string> items;
+            items.push_back(kItemEh);
+            commitOutcome oc = commitStoreWithOps(STORE_HISTORY, items, state, kMemOps);
+            CHECK(oc == commitOutcome::OK, "commit: happy path outcome OK");
+            CHECK(fs.files.count(target) == 1 && fs.files[target] == serializeEnvelope(items),
+                  "commit: happy path target holds the new envelope");
+            CHECK(fs.writes.size() == 1 && fs.writes[0] == tmpPath,
+                  "commit: happy path writes only the tmp");
+            CHECK(fs.renameCalls == 1 && !fs.files.count(tmpPath),
+                  "commit: happy path renames once and the tmp is consumed");
+            CHECK(!state.pending, "commit: happy path leaves no pending event");
+        }
+
+        // contract 1: a failed rename NEVER overwrites the prior target
+        {
+            MemFs fs; g_memfs = &fs;
+            fs.files[target] = oldBytes;
+            fs.failRename = true; // inject: rename always fails
+            corruptState state;
+            std::vector<std::string> items;
+            items.push_back(kItemEh);
+            commitOutcome oc = commitStoreWithOps(STORE_HISTORY, items, state, kMemOps);
+            CHECK(oc == commitOutcome::RENAME_FAILED, "commit: failed rename reports RENAME_FAILED");
+            CHECK(fs.files.count(target) == 1 && fs.files[target] == oldBytes,
+                  "commit: failed rename leaves the prior target byte-intact");
+            CHECK(!memWroteTo(target),
+                  "commit: failed rename never writes the target (no direct-write fallback)");
+            CHECK(fs.renameCalls == 1, "commit: failed rename attempted exactly once");
+            CHECK(!fs.files.count(tmpPath) && !fs.removes.empty() && fs.removes[0] == tmpPath,
+                  "commit: failed rename cleans the tmp up");
+        }
+
+        // contract 2: a failed .bad backup write NEVER clears the pending
+        // original and NEVER continues with the rewrite
+        {
+            MemFs fs; g_memfs = &fs;
+            fs.files[target] = oldBytes;
+            const std::string original = "CORRUPT-ORIGINAL-BYTES";
+            corruptState state;
+            state.pending = true;
+            state.originalBytes = original;
+            fs.failWritePrefix = target + ".bad."; // inject: .bad backup writes fail
+            std::vector<std::string> items;
+            items.push_back(kItemEh);
+            commitOutcome oc = commitStoreWithOps(STORE_HISTORY, items, state, kMemOps);
+            CHECK(oc == commitOutcome::BACKUP_FAILED, "commit: failed backup reports BACKUP_FAILED");
+            CHECK(state.pending, "commit: failed backup keeps the event pending");
+            CHECK(state.originalBytes == original, "commit: failed backup preserves the original bytes");
+            CHECK(fs.renameCalls == 0, "commit: failed backup aborts before any rename");
+            CHECK(!memWroteTo(target) && !memWroteTo(tmpPath),
+                  "commit: failed backup never rewrites the target or the tmp");
+            CHECK(fs.files.count(target) == 1 && fs.files[target] == oldBytes,
+                  "commit: failed backup leaves the prior target byte-intact");
+
+            // the next commit RETRIES the backup: with the fault cleared,
+            // the original lands as .bad.1 FIRST, then the atomic rewrite
+            // happens and the event clears
+            fs.failWritePrefix.clear();
+            oc = commitStoreWithOps(STORE_HISTORY, items, state, kMemOps);
+            CHECK(oc == commitOutcome::OK, "commit: retry after backup recovery succeeds");
+            CHECK(fs.files.count(bad1) == 1 && fs.files[bad1] == original,
+                  "commit: recovered backup lands as .bad.1 with the original bytes");
+            CHECK(!state.pending && state.originalBytes.empty(),
+                  "commit: successful backup clears the pending event");
+            CHECK(fs.files.count(target) == 1 && fs.files[target] == serializeEnvelope(items),
+                  "commit: retry rewrites the target with the new envelope");
+            size_t badIdx = SIZE_MAX, tmpIdx = SIZE_MAX;
+            for (size_t i = 0; i < fs.writes.size(); i++) {
+                if (fs.writes[i] == bad1 && badIdx == SIZE_MAX) badIdx = i;
+                if (fs.writes[i] == tmpPath && tmpIdx == SIZE_MAX) tmpIdx = i;
+            }
+            CHECK(badIdx != SIZE_MAX && tmpIdx != SIZE_MAX && badIdx < tmpIdx,
+                  "commit: the backup write is recorded before the tmp write");
+        }
+
+        // backup slot exhaustion: all 64 slots taken -> the backup write
+        // fails -> the commit aborts with the event STILL pending (the
+        // original is preserved; the 64 existing backups stay untouched)
+        {
+            MemFs fs; g_memfs = &fs;
+            fs.files[target] = oldBytes;
+            for (int n = 1; n <= 64; n++)
+                fs.files[target + ".bad." + std::to_string(n)] = "taken-" + std::to_string(n);
+            corruptState state;
+            state.pending = true;
+            state.originalBytes = "ORIGINAL";
+            std::vector<std::string> items;
+            items.push_back(kItemEh);
+            commitOutcome oc = commitStoreWithOps(STORE_HISTORY, items, state, kMemOps);
+            CHECK(oc == commitOutcome::BACKUP_FAILED, "commit: exhausted backup slots report BACKUP_FAILED");
+            CHECK(state.pending && state.originalBytes == "ORIGINAL",
+                  "commit: exhausted backup slots keep the event pending");
+            CHECK(fs.renameCalls == 0 && !memWroteTo(target),
+                  "commit: exhausted backup slots abort before any rewrite");
+            bool intact = true;
+            for (int n = 1; n <= 64; n++)
+                if (fs.files[target + ".bad." + std::to_string(n)] != "taken-" + std::to_string(n))
+                    intact = false;
+            CHECK(intact, "commit: exhausted backup slots never overwrite an existing backup");
+        }
+
+        // tmp write failure: the target is untouched and the rename is
+        // never attempted
+        {
+            MemFs fs; g_memfs = &fs;
+            fs.files[target] = oldBytes;
+            fs.failWritePath = tmpPath; // inject: the tmp write fails
+            corruptState state;
+            std::vector<std::string> items;
+            items.push_back(kItemEh);
+            commitOutcome oc = commitStoreWithOps(STORE_HISTORY, items, state, kMemOps);
+            CHECK(oc == commitOutcome::TMP_WRITE_FAILED, "commit: failed tmp write reports TMP_WRITE_FAILED");
+            CHECK(fs.renameCalls == 0, "commit: failed tmp write never attempts the rename");
+            CHECK(fs.files[target] == oldBytes && !memWroteTo(target),
+                  "commit: failed tmp write leaves the prior target byte-intact");
+        }
     }
 
     if (g_failures == 0) {
