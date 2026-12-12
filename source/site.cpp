@@ -277,6 +277,21 @@ class EhAdapter : public HttpAdapterBase {
         // EHWiki pacing guidance (design card P3): keep ~1 request/second
         double minRequestIntervalSeconds() override { return 1.0; }
 
+        // G5 (t_41a1cfee): the grid-token chain learns the gallery's page
+        // count batch by batch (_tokenMaxPage is the highest page number the
+        // last fetched grid page covered, and grid pages clamp at the
+        // gallery end). 0 until the first grid fetch has run. The download
+        // manager uses it for manifest items added with pages == 0.
+        int learnedPageCount(model::comic& comic) override {
+            long long gid = 0;
+            if (!parseGid(comic.id, &gid))
+                return 0;
+            std::map<long long, int>::iterator mIt = _tokenMaxPage.find(gid);
+            if (mIt != _tokenMaxPage.end())
+                return mIt->second;
+            return 0;
+        }
+
     private:
         // query -> (pageNo -> `next=` cursor that page emitted)
         std::map<std::string, std::map<int, std::string>> _cursors;

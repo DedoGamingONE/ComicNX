@@ -36,6 +36,16 @@ namespace web {
     // resolution that produced it (C8-fix review finding 1). Adapters with a
     // 0 interval (nhentai) are unaffected.
     bool downloadFile(std::string url, std::string path, site::SiteId siteId);
+    // G5 (t_41a1cfee): the download manager's per-page job - resolve +
+    // STREAM one full-gallery page into its cache slot. Cache-first (a
+    // cached page costs zero network, so the resume replay never re-fetches
+    // it); on a miss the adapter resolves the URL and the image GET streams
+    // through the swurl file sink into <page>.part, renamed onto
+    // <page><ext> only on success (a partial never masquerades as a cached
+    // page). Returns the final path, "" on failure. Runs ONLY on the netq
+    // worker thread; the image GET is paced like every other outbound
+    // request (C8-fix rule).
+    std::string downloadPage(model::comic comic, int page);
     void onProgressChanged(swurl::WebRequest * request, double progress);
     void onCompleted(swurl::WebRequest * request);
     void onError(swurl::WebRequest * request, std::string error);

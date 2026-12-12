@@ -48,7 +48,10 @@ namespace netq {
         LISTING,        // search/browse listing fetch (MainLayout)
         DETAIL,         // nhentai gallery detail fetch (DetailLayout)
         IMG_DOWNLOAD,   // plain paced GET of a resolved URL to a file (covers, grid thumbs)
-        IMG_RESOLVE     // full web::getPath flow: adapter URL resolution + download (reader pages)
+        IMG_RESOLVE,    // full web::getPath flow: adapter URL resolution + download (reader pages)
+        DL_PAGE         // G5 (t_41a1cfee): full-gallery download manager page job -
+                        // cache-first resolve + STREAMING download (swurl file sink,
+                        // .part rename policy); only dlmgr::Manager enqueues/polls it
     };
 
     struct Job {
@@ -72,6 +75,12 @@ namespace netq {
         model::page page;                  // LISTING: parsed listing (status set)
         model::comic comic;                // DETAIL: enriched comic
         std::string path;                  // IMG_*: local file path on success
+        // G5 (t_41a1cfee): DL_PAGE only - the highest gallery page the site
+        // adapter's resolution chain has seen (0 = unknown). The download
+        // manager applies it as a lower bound for manifest items added with
+        // pages == 0 (spec section 4: the count is learned from the first
+        // resolve pass).
+        int learnedPages = 0;
     };
 
     // Runs ONLY on the worker thread. The device executor performs the real
@@ -97,6 +106,9 @@ namespace netq {
     int enqueueDetail(model::comic comic);
     int enqueueImageDownload(const std::string& url, const std::string& localPath, site::SiteId siteId);
     int enqueueImageResolve(model::comic comic, int page, bool thumb);
+    // G5 (t_41a1cfee): full-gallery download manager page job (cache-first
+    // resolve + streaming download; only dlmgr::Manager enqueues/polls it).
+    int enqueueDownloadPage(model::comic comic, int page);
 
     // ---- completion polling (main thread, NON-BLOCKING) -------------------
     // Pops the first completed result of `kind`; false when none is ready.

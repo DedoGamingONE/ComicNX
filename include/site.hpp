@@ -48,6 +48,14 @@ namespace site {
         // resolution and download can never run back-to-back (C8-fix review
         // finding 1). Default: no-op for adapters that don't pace.
         virtual void pace() {}
+        // G5 (t_41a1cfee): the highest gallery page the adapter's resolution
+        // chain has SEEN so far (0 = unknown / no chain state). e-hentai
+        // learns it from the gallery-grid token chain (grid pages clamp at
+        // the gallery end); adapters without such a chain keep the default.
+        // The download manager applies it as a lower bound for manifest
+        // items added with pages == 0 (spec section 4: the count is learned
+        // from the first resolve pass). Runs on the netq worker thread.
+        virtual int learnedPageCount(model::comic& comic) { (void)comic; return 0; }
     };
 
     // stable adapter instances; adapterFor never returns null (falls back to e-hentai)

@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <cstdio> // G5 (t_41a1cfee): FILE sink handle type
 #include <string>
 #include <map>
 
@@ -37,6 +38,20 @@ namespace swurl {
             std::map<std::string, std::string> headers;
             bool sslVerifyHost;
             WebResponse response;
+            // G5 (t_41a1cfee): optional streaming file sink. When outputFile
+            // is non-empty, SessionManager::makeRequest opens that path and
+            // the curl write callback appends each chunk DIRECTLY to the
+            // open file (bounded chunk buffer only) instead of growing
+            // response.rawResponseBody, so large image downloads never hold
+            // the whole body in memory (the Switch memory envelope, spec
+            // section 4). Empty (the default) keeps the body-buffer behavior
+            // for every existing caller. The app side owns the partial/
+            // rename policy (web::downloadPage writes <page>.part and
+            // renames it onto the cache slot only on success).
+            std::string outputFile;
+            // Sink handle while a request with outputFile is in flight;
+            // opened/closed by SessionManager::makeRequest, null otherwise.
+            FILE * sink;
 
             WebRequest(std::string url);
             WebRequest(WebRequestMethod method, std::string url);

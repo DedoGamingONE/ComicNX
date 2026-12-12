@@ -141,7 +141,36 @@ namespace swurl {
             curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, lowSpeedSeconds);
         }
 
+        // G5 (t_41a1cfee): streaming file sink - open the output file BEFORE
+        // the transfer so the write callback can append each chunk straight
+        // to it (bounded chunk buffer only) instead of accumulating the body
+        // in memory. An open failure is a transport-classified error like
+        // any other (statusCode 0 + transportError), and the partial/
+        // cleanup policy stays app-side (web::downloadPage).
+        if (!request->outputFile.empty()) {
+            request->sink = fopen(request->outputFile.c_str(), "wb");
+            if (request->sink == NULL) {
+                request->response.statusCode = 0;
+                request->response.transportError =
+                    std::string("Cannot open output file ") + request->outputFile;
+                fprintf(stderr, "ERROR: swurl: cannot open output file %s\n",
+                        request->outputFile.c_str());
+                onError(request, request->response.transportError);
+                curl_easy_cleanup(curl);
+                curl_slist_free_all(headers);
+                return;
+            }
+        }
+
         CURLcode res = curl_easy_perform(curl);
+        // G5: close the streaming sink before classifying the outcome - the
+        // file keeps whatever bytes were written; a transport failure leaves
+        // the partial file for the app side to delete, success leaves a
+        // complete file for the app side to rename onto its cache slot.
+        if (request->sink != NULL) {
+            fclose(request->sink);
+            request->sink = NULL;
+        }
         // E1 (t_3f580aa2): per-request transport diagnostics. curl keeps
         // the phase timings on the easy handle only until cleanup, so
         // collect them here for EVERY request and log one line (host +
@@ -264,6 +293,21 @@ namespace swurl {
 
     size_t SessionManager::_write(const char * in, size_t size, size_t num, WebRequest * request) {
         const size_t totalBytes(size * num);
+        if (request->sink != NULL) {
+            // G5 (t_41a1cfee): streaming sink path - append the chunk to the
+            // open file and return; the body is NEVER accumulated in memory
+            // (bounded chunk buffer only), which is what keeps full-gallery
+            // downloads inside the Switch memory envelope. A short write
+            // (full disk etc.) returns the short count, so curl aborts the
+            // transfer with CURLE_WRITE_ERROR and the app side deletes the
+            // partial file on any non-OK outcome.
+            size_t wrote = fwrite(in, 1, totalBytes, request->sink);
+            if (wrote != totalBytes) {
+                fprintf(stderr, "ERROR: swurl: short write to %s (%d of %d bytes)\n",
+                        request->outputFile.c_str(), (int)wrote, (int)totalBytes);
+            }
+            return wrote;
+        }
         request->response.rawResponseBody.append(in, totalBytes);
         return totalBytes;
     }

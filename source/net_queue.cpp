@@ -168,6 +168,25 @@ int enqueueImageResolve(model::comic comic, int page, bool thumb) {
     return j.seq;
 }
 
+// G5 (t_41a1cfee): full-gallery download manager page job. Same mechanics
+// as the other image jobs; note the supersede rule of enqueueListing: a
+// new browse intent PURGES pending DL_PAGE jobs too (interactive work
+// slots in between pages), and the manager's periodic re-plan re-enqueues
+// the cache misses - desired-state replay makes a purged job harmless.
+int enqueueDownloadPage(model::comic comic, int page) {
+    State& s = state();
+    std::lock_guard<std::mutex> lk(s.m);
+    Job j;
+    j.kind = JobKind::DL_PAGE;
+    j.seq = s.nextSeq++;
+    j.site = (site::SiteId)comic.site;
+    j.comic = std::move(comic);
+    j.page = page;
+    pushPending(s, j);
+    s.cv.notify_all();
+    return j.seq;
+}
+
 bool poll(JobKind kind, Result& out) {
     State& s = state();
     std::lock_guard<std::mutex> lk(s.m);
