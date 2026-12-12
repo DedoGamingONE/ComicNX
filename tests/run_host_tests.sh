@@ -9,6 +9,8 @@
 #   - site_eh_test:       E-Hentai lo-fi parser (t_45863e40 / C8-fix)
 #   - persist_test:       shared SD persistence layer: envelope + corruption
 #                         policy + ordering/dedupe/cap rules (t_0e256f48)
+#   - history_test:       read-history store: record shape + (site, id)
+#                         dedupe + record flow + reopen rebuild (t_0e256f48)
 # Needs only a host C++17 compiler. Exits non-zero if any suite fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -63,6 +65,11 @@ echo "== shared persistence layer (t_0e256f48) =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude \
     tests/persist_test.cpp source/persist.cpp -o "$bindir/persist_test"
 "$bindir/persist_test" tests/fixtures || rc=$?
+
+echo "== history store (t_0e256f48) =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude -Itests/host_stub \
+    tests/history_test.cpp source/history.cpp source/persist.cpp -o "$bindir/history_test"
+"$bindir/history_test" tests/fixtures || rc=$?
 
 echo "== text fit bridge suite: real renderer metric path (t_63fd27a8) =="
 # Builds the vendored real chain (pinned FreeType/SDL2 + Plutonium's real
