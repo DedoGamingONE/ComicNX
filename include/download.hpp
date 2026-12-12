@@ -23,8 +23,13 @@
 //    paused with the failure status recorded in the manifest note field
 //    (the My Downloads view shows it);
 //  * items added with pages == 0 (a listing that never yielded a page
-//    count) run in sequential-probe mode until the first resolve pass
-//    learns the count from the e-hentai grid-token chain.
+//    count) keep the total UNKNOWN (rework card t_5641a061 gap 1): the
+//    e-hentai grid chain teaches a session-scoped LOWER bound (its
+//    high-water mark) that is never treated as a final total - planning
+//    continues past it (missing pages 1..bound batched + a probe page
+//    above the bound) until a failure beyond the bound proves
+//    end-of-gallery, the only way such an item's pages settles (it is
+//    then recorded as the proven count).
 
 #include <functional>
 #include <map>
@@ -123,6 +128,20 @@ namespace downloads {
                                   size_t limit);
 
     // ---------------------------------------------------------------------
+    // Open-path decision (spec section 4, My Downloads open action; rework
+    // card t_5641a061 gap 2)
+    // ---------------------------------------------------------------------
+    // kCacheOnly: the item is COMPLETE - known total and every page
+    // 1..pages on disk - so the open path must make ZERO network requests
+    // (the cache-only open: no detail fetch, no cover fetch; the reader's
+    // page path is cache-probe-first by construction). kNetwork: the open
+    // may use the network (download in flight or paused, or the total is
+    // unknown so completion cannot be proven).
+    enum class OpenMode { kNetwork, kCacheOnly };
+    OpenMode openModeFor(const Item &item,
+                         const std::function<bool(const std::string &)> &exists);
+
+    // ---------------------------------------------------------------------
     // Failure-note formatting (spec section 4: failure classes reuse
     // model::fetchStatus). Mirrors searchpath::statusMessage's texts so the
     // manifest note reads like the listing error line; the transport detail
@@ -173,23 +192,31 @@ namespace downloads {
         // (newest-first; single-flight: one item at a time). Emits at most
         // (maxOutstanding - outstanding.pages.size()) jobs, skipping cached
         // pages and - for the selected item - already-outstanding pages.
-        // An item with pages > 0 plans its missing pages ascending; an item
-        // with pages == 0 runs sequential-probe mode: a single job for the
-        // first uncached page is emitted (so the resolve pass can learn the
-        // count), and nothing is emitted while that probe is outstanding.
+        // An item with pages > 0 plans its missing pages ascending. An item
+        // with pages == 0 keeps the total unknown: before any bound is
+        // learned it emits a single sequential probe (the first uncached
+        // page, so the resolve pass can learn the grid chain's count); once
+        // the session-learned LOWER bound exists it batches the missing
+        // pages 1..bound AND probes the first uncached page above the bound
+        // (continuation past the high-water mark - the bound is never a
+        // final total), emitting nothing when the bound is fully cached and
+        // no probe page is available.
         Plan plan(const std::function<bool(const std::string &)> &exists,
                   size_t maxOutstanding, const Outstanding &outstanding) const;
 
         // Record one page outcome. Returns true when the manifest changed
         // (the device commits on changed outcomes only):
-        //  * success: clears the page's failure budget; applies learnedPages
-        //    as a lower bound on the item's pages (pages == 0 items become
-        //    plannable once the count is learned);
+        //  * success: clears the page's failure budget; for pages == 0
+        //    items raises the session-learned LOWER bound to learnedPages
+        //    (the total stays unknown - the manifest is NOT touched); for
+        //    pages > 0 items applies learnedPages as the total when it is
+        //    higher (an advisory count corrected mid-run);
         //  * failure: consumes the page's retry-once budget (two failures of
-        //    one page end the run for the item): end-of-gallery when the
-        //    failed page is beyond the learned count (pages := learned, the
-        //    item stays active and complete), otherwise the item goes paused
-        //    with the failure note recorded.
+        //    one page end the run for the item). A pages == 0 item whose
+        //    failed page is beyond the learned bound, with no higher count
+        //    learned, proves END-OF-GALLERY: pages := the proven count, the
+        //    item stays active and complete. Any other double failure pauses
+        //    the item with the failure note recorded.
         // Outcomes for items no longer in the manifest (removed mid-flight)
         // are ignored (false).
         bool onOutcome(const std::string &site, const std::string &id, int page, const Outcome &outcome);
@@ -207,10 +234,20 @@ namespace downloads {
 
         // Inspection (host tests + UI)
         int failureBudgetUsed(const std::string &site, const std::string &id, int page) const;
+        // The session-learned page-count LOWER bound for one item (the
+        // e-hentai grid chain's high-water mark; 0 = nothing learned yet).
+        // The bound is NEVER the final total: planning continues past it
+        // until end-of-gallery is proven (onOutcome then settles
+        // item.pages as the proven count). Session-scoped: it resets to 0
+        // on every launch (the manifest never stores it).
+        int lowerBound(const std::string &site, const std::string &id) const;
 
     private:
         // per-item failure counters: "site|id" -> (page -> failures)
         std::map<std::string, std::map<int, int>> _failures;
+        // per-item session-learned LOWER bounds: "site|id" -> high-water
+        // mark (pages == 0 items only; see lowerBound())
+        std::map<std::string, int> _lowerBound;
         std::vector<Item> _items;
         static std::string key(const std::string &site, const std::string &id) {
             return site + "|" + id;
@@ -218,10 +255,16 @@ namespace downloads {
         void clearFailures(const std::string &site, const std::string &id) {
             _failures.erase(key(site, id));
         }
-        // sequential-probe mode: first page from 1 that is not cached
-        // (bounded scan; 0 when the bound is exhausted)
+        // first page from `fromPage` that is not cached (bounded scan;
+        // 0 when the bound is exhausted). fromPage == 1 is the
+        // sequential-probe mode; fromPage > 1 probes above a learned
+        // lower bound (continuation past the high-water mark).
+        int firstUncachedPageFrom(int fromPage, const Item &item,
+                                  const std::function<bool(const std::string &)> &exists) const;
         int firstUncachedPage(const Item &item,
-                              const std::function<bool(const std::string &)> &exists) const;
+                              const std::function<bool(const std::string &)> &exists) const {
+            return firstUncachedPageFrom(1, item, exists);
+        }
     };
 
     // Bounded scan cap for sequential-probe mode (pages == 0 items). Real

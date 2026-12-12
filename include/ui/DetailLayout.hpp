@@ -11,6 +11,11 @@ namespace ui {
             PU_SMART_CTOR(DetailLayout)
             void onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos);
             void showComicDetail();
+            // Rework card t_5641a061 gap 2 (spec section 4): the CACHE-ONLY
+            // open path for a COMPLETED download - zero network requests
+            // (no detail fetch, no cover download; cached-cover probes
+            // only). My Downloads routes completed items here.
+            void showCachedComicDetail();
             // D1: netq completion entry (MainApplication::pumpNet calls this
             // once per frame). Seq-matched: stale results are dropped here.
             void onNetResult(const netq::Result &res);

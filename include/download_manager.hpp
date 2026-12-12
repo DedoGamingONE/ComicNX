@@ -51,8 +51,19 @@ namespace dlmgr {
 
     // Manifest snapshot (newest-first) for the My Downloads view.
     const std::vector<downloads::Item> &items();
-    // done/total for one item: cache-slot probes, zero network.
+    // done/total for one item: cache-slot probes, zero network. The total
+    // is item.pages when known, else the session-learned lower bound (the
+    // My Downloads progress line shows it with a "+" marker: learned, not
+    // proven final).
     int donePages(const downloads::Item &item);
+    // The session-learned page-count lower bound for one item (0 = nothing
+    // learned; never the final total - see downloads::Scheduler::lowerBound).
+    int lowerBound(const std::string &site, const std::string &id);
+    // The My Downloads open-path decision (cache probe, zero network):
+    // downloads::OpenMode::kCacheOnly for a COMPLETED gallery (known total,
+    // every page on disk) - the view then opens cache-only (no detail
+    // fetch, no cover fetch); kNetwork otherwise.
+    downloads::OpenMode openMode(const downloads::Item &item);
 
     // netq worker-thread helper: session-cached nhentai detail enrichment
     // (the detail endpoint is the only source of the per-page extensions

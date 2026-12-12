@@ -428,18 +428,24 @@ static void testSchedulerPlan() {
     plan = sched.plan(cache.probe(), downloads::MAX_PENDING_DOWNLOAD_JOBS, none);
     CHECK(plan.pages.size() == 1 && plan.pages[0] == 2, "the next probe must be page 2, got %d",
           plan.pages.empty() ? -1 : plan.pages[0]);
-    // the probe succeeds WITH learning a count: the item becomes plannable
-    // in known-total mode (batch up to the cap)
+    // the probe succeeds WITH learning a count: the learned count is a
+    // session-scoped LOWER bound, never a final total (rework card
+    // t_5641a061 gap 1): the manifest is NOT touched and planning
+    // continues past the high-water mark (missing 1..bound batch + a
+    // probe above the bound)
     downloads::Scheduler::Outcome learnOutcome;
     learnOutcome.ok = true;
     learnOutcome.learnedPages = 3;
-    CHECK(sched.onOutcome("e-hentai", "U", 2, learnOutcome), "a learned count must update the manifest");
+    CHECK(!sched.onOutcome("e-hentai", "U", 2, learnOutcome), "a learned lower bound must not touch the manifest");
     downloads::Item *uIt = downloads::findItem(sched.items(), "e-hentai", "U");
-    CHECK(uIt != nullptr && uIt->pages == 3, "learned count 3 must land on the item, pages=%d",
+    CHECK(uIt != nullptr && uIt->pages == 0, "the total must stay unknown after learning, pages=%d",
           uIt == nullptr ? -1 : uIt->pages);
+    CHECK(sched.lowerBound("e-hentai", "U") == 3, "the bound must be 3, got %d", sched.lowerBound("e-hentai", "U"));
     cache.markCached(unk, 2);
     plan = sched.plan(cache.probe(), downloads::MAX_PENDING_DOWNLOAD_JOBS, none);
-    CHECK(plan.pages.size() == 1 && plan.pages[0] == 3, "known-total mode must plan the remaining miss");
+    CHECK(plan.pages.size() == 2 && plan.pages[0] == 3 && plan.pages[1] == 4,
+          "must continue past the high-water mark (miss batch + probe above the bound), got %zu pages",
+          plan.pages.size());
 }
 
 // ---------------------------------------------------------------------------
@@ -527,26 +533,56 @@ static void testSchedulerOutcomes() {
     aIt = downloads::findItem(sched.items(), "nhentai", "A");
     CHECK(aIt != nullptr && aIt->pages == 9, "pages must become 9, got %d", aIt == nullptr ? -1 : aIt->pages);
 
-    // end-of-gallery: pages == 0 item, page 2 fails twice BEYOND the learned
-    // count of 1 -> pages := 1, item stays active and complete
+    // end-of-gallery proof (rework card t_5641a061 gap 1): a pages == 0
+    // item whose failed page is BEYOND the learned bound, with no higher
+    // count learned, settles pages := the bound (active + complete). A
+    // double failure within the bound is a real failure: pause, never a
+    // proof.
     downloads::Item u = makeItem("e-hentai", "U", 0, 50);
     u.token = "tokU";
     sched.setItems(std::vector<downloads::Item>{u});
+    // page 1 succeeds and teaches the bound of 1 (manifest untouched)
+    downloads::Scheduler::Outcome ok1;
+    ok1.ok = true;
+    ok1.learnedPages = 1;
+    CHECK(!sched.onOutcome("e-hentai", "U", 1, ok1), "a learned bound must not touch the manifest");
+    cache.markCached(u, 1); // page 1 succeeded earlier in the run
+    CHECK(sched.lowerBound("e-hentai", "U") == 1, "bound must be 1");
+    // page 2 fails twice beyond the bound of 1: no higher count learned,
+    // so the bound IS the proven count
     downloads::Scheduler::Outcome f1;
     f1.ok = false;
     f1.transportOk = true;
     f1.httpStatus = 404;
     CHECK(!sched.onOutcome("e-hentai", "U", 2, f1), "first beyond-end failure must not change the manifest");
     downloads::Scheduler::Outcome f2 = f1;
-    f2.learnedPages = 1; // the chain learned the gallery ends at page 1
     CHECK(sched.onOutcome("e-hentai", "U", 2, f2), "beyond-end second failure must settle the manifest");
     downloads::Item *uIt = downloads::findItem(sched.items(), "e-hentai", "U");
-    CHECK(uIt != nullptr && uIt->pages == 1, "end-of-gallery must set pages := 1, got %d", uIt == nullptr ? -1 : uIt->pages);
+    CHECK(uIt != nullptr && uIt->pages == 1, "end-of-gallery must settle pages := the bound 1, got %d", uIt == nullptr ? -1 : uIt->pages);
     CHECK(uIt != nullptr && uIt->state == "active" && uIt->note.empty(),
           "end-of-gallery is completion, not an error");
-    cache.markCached(u, 1); // page 1 succeeded earlier in the run
     downloads::Scheduler::Plan uplan = sched.plan(cache.probe(), downloads::MAX_PENDING_DOWNLOAD_JOBS, none);
     CHECK(uplan.pages.empty(), "a settled end-of-gallery item must plan nothing");
+
+    // a double failure WITHIN the bound: a real failure - pause with the
+    // note, the total stays unknown (no proof happened)
+    downloads::Item v = makeItem("e-hentai", "V", 0, 49);
+    v.token = "tokV";
+    sched.setItems(std::vector<downloads::Item>{v});
+    downloads::Scheduler::Outcome okV;
+    okV.ok = true;
+    okV.learnedPages = 5; // bound 5
+    CHECK(!sched.onOutcome("e-hentai", "V", 1, okV), "a learned bound must not touch the manifest");
+    cache.markCached(v, 1);
+    downloads::Scheduler::Outcome vf = f1; // 404 on page 2, within the bound of 5
+    CHECK(!sched.onOutcome("e-hentai", "V", 2, vf), "first in-bound failure must not change the manifest");
+    CHECK(sched.onOutcome("e-hentai", "V", 2, vf), "second in-bound failure must change the manifest");
+    downloads::Item *vIt = downloads::findItem(sched.items(), "e-hentai", "V");
+    CHECK(vIt != nullptr && vIt->state == "paused" && vIt->pages == 0,
+          "an in-bound double failure must pause without settling, state=%s pages=%d",
+          vIt == nullptr ? "?" : vIt->state.c_str(), vIt == nullptr ? -1 : vIt->pages);
+    CHECK(vIt != nullptr && vIt->note == "server error (HTTP 404)",
+          "an in-bound pause must record the note: %s", vIt == nullptr ? "" : vIt->note.c_str());
 
     // outcomes for removed items are ignored
     sched.remove("e-hentai", "U");
@@ -564,6 +600,129 @@ static void testSchedulerOutcomes() {
     CHECK(sched.addOrReplace(x2), "addOrReplace must succeed");
     CHECK(sched.items().size() == 1 && sched.items()[0].pages == 4, "addOrReplace must replace in place");
     CHECK(sched.failureBudgetUsed("nhentai", "X", 1) == 0, "addOrReplace must reset retry budgets");
+}
+
+// ---------------------------------------------------------------------------
+// 5b. Unknown 40-page gallery: continuation past the high-water mark and
+// completion ONLY after end-of-gallery is proven (rework card t_5641a061
+// gap 1 - the card's required regression test; the old truncation bug
+// stopped such an item at the first grid batch of 20)
+// ---------------------------------------------------------------------------
+static void testUnknown40PageGallery() {
+    downloads::Scheduler sched;
+    FakeCache cache;
+    downloads::Item u = makeItem("e-hentai", "G", 0, 80); // total unknown at add
+    u.token = "tokG";
+    sched.setItems(std::vector<downloads::Item>{u});
+    downloads::Scheduler::Outstanding none;
+    downloads::Scheduler::Outcome ok;
+    ok.ok = true;
+
+    // phase 1: sequential probe - page 1 resolves and the grid chain's
+    // first batch teaches the high-water mark of 20
+    downloads::Scheduler::Plan plan =
+        sched.plan(cache.probe(), downloads::MAX_PENDING_DOWNLOAD_JOBS, none);
+    CHECK(plan.id == "G" && plan.pages.size() == 1 && plan.pages[0] == 1,
+          "must probe page 1 first");
+    ok.learnedPages = 20; // first grid batch: pages 1..20 exist
+    CHECK(!sched.onOutcome("e-hentai", "G", 1, ok), "the bound must not touch the manifest");
+    cache.markCached(u, 1);
+    CHECK(sched.lowerBound("e-hentai", "G") == 20, "bound must be 20, got %d",
+          sched.lowerBound("e-hentai", "G"));
+    downloads::Item *gIt = downloads::findItem(sched.items(), "e-hentai", "G");
+    CHECK(gIt != nullptr && gIt->pages == 0,
+          "the total must stay unknown after learning 20, got %d", gIt == nullptr ? -1 : gIt->pages);
+
+    // phase 2: continuation - re-plan and complete pages until the plan
+    // reaches past the high-water mark. Pages 1..20 resolve through grid
+    // batch 1 (teaching 20); page 21 resolves through grid batch 2 (which
+    // teaches 40). The old bug stopped the item at page 20 here.
+    bool sawPastBound = false;
+    int guard = 0;
+    while (guard++ < 200) {
+        plan = sched.plan(cache.probe(), downloads::MAX_PENDING_DOWNLOAD_JOBS, none);
+        if (plan.pages.empty()) break;          // nothing left to plan
+        if (plan.pages[0] > 40) break;          // the end-probe: page 41+ does not exist
+        for (size_t i = 0; i < plan.pages.size(); i++) {
+            int page = plan.pages[i];
+            if (page > 40) break; // the end-probe page: it does not exist (phase 3 fails it)
+            if (page > 20) sawPastBound = true;
+            ok.learnedPages = page <= 20 ? 20 : 40;
+            CHECK(!sched.onOutcome("e-hentai", "G", page, ok),
+                  "a bound update must not touch the manifest");
+            cache.markCached(u, page);
+        }
+    }
+    CHECK(sawPastBound, "planning must continue past the high-water mark of 20");
+    gIt = downloads::findItem(sched.items(), "e-hentai", "G");
+    CHECK(gIt != nullptr && gIt->pages == 0,
+          "the total must STILL be unknown (the end is not proven), got %d",
+          gIt == nullptr ? -1 : gIt->pages);
+    CHECK(sched.lowerBound("e-hentai", "G") == 40, "bound must be 40, got %d",
+          sched.lowerBound("e-hentai", "G"));
+    // pages 1..40 all cached, bound 40: the plan must probe page 41 - the
+    // item is NOT complete yet (the end is not proven)
+    plan = sched.plan(cache.probe(), downloads::MAX_PENDING_DOWNLOAD_JOBS, none);
+    CHECK(plan.id == "G" && plan.pages.size() == 1 && plan.pages[0] == 41,
+          "must probe page 41 beyond the bound of 40, got %zu pages", plan.pages.size());
+
+    // phase 3: page 41 does not exist - the double failure beyond the bound
+    // proves the end and settles the total at the proven count of 40
+    downloads::Scheduler::Outcome f;
+    f.ok = false;
+    f.transportOk = true;
+    f.httpStatus = 404;
+    f.learnedPages = 40; // the chain's high-water mark at the proof moment
+    CHECK(!sched.onOutcome("e-hentai", "G", 41, f),
+          "first beyond-end failure must not change the manifest");
+    CHECK(sched.onOutcome("e-hentai", "G", 41, f),
+          "beyond-end second failure must settle the manifest");
+    gIt = downloads::findItem(sched.items(), "e-hentai", "G");
+    CHECK(gIt != nullptr && gIt->pages == 40,
+          "end-of-gallery must settle pages := 40, got %d", gIt == nullptr ? -1 : gIt->pages);
+    CHECK(gIt != nullptr && gIt->state == "active" && gIt->note.empty(),
+          "completion must not be an error");
+    plan = sched.plan(cache.probe(), downloads::MAX_PENDING_DOWNLOAD_JOBS, none);
+    CHECK(plan.pages.empty(), "a settled 40-page gallery must plan nothing");
+    // and it is now provably complete: the cache-only open decision fires
+    CHECK(gIt != nullptr &&
+          downloads::openModeFor(*gIt, cache.probe()) == downloads::OpenMode::kCacheOnly,
+          "a settled complete gallery must open cache-only");
+}
+
+// ---------------------------------------------------------------------------
+// 5c. Open-path decision (rework card t_5641a061 gap 2): a COMPLETED
+// gallery (known total, every page on disk) opens cache-only - zero
+// network requests; anything else may use the network
+// ---------------------------------------------------------------------------
+static void testOpenModeFor() {
+    FakeCache cache;
+    downloads::Item done = makeItem("nhentai", "D", 4, 10);
+    for (int p = 1; p <= 4; p++) cache.markCached(done, p);
+    CHECK(downloads::openModeFor(done, cache.probe()) == downloads::OpenMode::kCacheOnly,
+          "a fully cached gallery must open cache-only");
+
+    downloads::Item partial = makeItem("nhentai", "P", 4, 10);
+    for (int p = 1; p <= 3; p++) cache.markCached(partial, p);
+    CHECK(downloads::openModeFor(partial, cache.probe()) == downloads::OpenMode::kNetwork,
+          "an incomplete gallery must keep the network open path");
+
+    downloads::Item unknown = makeItem("e-hentai", "U", 0, 10);
+    for (int p = 1; p <= 100; p++) cache.markCached(unknown, p); // everything cached
+    CHECK(downloads::openModeFor(unknown, cache.probe()) == downloads::OpenMode::kNetwork,
+          "an unknown total can never be PROVEN complete: kNetwork");
+
+    downloads::Item empty = makeItem("nhentai", "E", 4, 10);
+    CHECK(downloads::openModeFor(empty, cache.probe()) == downloads::OpenMode::kNetwork,
+          "nothing cached: kNetwork");
+
+    // completion is page-based, not state-based: a paused item with every
+    // page on disk still opens cache-only
+    downloads::Item pausedDone = makeItem("nhentai", "Q", 2, 10, "paused");
+    cache.markCached(pausedDone, 1);
+    cache.markCached(pausedDone, 2);
+    CHECK(downloads::openModeFor(pausedDone, cache.probe()) == downloads::OpenMode::kCacheOnly,
+          "completion is page-based, not state-based");
 }
 
 // ---------------------------------------------------------------------------
@@ -633,6 +792,8 @@ int main() {
     testCacheProbing();
     testSchedulerPlan();
     testSchedulerOutcomes();
+    testUnknown40PageGallery();
+    testOpenModeFor();
     testResumeReplay();
     printf("download_test: %d checks, %d failures\n", g_checks, g_failures);
     if (g_failures != 0) {

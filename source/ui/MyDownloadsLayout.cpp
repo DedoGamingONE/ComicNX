@@ -60,7 +60,16 @@ namespace ui {
         this->topText->SetText("My Downloads (" + std::to_string(items.size()) + ")");
         for(const downloads::Item &item : items) {
             int done = dlmgr::donePages(item);
-            std::string total = item.pages > 0 ? std::to_string(item.pages) : std::string("?");
+            // total: the known count, else the session-learned lower bound
+            // ("+" marker: learned high-water mark, not proven final -
+            // rework card t_5641a061 gap 1), else unknown
+            std::string total;
+            if(item.pages > 0) {
+                total = std::to_string(item.pages);
+            } else {
+                int lb = dlmgr::lowerBound(item.site, item.id);
+                total = lb > 0 ? (std::to_string(lb) + "+") : std::string("?");
+            }
             std::string row = fitTitle(item.title, 48)
                 + " (" + item.site + " " + std::to_string(done) + "/" + total + ")"
                 + (item.state == "paused" ? " [paused]" : " [active]");
@@ -102,8 +111,11 @@ namespace ui {
             return; // the empty-state row is not openable
         const downloads::Item &item = items[idx];
         // replay-field reopen (spec section 4): rebuild the comic the
-        // existing open path expects; cache-first, so a completed gallery
-        // opens with zero network (the detail/reader paths probe the cache)
+        // existing open path expects. Rework card t_5641a061 gap 2: a
+        // COMPLETED gallery (known total, every page on disk) must open
+        // with ZERO network requests - the cache-only open path skips the
+        // detail/cover enqueues (the reader's page path is already
+        // cache-probe-first). Incomplete items keep the network open path.
         model::comic c;
         c.site = downloads::siteIdForName(item.site);
         c.id = item.id;
@@ -112,9 +124,14 @@ namespace ui {
         c.name = item.title;
         c.pages = item.pages;
         comic = c; // the global the detail/reader layouts read
-        PRINTF("INFO: opening download item %s %s\n", item.site.c_str(), item.id.c_str());
+        bool complete = dlmgr::openMode(item) == downloads::OpenMode::kCacheOnly;
+        PRINTF("INFO: opening download item %s %s (%s)\n", item.site.c_str(), item.id.c_str(),
+               complete ? "cache-only" : "network");
         mainApp->LoadLayout(mainApp->detailLayout);
-        mainApp->detailLayout->showComicDetail();
+        if(complete)
+            mainApp->detailLayout->showCachedComicDetail();
+        else
+            mainApp->detailLayout->showComicDetail();
     }
 
     void MyDownloadsLayout::toggleSelected() {

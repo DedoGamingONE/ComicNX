@@ -218,7 +218,23 @@ namespace {
     const std::vector<downloads::Item> &items() { return g_sched.items(); }
 
     int donePages(const downloads::Item &item) {
-        return downloads::countCachedPages(item, fileExistsFn);
+        // count against the KNOWN total, else the session-learned lower
+        // bound (rework card t_5641a061 gap 1: unknown-total items show
+        // progress against the grid chain's high-water mark)
+        int total = item.pages;
+        if(total <= 0) total = g_sched.lowerBound(item.site, item.id);
+        if(total <= 0) return 0;
+        downloads::Item probeItem = item;
+        probeItem.pages = total;
+        return downloads::countCachedPages(probeItem, fileExistsFn);
+    }
+
+    int lowerBound(const std::string &site, const std::string &id) {
+        return g_sched.lowerBound(site, id);
+    }
+
+    downloads::OpenMode openMode(const downloads::Item &item) {
+        return downloads::openModeFor(item, fileExistsFn);
     }
 
     model::comic prepareComic(const model::comic &comic) {

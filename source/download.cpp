@@ -225,6 +225,17 @@ namespace downloads {
         return miss;
     }
 
+    OpenMode openModeFor(const Item &item,
+                         const std::function<bool(const std::string &)> &exists) {
+        // complete = known total AND every page 1..pages on disk (rework
+        // card t_5641a061 gap 2: opening a completed gallery from My
+        // Downloads must make zero network requests). An unknown total
+        // (pages == 0) can never be proven complete: kNetwork.
+        if(item.pages <= 0) return OpenMode::kNetwork;
+        return countCachedPages(item, exists) == item.pages ? OpenMode::kCacheOnly
+                                                            : OpenMode::kNetwork;
+    }
+
     // ---------------------------------------------------------------------
     // Failure-note formatting (texts mirror searchpath::statusMessage so
     // the manifest note reads like the listing error line; the curl detail
@@ -249,11 +260,16 @@ namespace downloads {
     // ---------------------------------------------------------------------
     // Scheduler state machine
     // ---------------------------------------------------------------------
-    int Scheduler::firstUncachedPage(const Item &item,
-                                     const std::function<bool(const std::string &)> &exists) const {
-        for(int p = 1; p <= PROBE_SCAN_CAP; p++)
+    int Scheduler::firstUncachedPageFrom(int fromPage, const Item &item,
+                                         const std::function<bool(const std::string &)> &exists) const {
+        for(int p = fromPage; p <= PROBE_SCAN_CAP; p++)
             if(!pageSlotCached(item, p, exists)) return p;
         return 0; // pathological probe set: bounded, skip the item
+    }
+
+    int Scheduler::lowerBound(const std::string &site, const std::string &id) const {
+        auto it = _lowerBound.find(key(site, id));
+        return it == _lowerBound.end() ? 0 : it->second;
     }
 
     Scheduler::Plan Scheduler::plan(const std::function<bool(const std::string &)> &exists,
@@ -284,10 +300,42 @@ namespace downloads {
                 // no missing work: the item is complete, try the next one
                 continue;
             }
-            // pages == 0: sequential-probe mode (spec section 4: the item
-            // stays pending until the first resolve pass learns the count
-            // from the grid chain). One probe job at a time: the first page
-            // that is not cached yet; nothing while that probe is in flight.
+            // pages == 0: the total is UNKNOWN (rework card t_5641a061
+            // gap 1). The session-learned lower bound (the grid chain's
+            // high-water mark) is NEVER treated as a final total:
+            //  * nothing learned yet: sequential-probe mode - one job for
+            //    the first uncached page (the resolve pass learns the
+            //    grid chain's count from there);
+            //  * bound learned: batch the missing pages 1..bound AND probe
+            //    the first uncached page ABOVE the bound, so the chain
+            //    keeps learning or proves the end - the item settles only
+            //    via onOutcome's end-of-gallery proof, never by reaching
+            //    the high-water mark.
+            int lb = lowerBound(it.site, it.id);
+            if(lb > 0) {
+                std::vector<int> jobs;
+                for(int p = 1; p <= lb && jobs.size() < budget; p++) {
+                    if(same && outstanding.pages.count(p) != 0) continue; // already queued
+                    if(pageSlotCached(it, p, exists)) continue;           // already on disk
+                    jobs.push_back(p);
+                }
+                if(jobs.size() < budget) {
+                    // continuation probe above the high-water mark
+                    int probe = firstUncachedPageFrom(lb + 1, it, exists);
+                    if(probe != 0 && !(same && outstanding.pages.count(probe) != 0))
+                        jobs.push_back(probe);
+                }
+                if(!jobs.empty()) {
+                    plan.site = it.site;
+                    plan.id = it.id;
+                    plan.pages = std::move(jobs);
+                    return plan;
+                }
+                // bound fully cached and no probe available: next item
+                continue;
+            }
+            // nothing learned yet: one sequential probe at a time (the
+            // resolve pass learns the count from the grid chain)
             int probe = firstUncachedPage(it, exists);
             if(probe == 0) continue;
             if(same && outstanding.pages.count(probe) != 0) continue;
@@ -305,9 +353,19 @@ namespace downloads {
         if(outcome.ok) {
             // success: the page's failure budget is spent (it is cached now)
             _failures[key(site, id)].erase(page);
-            // learned count applies as a LOWER bound (the e-hentai grid
-            // chain learns the count batch by batch); pages == 0 items
-            // become plannable once the count lands
+            if(outcome.learnedPages <= 0) return false;
+            if(it->pages == 0) {
+                // unknown-total item (rework card t_5641a061 gap 1): the
+                // learned count is the grid chain's high-water mark - a
+                // session-scoped LOWER bound, never the final total. The
+                // manifest item is NOT touched (no commit): planning
+                // continues past the bound until end-of-gallery is proven.
+                int &lb = _lowerBound[key(site, id)];
+                if(outcome.learnedPages > lb) lb = outcome.learnedPages;
+                return false;
+            }
+            // known-total item: a higher learned count corrects the
+            // advisory total (the manifest changes)
             if(outcome.learnedPages > it->pages) {
                 it->pages = outcome.learnedPages;
                 return true;
@@ -318,14 +376,20 @@ namespace downloads {
         fails++;
         if(fails < 2) return false; // retry once: the page stays a miss
         // second failure of one page ends the run for this item
-        if(outcome.learnedPages > 0 && page > outcome.learnedPages) {
-            // end-of-gallery: the resolve chain proved the gallery ends at
-            // the learned count (the failed page is beyond it). Every page
-            // up to the learned count already succeeded (single-flight, in
-            // order), so pages := learned leaves the item complete.
-            it->pages = outcome.learnedPages;
+        int lb = lowerBound(site, id);
+        int proven = outcome.learnedPages > lb ? outcome.learnedPages : lb;
+        if(it->pages == 0 && page > lb && proven > 0) {
+            // END-OF-GALLERY proof (rework card t_5641a061 gap 1): the
+            // failed page is beyond the learned bound and no higher count
+            // was learned, so the resolve chain proved the gallery ends at
+            // the bound. Every page up to it already succeeded (single-
+            // flight, in order), so pages := proven leaves the item
+            // complete and active - the total becomes KNOWN for the first
+            // time (this is the only settle path for unknown-total items).
+            it->pages = proven;
             it->note.clear();
             clearFailures(site, id);
+            _lowerBound.erase(key(site, id)); // the bound is superseded by the total
             return true;
         }
         it->state = "paused";
@@ -337,7 +401,8 @@ namespace downloads {
 
     bool Scheduler::addOrReplace(const Item &item) {
         insertItem(_items, item);
-        clearFailures(item.site, item.id); // fresh retry budgets
+        clearFailures(item.site, item.id);   // fresh retry budgets
+        _lowerBound.erase(key(item.site, item.id)); // fresh unknown total
         return true;
     }
 
@@ -361,6 +426,7 @@ namespace downloads {
     void Scheduler::remove(const std::string &site, const std::string &id) {
         removeItem(_items, site, id);
         clearFailures(site, id);
+        _lowerBound.erase(key(site, id));
     }
 
     int Scheduler::failureBudgetUsed(const std::string &site, const std::string &id, int page) const {
