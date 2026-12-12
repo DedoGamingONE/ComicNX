@@ -25,6 +25,13 @@ namespace {
         std::condition_variable cv;
         std::deque<Job> pending;
         std::deque<Result> done;
+        // G5 (t_41a1cfee): seqs the worker is executing right now. With
+        // `pending` it defines jobActive(): the download manager reconciles
+        // its outstanding-job tracking against it, so a purged or
+        // backlog-dropped page job re-enters the plan instead of stalling
+        // the queue-depth budget. A job leaves the set when its result is
+        // pushed to `done` (same lock section).
+        std::set<int> inFlight;
         int nextSeq = 1;
         bool started = false;
         bool stopped = false;
@@ -46,8 +53,19 @@ namespace {
                 std::unique_lock<std::mutex> lk(s.m);
                 s.cv.wait(lk, [&]() { return s.stopped || !s.pending.empty(); });
                 if (s.stopped) return; // shutdown: drop whatever is still queued
-                job = s.pending.front();
-                s.pending.pop_front();
+                // G5 (t_41a1cfee): interactive-first selection. A DL_PAGE
+                // job (download-manager page work) is picked ONLY when no
+                // other job is pending, so interactive listing/detail/image
+                // work slots in between download pages (spec section 4
+                // queue-depth rule) instead of queueing behind up to 8 of
+                // them. With no DL_PAGE job pending this is plain FIFO.
+                size_t pick = 0;
+                for (size_t i = 1; i < s.pending.size(); i++) {
+                    if (s.pending[i].kind != JobKind::DL_PAGE) { pick = i; break; }
+                }
+                job = s.pending[pick];
+                s.pending.erase(s.pending.begin() + (std::ptrdiff_t)pick);
+                s.inFlight.insert(job.seq); // jobActive() truth: pending OR in flight
             }
             // The Executor runs WITHOUT the lock held: the main thread keeps
             // enqueuing and polling while I/O is in flight (RC-1: nothing on
@@ -60,6 +78,7 @@ namespace {
                 std::lock_guard<std::mutex> lk(s.m);
                 if (s.done.size() >= MAX_DONE) s.done.pop_front();
                 s.done.push_back(res);
+                s.inFlight.erase(job.seq); // result is now in `done` until polled
             }
         }
     }
@@ -113,10 +132,20 @@ int enqueueListing(site::SiteId siteId, const searchpath::listingRequest& req) {
     State& s = state();
     std::lock_guard<std::mutex> lk(s.m);
     // Priority/supersede semantics: the newest listing intent replaces ALL
-    // queued work. Pending listings are stale by definition, and pending
-    // image/detail jobs belong to screens that are no longer active (only
-    // MainLayout enqueues listings). The newest search always wins.
+    // queued interactive work. Pending listings are stale by definition, and
+    // pending image/detail jobs belong to screens that are no longer active
+    // (only MainLayout enqueues listings). The newest search always wins.
+    // G5 (t_41a1cfee) exception: DL_PAGE jobs SURVIVE - they are
+    // desired-state download work owned by the download manager, not screen
+    // work, and the worker's interactive-first selection means a listing
+    // never queues behind them anyway. Purging them would orphan the
+    // manager's outstanding-job tracking (no result would ever arrive for a
+    // purged job), stalling downloads until relaunch.
+    std::deque<Job> dlJobs;
+    for (const Job& j : s.pending)
+        if (j.kind == JobKind::DL_PAGE) dlJobs.push_back(j);
     s.pending.clear();
+    for (const Job& j : dlJobs) pushPending(s, j);
     Job j;
     j.kind = JobKind::LISTING;
     j.seq = s.nextSeq++;
@@ -169,10 +198,13 @@ int enqueueImageResolve(model::comic comic, int page, bool thumb) {
 }
 
 // G5 (t_41a1cfee): full-gallery download manager page job. Same mechanics
-// as the other image jobs; note the supersede rule of enqueueListing: a
-// new browse intent PURGES pending DL_PAGE jobs too (interactive work
-// slots in between pages), and the manager's periodic re-plan re-enqueues
-// the cache misses - desired-state replay makes a purged job harmless.
+// as the other image jobs, with two listing-supersede exceptions: DL_PAGE
+// jobs SURVIVE enqueueListing's purge (desired-state work owned by the
+// download manager, not screen work), and the worker runs interactive jobs
+// before them (interactive work slots in between download pages). The
+// manager reconciles its outstanding tracking with netq::jobActive(), so a
+// backlog-dropped job re-enters the plan instead of stalling the
+// queue-depth budget. The download manager is the only producer/consumer.
 int enqueueDownloadPage(model::comic comic, int page) {
     State& s = state();
     std::lock_guard<std::mutex> lk(s.m);
@@ -204,6 +236,15 @@ size_t pendingCount() {
     State& s = state();
     std::lock_guard<std::mutex> lk(s.m);
     return s.pending.size();
+}
+
+// G5 (t_41a1cfee): queued or in flight (see include/net_queue.hpp).
+bool jobActive(int seq) {
+    State& s = state();
+    std::lock_guard<std::mutex> lk(s.m);
+    for (const Job& j : s.pending)
+        if (j.seq == seq) return true;
+    return s.inFlight.count(seq) != 0;
 }
 
 size_t doneCount() {

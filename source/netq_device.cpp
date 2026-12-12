@@ -3,6 +3,7 @@
 // swurl transfers, paced e-hentai resolution chains) without touching the
 // UI/input/render thread (D1 RC-1).
 #include "netq_device.hpp"
+#include "download_manager.hpp"
 #include "web.hpp"
 #include "site.hpp"
 #include "search_path.hpp"
@@ -57,6 +58,25 @@ namespace netq_device {
             std::string p = web::getPath(job.comic, job.page, job.thumb);
             res.ok = !p.empty();
             res.path = p;
+            break;
+        }
+        case netq::JobKind::DL_PAGE: {
+            // G5: full-gallery download manager page job. prepareComic
+            // fills the nhentai per-page extensions ONCE per gallery per
+            // session (the detail endpoint is the only source of
+            // mediaFType; a manifest-only comic would otherwise re-fetch
+            // the detail for EVERY page job).
+            model::comic c = dlmgr::prepareComic(job.comic);
+            web::pageDownload oc = web::downloadPage(c, job.page);
+            res.ok = !oc.path.empty();
+            res.path = oc.path;
+            res.httpStatus = oc.httpStatus;
+            res.transportError = oc.transportError;
+            // the adapter-learned gallery page count (the e-hentai grid-
+            // token chain): the scheduler applies it as a lower bound and
+            // detects the end-of-gallery case. The resolution chain ran on
+            // THIS thread inside downloadPage, so its state is current.
+            res.learnedPages = site::adapterFor(job.site)->learnedPageCount(c);
             break;
         }
         }

@@ -8,9 +8,13 @@
 // module moves ALL network I/O to one worker thread:
 //
 //   * the UI thread only ENQUESUES jobs and POLLS completions (non-blocking);
-//   * listings get supersede semantics — a new listing request purges every
-//     pending job, so the newest user intent always wins and the queue can
-//     never lag behind rapid navigation;
+//   * listings get supersede semantics: a new listing request purges every
+//     pending INTERACTIVE job, so the newest user intent always wins and
+//     the queue can never lag behind rapid navigation; DL_PAGE download
+//     jobs survive the purge (G5, t_41a1cfee: desired-state work owned by
+//     the download manager, not screen work) and the worker runs the
+//     interactive jobs before them, so interactive work slots in between
+//     download pages instead of queueing behind up to 8 of them;
 //   * completions carry the parsed outcome (model::page / enriched comic /
 //     local path) plus an explicit transport/HTTP status, so failures surface
 //     as ERROR/EMPTY states instead of silent empty pages (RC-2);
@@ -35,6 +39,7 @@
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -119,5 +124,13 @@ namespace netq {
     // ---- inspection (tests) ------------------------------------------------
     size_t pendingCount();   // queued-but-not-started jobs
     size_t doneCount();      // completed-but-unpolled results
+    // G5 (t_41a1cfee): true while the job is queued or in flight; false
+    // once it is purged, backlog-dropped or completed (a completed job
+    // stays "inactive" even while its result waits to be polled - the
+    // download manager consumes its own results before it reconciles, so
+    // this never races a delivered result). The manager reconciles its
+    // outstanding-job tracking against this: a vanished page job re-enters
+    // the plan instead of eating the queue-depth budget forever.
+    bool jobActive(int seq);
 
 }

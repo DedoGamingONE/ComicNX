@@ -36,16 +36,28 @@ namespace web {
     // resolution that produced it (C8-fix review finding 1). Adapters with a
     // 0 interval (nhentai) are unaffected.
     bool downloadFile(std::string url, std::string path, site::SiteId siteId);
-    // G5 (t_41a1cfee): the download manager's per-page job - resolve +
-    // STREAM one full-gallery page into its cache slot. Cache-first (a
-    // cached page costs zero network, so the resume replay never re-fetches
-    // it); on a miss the adapter resolves the URL and the image GET streams
-    // through the swurl file sink into <page>.part, renamed onto
-    // <page><ext> only on success (a partial never masquerades as a cached
-    // page). Returns the final path, "" on failure. Runs ONLY on the netq
-    // worker thread; the image GET is paced like every other outbound
-    // request (C8-fix rule).
-    std::string downloadPage(model::comic comic, int page);
+    // G5 (t_41a1cfee): outcome of one full-gallery download page job. The
+    // netq DL_PAGE executor maps this onto netq::Result and the download
+    // manager onto downloads::Scheduler::Outcome (transportOk is derived
+    // app-wide from transportError.empty(); httpStatus 0 means no HTTP
+    // response - a transport failure OR a resolve failure that never
+    // reached the transport).
+    struct pageDownload {
+        std::string path;            // final cached path on success; "" on failure
+        bool transportOk = true;     // false = curl-level failure
+        long httpStatus = 0;         // HTTP response code (0 = none)
+        std::string transportError;  // curl-level failure text (empty = none)
+    };
+    // The download manager's per-page job: cache-first resolve + STREAMING
+    // download into <page>.part (the swurl file sink - bounded chunk buffer
+    // only, the Switch memory envelope), renamed onto <page><ext> ONLY on
+    // a 200 + successful rename (a partial or an error body never
+    // masquerades as a cached page; any non-success deletes the partial).
+    // A cache hit returns with zero network requests - the resume replay
+    // relies on exactly that. Runs ONLY on the netq worker thread; the
+    // image GET is paced by the adapter's throttle like every other
+    // outbound request (C8-fix rule).
+    pageDownload downloadPage(model::comic comic, int page);
     void onProgressChanged(swurl::WebRequest * request, double progress);
     void onCompleted(swurl::WebRequest * request);
     void onError(swurl::WebRequest * request, std::string error);
