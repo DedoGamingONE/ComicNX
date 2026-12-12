@@ -201,7 +201,10 @@ namespace ui {
         this->comicMenu->ApplyImageResult(res);
     }
     void MainLayout::showOptions() {
-        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search", "site"}, true);
+        // G5 (t_41a1cfee): the "downloads" entry opens the My Downloads
+        // offline view (spec section 4) - it is NOT a browse category, so
+        // its branch returns before the trailing loadPage().
+        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search", "site", "downloads"}, true);
         if(opts == -1 || opts == -2) return;
         if(opts == 0) {
             mode = model::searchMode::ALL;
@@ -239,6 +242,11 @@ namespace ui {
                 return;
             }
             page = 1;
+        } else if(opts == 5) {
+            // G5 (t_41a1cfee): My Downloads offline view (spec section 4)
+            mainApp->LoadLayout(mainApp->myDownloadsLayout);
+            mainApp->myDownloadsLayout->loadItems();
+            return; // not a browse category: no listing load here
         }
         loadPage();
     }

@@ -3,9 +3,11 @@
 #include <pu/Plutonium>
 #include "comicnx.hpp"
 #include "net_queue.hpp"
+#include "download_manager.hpp"
 #include "MainLayout.hpp"
 #include "DetailLayout.hpp"
 #include "ImageLayout.hpp"
+#include "MyDownloadsLayout.hpp"
 #include "PCTLFailLayout.hpp"
 #include "web.hpp"
 
@@ -21,6 +23,7 @@ namespace ui {
             MainLayout::Ref mainLayout;
             DetailLayout::Ref detailLayout;
             ImageLayout::Ref imageLayout;
+            MyDownloadsLayout::Ref myDownloadsLayout;
             PCTLFailLayout::Ref pctlFailLayout;
         private:
             void allow();

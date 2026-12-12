@@ -2,6 +2,7 @@
 #include "MainApplication.hpp"
 #include "utl.hpp"
 #include "HintBar.hpp"
+#include "download_manager.hpp"
 #include "site.hpp"
 #include "search_path.hpp"
 #include "web.hpp"
@@ -60,7 +61,9 @@ namespace ui {
         this->Add(this->pages);
         this->Add(this->uploadDate);
         // issue #6: show the navigation buttons for easier navigation
-        AddHintBar(*this, "R/X: read  L: read from end  A: tag search  B: back");
+        // G5 (t_41a1cfee): Y starts the full-gallery download (spec section
+        // 4); progress + the failure note show in My Downloads.
+        AddHintBar(*this, "R/X: read  L: read from end  A: tag search  Y: download  B: back");
     }
     
     void DetailLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {
@@ -71,6 +74,16 @@ namespace ui {
         if((Down & HidNpadButton_Left) || (Down & HidNpadButton_ZL) || (Down & HidNpadButton_L)) {
             mainApp->LoadLayout(mainApp->imageLayout);
             mainApp->imageLayout->loadComicEnd();
+        }
+        if(Down & HidNpadButton_Y) {
+            // G5: start the full-gallery download for this comic (spec
+            // section 4). Desired-state insert: the manager replays it
+            // across launches and plans the page jobs under the queue-depth
+            // cap; an existing item is replaced with fresh retry budgets.
+            if(dlmgr::addComic(comic))
+                PRINTF("INFO: download added: %s %s\n", site::siteName((site::SiteId)comic.site), comic.id.c_str());
+            else
+                PRINTF("WARN: download not added for comic %s\n", comic.id.c_str());
         }
         if(Down & HidNpadButton_B) {
             mainApp->LoadLayout(mainApp->mainLayout);
