@@ -206,9 +206,9 @@ static std::vector<DialogSpec> real_dialogs() {
     category.name = "Category (MainLayout.cpp)";
     category.title = "Category";
     category.content = "what category do you want to see?";
-    // G5 (t_41a1cfee) added the "downloads" entry (My Downloads offline
-    // view); "popular-toggle" stays the widest real option.
-    category.options = {"all", "search", "popular-toggle", "tag-search", "site", "downloads"};
+    // G5 (t_41a1cfee) + G1 (t_0e256f48) added the "downloads" and "history"
+    // offline-view entries; "popular-toggle" stays the widest real option.
+    category.options = {"all", "search", "popular-toggle", "tag-search", "site", "downloads", "history"};
     v.push_back(category);
 
     DialogSpec exitDlg; // MainLayout.cpp:49, icon romfs/shrek.png (IHDR 128x120)
@@ -535,8 +535,9 @@ static void test_e2_modals() {
         check(r.options_fit_height, (s.name + ": options must fit the dialog height (E2 flag").c_str());
 
         // 4b: the reported modal - the FULL button row inside the cap,
-        // including the longest real button label. G5 (t_41a1cfee) added
-        // the 6th option ("downloads"): under the conservative bounds the
+        // including the longest real button label. G5 (t_41a1cfee) + G1
+        // (t_0e256f48) added the "downloads" and "history" options: under
+        // the conservative bounds the
         // row wraps to TWO contained lines (the wrap rule is the shipped
         // safety net; the comfort-pass shrink still engages). Pin the
         // shipped geometry so the proof stays honest.

@@ -8,6 +8,7 @@
 #include "DetailLayout.hpp"
 #include "ImageLayout.hpp"
 #include "MyDownloadsLayout.hpp"
+#include "HistoryLayout.hpp"
 #include "PCTLFailLayout.hpp"
 #include "web.hpp"
 
@@ -24,6 +25,7 @@ namespace ui {
             DetailLayout::Ref detailLayout;
             ImageLayout::Ref imageLayout;
             MyDownloadsLayout::Ref myDownloadsLayout;
+            HistoryLayout::Ref historyLayout;
             PCTLFailLayout::Ref pctlFailLayout;
         private:
             void allow();

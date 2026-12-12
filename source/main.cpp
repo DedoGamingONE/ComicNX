@@ -8,11 +8,17 @@
 #include "web.hpp"
 #include "net_queue.hpp"
 #include "netq_device.hpp"
+#include "history.hpp"
 
 using namespace swurl;
 model::theme theme;
 
 void init(){
+    // G1 (t_0e256f48): load read history once at startup (UI thread, before
+    // any layout runs); a missing or corrupt history.json loads EMPTY per
+    // the shared corruption policy (the .bad backup happens at the next
+    // commit)
+    history::load();
     #ifdef DEBUG
         socketInitializeDefault();
         nxlinkStdio();

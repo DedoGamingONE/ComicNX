@@ -201,10 +201,11 @@ namespace ui {
         this->comicMenu->ApplyImageResult(res);
     }
     void MainLayout::showOptions() {
-        // G5 (t_41a1cfee): the "downloads" entry opens the My Downloads
-        // offline view (spec section 4) - it is NOT a browse category, so
-        // its branch returns before the trailing loadPage().
-        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search", "site", "downloads"}, true);
+        // G5 (t_41a1cfee) + G1 (t_0e256f48): the "downloads" and "history"
+        // entries open offline views (My Downloads spec section 4; read
+        // history) - they are NOT browse categories, so their branches
+        // return before the trailing loadPage().
+        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search", "site", "downloads", "history"}, true);
         if(opts == -1 || opts == -2) return;
         if(opts == 0) {
             mode = model::searchMode::ALL;
@@ -247,6 +248,13 @@ namespace ui {
             mainApp->LoadLayout(mainApp->myDownloadsLayout);
             mainApp->myDownloadsLayout->loadItems();
             return; // not a browse category: no listing load here
+        } else if(opts == 6) {
+            // G1 (t_0e256f48): history view - rebuilds itself on entry and
+            // opens galleries through the existing detail path; no listing
+            // reload happens here, so return before loadPage()
+            mainApp->historyLayout->loadItems();
+            mainApp->LoadLayout(mainApp->historyLayout);
+            return;
         }
         loadPage();
     }
