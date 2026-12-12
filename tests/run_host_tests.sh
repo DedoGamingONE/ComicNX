@@ -11,6 +11,9 @@
 #                         policy + ordering/dedupe/cap rules (t_0e256f48)
 #   - history_test:       read-history store: record shape + (site, id)
 #                         dedupe + record flow + reopen rebuild (t_0e256f48)
+#   - searches_test:      saved-search store: record shape + (site, mode,
+#                         query) dedupe + record flow + save/open builders
+#                         + the listingRequestFor round-trip (t_cc2c8dc8)
 # Needs only a host C++17 compiler. Exits non-zero if any suite fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -70,6 +73,12 @@ echo "== history store (t_0e256f48) =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude -Itests/host_stub \
     tests/history_test.cpp source/history.cpp source/persist.cpp -o "$bindir/history_test"
 "$bindir/history_test" tests/fixtures || rc=$?
+
+echo "== saved-searches store (t_cc2c8dc8) =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude -Itests/host_stub \
+    tests/searches_test.cpp source/searches.cpp source/persist.cpp \
+    source/search_path.cpp source/site_eh.cpp -o "$bindir/searches_test"
+"$bindir/searches_test" tests/fixtures || rc=$?
 
 echo "== text fit bridge suite: real renderer metric path (t_63fd27a8) =="
 # Builds the vendored real chain (pinned FreeType/SDL2 + Plutonium's real
