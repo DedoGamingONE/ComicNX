@@ -6,6 +6,7 @@ tested paths — the exact code that ships on the Switch):
 | suite | checks | covers |
 |---|---|---|
 | `site_eh_test` | 533 | E-Hentai lo-fi parser + C8-fix pacing/cache helpers |
+| `thumb_policy_test` | 139 | G3 (t_50b5ae3b): listing-thumb cache keying (slot bases, per-site dirs, ext selection, probe/downloader agreement) + eligibility/fallback decisions, incl. fixture-parity rows |
 | `search_path_test` | 87 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse |
 | `net_queue_test` | 44 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
 | `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |
@@ -22,6 +23,11 @@ mkdir -p build
 g++ -std=c++17 -Wall -I include -I tests/host_stub \
     tests/site_eh_test.cpp source/site_eh.cpp -o build/site_eh_test
 ./build/site_eh_test tests/fixtures
+
+g++ -std=c++17 -Wall -I include -I tests/host_stub \
+    tests/thumb_policy_test.cpp source/thumb_policy.cpp source/site_eh.cpp source/search_path.cpp \
+    -o build/thumb_policy_test
+./build/thumb_policy_test tests/fixtures
 
 g++ -std=c++17 -Wall -I include -I tests/host_stub \
     tests/search_path_test.cpp source/search_path.cpp source/site_eh.cpp \
@@ -89,6 +95,24 @@ The suite also unit-tests the pure helpers the C8-fix added to
   order is deterministic, thumb/page slots never collide, and every
   extension `extFromUrl()` can write is covered by the probe (review
   finding 2).
+
+## G3: listing-thumbnail unification (t_50b5ae3b)
+
+`thumb_policy_test.cpp` proves the pure listing-thumbnail policy
+(`include/thumb_policy.hpp` / `source/thumb_policy.cpp`) that the RichMenu
+icon gate now consumes (docs/feature_design_v2.md section 2). Cache keying:
+the shared "1t" slot base rule (never colliding with reader-page slots), the
+per-site cache dirs (one source of truth shared with `site::siteDir`), the
+extension selection via `extFromUrl` (double extensions, `.jpeg` alias,
+query strings, casing, `.webp` fallback), and the probe/downloader agreement
+(the path the downloader writes is exactly the path `findCachedPath` probes,
+and every written extension is a probe target). Fallback decisions:
+eligibility mirrors the adapter `thumbnailUrl()` capability per site (e-hentai
+thumb-URL rows and page-1 chain rows; nhentai v2 path plus the legacy scheme
+with the UNSUPPORTED guard), ineligible rows are TEXT_ONLY (zero requests,
+the graceful text fallback), the stale-cache-for-ineligible-row edge is
+covered, and fixture-parity checks prove every row the shipping parsers emit
+(lo-fi search + nh v2 search fixtures) is eligible for the async fill path.
 
 ## D2: dialog layout geometry (t_b474c6f7) + E2 margins (t_799bba28)
 

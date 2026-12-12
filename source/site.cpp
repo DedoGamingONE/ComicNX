@@ -30,6 +30,7 @@
 #include "site_eh.hpp"
 #include "web.hpp"
 #include "search_path.hpp"
+#include "thumb_policy.hpp"
 #include "fs.hpp"
 #include "comicnx.hpp"
 
@@ -46,7 +47,10 @@
 namespace site {
 
 const char* siteName(SiteId id) { return id == SITE_EHENTAI ? "e-hentai" : "nhentai"; }
-const char* siteDir(SiteId id)  { return id == SITE_EHENTAI ? "ehentai" : "nhentai"; }
+// G3 (t_50b5ae3b): the cache-dir segment mapping moved to the pure,
+// host-tested thumbpolicy module (single source of truth for cache keying;
+// pinned by tests/thumb_policy_test.cpp). Values are unchanged.
+const char* siteDir(SiteId id)  { return thumbpolicy::siteCacheDirName((int)id); }
 
 namespace {
 

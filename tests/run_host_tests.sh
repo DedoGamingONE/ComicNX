@@ -7,6 +7,8 @@
 #   - text_fit_test:      header/status text-fit guarantees over the longest
 #                         real strings (t_799bba28)
 #   - site_eh_test:       E-Hentai lo-fi parser (t_45863e40 / C8-fix)
+#   - thumb_policy_test:  G3 listing-thumb cache keying + eligibility /
+#                         fallback decisions (t_50b5ae3b)
 # Needs only a host C++17 compiler. Exits non-zero if any suite fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -56,6 +58,12 @@ echo "== site_eh parser suite (t_45863e40) =="
 "$CXX" -std=c++17 -Wall -Iinclude -Itests/host_stub \
     tests/site_eh_test.cpp source/site_eh.cpp -o "$bindir/site_eh_test"
 "$bindir/site_eh_test" tests/fixtures || rc=$?
+
+echo "== thumb policy: listing-thumb keying + eligibility (t_50b5ae3b) =="
+"$CXX" -std=c++17 -Wall -Iinclude -Itests/host_stub \
+    tests/thumb_policy_test.cpp source/thumb_policy.cpp source/site_eh.cpp source/search_path.cpp \
+    -o "$bindir/thumb_policy_test"
+"$bindir/thumb_policy_test" tests/fixtures || rc=$?
 
 echo "== text fit bridge suite: real renderer metric path (t_63fd27a8) =="
 # Builds the vendored real chain (pinned FreeType/SDL2 + Plutonium's real
