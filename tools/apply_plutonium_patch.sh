@@ -12,9 +12,9 @@
 #     patched Plutonium headers, e.g. pu/ui/ui_DialogLayout.hpp)
 #
 # Idempotent: detects an already-applied patch via its marker comment. A tree
-# carrying an OLDER revision of the patch (the D2-era marker without the
-# current E2 marker) is reset to the pinned submodule state before the current
-# patch is applied, so upgrades can never mix patch revisions.
+# carrying an OLDER revision of the patch (an E2-era or D2-era marker without
+# the current G4-rework marker) is reset to the pinned submodule state before
+# the current patch is applied, so upgrades can never mix patch revisions.
 # Line endings: the patch is a git diff of CRLF blobs (i/crlf), so it applies
 # as-is to CRLF checkouts; --ignore-space-at-eol covers LF checkouts. git
 # apply needs the patch path ABSOLUTE because `git -C Plutonium` changes the
@@ -25,8 +25,9 @@ repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 repo_root_native="$(cd "$(dirname "$0")/.." && pwd -W 2>/dev/null || pwd)"
 cd "$repo_root"
 
-marker_current="comicnx-e2-patch"
-marker_stale="comicnx-d2-patch"
+marker_current="comicnx-g4rework-patch"
+marker_stale_e2="comicnx-e2-patch"
+marker_stale_d2="comicnx-d2-patch"
 target="Plutonium/Plutonium/source/pu/ui/ui_Dialog.cpp"
 patch_file="patches/plutonium-dialog-surface-size.patch"
 patch_native="$repo_root_native/$patch_file"
@@ -48,8 +49,10 @@ fi
 
 # E2 (t_799bba28): reset files touched by an older patch revision so the
 # current one applies to the pristine pinned state (re-applying over a
-# patched tree would fail or mix geometries).
-if grep -q "$marker_stale" "$target"; then
+# patched tree would fail or mix geometries). G4 rework (t_cee55378): the
+# current revision is marked comicnx-g4rework-patch; an E2-era or D2-era
+# tree is stale and gets reset the same way.
+if grep -q "$marker_stale_e2" "$target" || grep -q "$marker_stale_d2" "$target"; then
     echo "stale patch revision detected; resetting Plutonium submodule files..."
     if git -C Plutonium rev-parse --git-dir >/dev/null 2>&1; then
         git -C Plutonium checkout -- \

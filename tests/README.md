@@ -9,10 +9,10 @@ tested paths — the exact code that ships on the Switch):
 | `persist_test` | 99 | G1 shared persistence layer (t_0e256f48): envelope parse/serialize against byte fixtures, schema-validation violations, corruption-policy decision table, ts ordering, dedupe/insert/cap rules; + rework (t_6dfad69f): fault-injected commit failure-path proof (failed rename never overwrites the target, failed .bad backup never loses the original) |
 | `history_test` | 65 | G1 read-history store (t_0e256f48): record shape (deterministic serialization, replay-field omission, tolerant parse), (site, id) dedupe, insert/move/cap record flow, row-age label, reopen rebuild, composition with the shared envelope |
 | `search_path_test` | 128 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse; + G4 hide-AI (t_509ca024): the f_search -ai_generated exclusion builder and the name/tag-id filter predicates |
-| `app_settings_test` | 59 | G4 settings store (t_509ca024): the pure settings.json document - default document, round-trip, unknown-key preservation, corruption policy, non-bool normalization, dirty-flag semantics |
+| `app_settings_test` | 86 | G4 settings store (t_509ca024, rework t_cee55378): the settings document composed with the shared persist envelope - default document, envelope round-trip, first-run materialization, unknown-key preservation, corruption policy (legacy top-level KV -> CORRUPT -> .bad.1 backup-first -> envelope rewrite), non-bool normalization, dirty-flag semantics |
 | `net_queue_test` | 44 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
 | `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |
-| `test_dialog_layout` | 266 | D2+E2 dialog geometry: 1280x720 containment, real side margins, one-line button row (see below) |
+| `test_dialog_layout` | 333 | D2+E2 dialog geometry: 1280x720 containment, real side margins, button-row wrapping + G4 height-pass hint-bar clearance proof (see below) |
 | `text_fit_test` | 1586 | E2 header/status text fit: width/word-boundary/marker-floor guarantees over the longest real strings (see below); + F1 composed-line phase-bracket survival (t_8ab9a1fa, see below); + F1-rework pinned-real-TTF witness (t_356250aa) consuming the committed fixture with sha256 pins (t_d020d8f1) — retained as the UPPER-BOUND half of the contract (t_63fd27a8) |
 | `text_fit_bridge_test` | 108 | F1 gate correction (t_63fd27a8): the same pinned-TTF witness corpus MEASURED THROUGH THE REAL RENDERER METRIC BRIDGE (real Plutonium `pu::ttf::Font` + its vendored SDL2_ttf layer + pinned FreeType/SDL2 builds on the pinned font binaries) — see below |
 
@@ -45,7 +45,7 @@ g++ -std=c++17 -Wall -I include -I tests/host_stub \
 ./build/net_queue_test
 
 g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub \
-    tests/app_settings_test.cpp source/app_settings.cpp -o build/app_settings_test
+    tests/app_settings_test.cpp source/app_settings.cpp source/persist.cpp -o build/app_settings_test
 ./build/app_settings_test
 
 g++ -std=c++17 -Wall -Wextra -I include \
@@ -105,7 +105,7 @@ The suite also unit-tests the pure helpers the C8-fix added to
   extension `extFromUrl()` can write is covered by the probe (review
   finding 2).
 
-## D2: dialog layout geometry (t_b474c6f7) + E2 margins (t_799bba28)
+## D2: dialog layout geometry (t_b474c6f7) + E2 margins (t_799bba28) + G4 height pass (t_cee55378)
 
 `test_dialog_layout.cpp` proves the Category-modal fix with coordinates: it
 includes the exact pure computation that ships on-device
@@ -121,14 +121,30 @@ constants demonstrably violated 1280x720 (root cause).
 The E2 extension (card `t_799bba28`, owner report: "the options menu is
 also quite big") proves the `comicnx-e2-patch` revision on the longest real
 strings: every real dialog keeps the shipping `DefaultMinSideMargin` (64 px)
-to both surface edges; the Category modal's full button row — including the
-longest real button label `popular-toggle` — sits on ONE line inside the
-width cap (comfort pass); a 5x-longest-label stress dialog exercises the
-wrap safety net when the text alone exceeds the cap; and the longest real
-ERROR status string, fitted through the shipped header band, stays marked
-and inside the logo-clear band. The pre-E2 cases run with
-`min_side_margin = 0` (the D2-era bare clamp), so their geometry — and
-their original 123 checks — are unchanged by the E2 patch.
+to both surface edges; the Category modal's button row (including its
+longest real button label `popular-toggle`) stays inside the width cap
+(the comfort pass shrinks the spacing; the row wrapped to two lines when
+G1 added `history` and to three when the G4 rework added `hide-ai-toggle`);
+a 5x-longest-label stress dialog exercises the wrap safety net when the
+text alone exceeds the cap; and the longest real ERROR status string,
+fitted through the shipped header band, stays marked and inside the
+logo-clear band. The pre-E2 cases run with `min_side_margin = 0` (the
+D2-era bare clamp), so their geometry is unchanged by the E2 patch.
+
+The G4 rework extension (card `t_cee55378`, merged 7-option Category
+modal) proves the `comicnx-g4rework-patch` revision: the
+`Metrics::hint_bar_reserve` field (the patched Dialog constructor sets
+`DefaultHintBarReserve = 44`, the footer hint bar band) bounds a CENTERED
+dialog's height at surface_height - 2*reserve, and when the computed
+height would violate that budget the four VERTICAL spacing metrics shrink
+proportionally (horizontal packing, the wrap rule and the row count are
+untouched). The merged modal wraps to THREE rows under the conservative
+bounds and its pre-rework 690 px height put the bottom edge 29 px into
+the hint bar zone; case 5 proves the shipping geometry clears the bar
+(bottom 675 <= 676), that reserve = 0 reproduces the pre-rework geometry,
+and that a dialog already inside the reservation is left pixel-identical.
+The base harness mirrors the shipping constructor (reserve 44); the E2
+pins expect three rows.
 
 ## E2: header/status text fit (t_799bba28)
 

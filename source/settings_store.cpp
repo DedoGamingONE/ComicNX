@@ -1,84 +1,50 @@
 // Device half of the settings store - see include/settings_store.hpp for
-// the contract (G4, card t_509ca024). Owns the settings.json FILE: read at
-// startup, written write-through on toggle, corrupt originals backed up as
-// settings.json.bad, commits atomic via tmp+rename. The pure document
-// semantics (parse, pinned keys, dirty flag) stay in app_settings.cpp, so
-// this file is thin I/O and the G0-documented swap point for the G1 shared
-// storage layer is exactly the commit path below.
+// the contract (G4, card t_509ca024; rework card t_cee55378: shared
+// persistence). settings.json is the shared {"schema":1,"items":[...]}
+// envelope and is owned end to end by the single G1 persist implementation
+// (persist::loadStore/commitStore, G0 design doc sections 1.1-1.3): the
+// file read, the .bad backup of a corrupt original, the atomic tmp+rename
+// commit and their failure semantics all live in source/persist.cpp. The
+// settings KV object ({"hide_ai_generated":false}, unknown keys preserved)
+// is that store's single item, and this module is the thin adapter between
+// the envelope items and the pure document - no file mechanics of its own.
 //
-// Device-only (libnx FILE I/O via fs.hpp); not host-compiled. The document
-// behavior it relies on is pinned by tests/app_settings_test.cpp.
+// Device-only (the persist.hpp __SWITCH__ half); not host-compiled. The
+// document behavior it relies on is pinned by tests/app_settings_test.cpp,
+// which composes it with the shared envelope rules on the host.
 #include "settings_store.hpp"
+#include "persist.hpp"
 #include "comicnx.hpp"
-#include "fs.hpp"
 
 #include <stdio.h>
 #include <string>
+#include <vector>
 
 namespace settingsstore {
 
 namespace {
 
-    const char* kSettingsDir  = "sdmc:/switch/ComicNX";
-    const char* kSettingsPath = "sdmc:/switch/ComicNX/settings.json";
-    const char* kBadPath      = "sdmc:/switch/ComicNX/settings.json.bad";
-    const char* kTmpPath      = "sdmc:/switch/ComicNX/settings.json.tmp";
-
     // default-constructed: every pinned key at its default (off)
     appsettings::document g_doc;
-
-    bool readWholeFile(const std::string& path, std::string& out) {
-        FILE* f = fopen(path.c_str(), "rb");
-        if (!f)
-            return false;
-        char buf[4096];
-        size_t n;
-        while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
-            out.append(buf, n);
-        bool ok = (ferror(f) == 0);
-        fclose(f);
-        return ok;
-    }
-
-    // Atomic commit: write the tmp file, then rename() it over the target
-    // (same directory, so the rename is the atomic exchange point on sdmc).
-    // A rename failure falls back to the direct write fs::writeFile already
-    // performs; the fallback is logged-bad but never loses the setting for
-    // the running session (g_doc holds it either way).
-    bool commitAtomic(const std::string& bytes) {
-        fs::mkpath(kSettingsDir);
-        if (!fs::writeFile(kTmpPath, bytes))
-            return false;
-        if (rename(kTmpPath, kSettingsPath) == 0)
-            return true;
-        PRINTF("WARN: settings commit: rename failed, falling back to direct write\n");
-        bool ok = fs::writeFile(kSettingsPath, bytes);
-        remove(kTmpPath);
-        return ok;
-    }
 
 } // namespace
 
 void load() {
-    if (!fs::fileExists(kSettingsPath))
-        return; // first run: default document, nothing persisted yet
-    std::string bytes;
-    if (!readWholeFile(kSettingsPath, bytes)) {
-        // unreadable (I/O error): default document, no backup (no bytes to
-        // keep); the next successful commit recreates the file
-        PRINTF("WARN: settings.json unreadable; using defaults\n");
-        return;
-    }
-    if (!g_doc.load(bytes)) {
-        // corruption policy (G0 section 1.2): load EMPTY (document::load
-        // already reset to defaults) and keep the corrupt bytes as the .bad
-        // backup before the next commit rewrite. Writing the backup HERE is
-        // equivalent to deferring it to commit time (settings.json is not
-        // touched until then) and keeps the commit path a single atomic write.
-        if (fs::writeFile(kBadPath, bytes))
-            PRINTF("WARN: settings.json corrupt; loaded empty, backup kept at settings.json.bad\n");
-        else
-            PRINTF("WARN: settings.json corrupt; loaded empty (backup write failed)\n");
+    // The shared corruption policy (G0 section 1.2), applied by persist:
+    //  * OK: items[0] is the settings KV object - adopt it (unknown keys
+    //    included); the document only ever touches its pinned key;
+    //  * MISSING: first run - defaults, nothing committed yet (the next
+    //    commit materializes the envelope);
+    //  * CORRUPT: load EMPTY; persist retains the original bytes and
+    //    writes the <file>.bad.<n> backup before the next commitStore.
+    std::vector<std::string> items;
+    persist::loadState st = persist::loadStore(persist::STORE_SETTINGS, items);
+    if(st == persist::loadState::OK && !items.empty()) {
+        // parseEnvelope only hands out validated JSON objects, so this
+        // load cannot fail in practice; the defensive branch keeps the
+        // documented never-crash contract if that ever changes.
+        if(!g_doc.load(items[0]))
+            PRINTF("WARN: settings item unparsable; using defaults\n");
     }
 }
 
@@ -88,14 +54,19 @@ bool hideAiGenerated() {
 
 void setHideAiGenerated(bool value) {
     g_doc.setHideAiGenerated(value);
-    if (!g_doc.dirty())
+    if(!g_doc.dirty())
         return; // no commit owed (same value, stored as bool)
-    std::string bytes = g_doc.serialize();
-    if (commitAtomic(bytes))
-        PRINTF("INFO: settings committed: %s\n", bytes.c_str());
+    // Write-through: the document IS the single settings item, so the
+    // commit payload is exactly it; persist wraps it into the envelope,
+    // drains any pending .bad backup first, and commits atomically. A
+    // failed commit is logged, never fatal: the prior target stays
+    // byte-intact and the in-memory value still applies for this session.
+    std::vector<std::string> items;
+    items.push_back(g_doc.serialize());
+    if(persist::commitStore(persist::STORE_SETTINGS, items))
+        PRINTF("INFO: settings committed\n");
     else
-        PRINTF("WARN: settings commit FAILED (%s); value applies for this session only\n",
-               kSettingsPath);
+        PRINTF("WARN: settings commit FAILED; value applies for this session only\n");
 }
 
 } // namespace settingsstore

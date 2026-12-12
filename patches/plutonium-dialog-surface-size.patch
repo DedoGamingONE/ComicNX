@@ -57,10 +57,10 @@ index 424448a..b8702ff 100644
               * @brief Wrapper function that creates a Dialog with the specified parameters and shows it.
               * @param title The title of the Dialog.
 diff --git a/Plutonium/include/pu/ui/ui_Dialog.hpp b/Plutonium/include/pu/ui/ui_Dialog.hpp
-index cd37e8e..d2d3303 100644
+index cd37e8e..ff42e56 100644
 --- a/Plutonium/include/pu/ui/ui_Dialog.hpp
 +++ b/Plutonium/include/pu/ui/ui_Dialog.hpp
-@@ -53,6 +53,12 @@ namespace pu::ui {
+@@ -53,6 +53,21 @@ namespace pu::ui {
  
              static constexpr u32 DefaultIconMargin = 45;
  
@@ -70,23 +70,33 @@ index cd37e8e..d2d3303 100644
 +            // touch the 720p surface edges; see pu/ui/ui_DialogLayout.hpp.
 +            static constexpr s32 DefaultMinSideMargin = 64;
 +
++            // comicnx-g4rework-patch (ComicNX G4 rework, card t_cee55378):
++            // vertical clearance kept between a CENTERED dialog and the
++            // surface's top/bottom edges - the footer hint bar band (ComicNX
++            // source/ui/HintBar.cpp anchors a 44 px bar at the bottom). The
++            // height comfort pass in pu/ui/ui_DialogLayout.hpp shrinks the
++            // vertical spacing metrics when a many-option modal (the merged
++            // 7-entry Category menu) would otherwise cover the band.
++            static constexpr s32 DefaultHintBarReserve = 44;
++
              static constexpr u8 DefaultOverAlphaIncrementSteps = 12;
              static constexpr u8 DefaultFadeAlphaIncrementSteps = 18;
  
-@@ -100,6 +106,7 @@ namespace pu::ui {
+@@ -100,6 +115,8 @@ namespace pu::ui {
              u32 opt_bottom_margin;
              u8 max_screen_fade_alpha;
              u32 icon_margin;
 +            s32 min_side_margin; // comicnx-e2-patch: real margin kept to the surface's left/right edges
++            s32 hint_bar_reserve; // comicnx-g4rework-patch: centered-dialog clearance to the hint bar band
              Color dialog_clr;
              Color over_clr;
              u8 over_alpha_incr_steps;
 diff --git a/Plutonium/include/pu/ui/ui_DialogLayout.hpp b/Plutonium/include/pu/ui/ui_DialogLayout.hpp
 new file mode 100644
-index 0000000..129a438
+index 0000000..a71b5f4
 --- /dev/null
 +++ b/Plutonium/include/pu/ui/ui_DialogLayout.hpp
-@@ -0,0 +1,357 @@
+@@ -0,0 +1,445 @@
 +/**
 + * Plutonium library - ComicNX D2 patch (kanban card t_b474c6f7)
 + * @file ui_DialogLayout.hpp
@@ -132,6 +142,17 @@ index 0000000..129a438
 + *    the safety net for degenerate rows (text alone wider than the
 + *    dialog), whose behavior is unchanged.
 + *
++ * comicnx-g4rework-patch (ComicNX G4 rework, card t_cee55378) adds the
++ * vertical counterpart of the comfort pass: Metrics::hint_bar_reserve
++ * (the patched Dialog constructor sets DefaultHintBarReserve = 44, the
++ * footer hint bar band) bounds a CENTERED dialog's height at
++ * surface_height - 2*reserve, and when the computed height exceeds that
++ * budget (the 7-option Category modal wraps to three rows under the
++ * conservative bounds and would cover the band) the four VERTICAL spacing
++ * metrics shrink proportionally so the modal clears it. Horizontal
++ * packing, the wrap rule and the row count are untouched; reserve 0
++ * keeps the exact pre-rework behavior.
++ *
 + * This header must stay free of libnx/SDL/Plutonium dependencies (plain
 + * <cstdint>/<vector> only) so host tests can compile it standalone.
 + * Markers: comicnx-d2-patch, comicnx-e2-patch
@@ -175,6 +196,7 @@ index 0000000..129a438
 +        std::int32_t icon_max_height = -1;
 +        std::int32_t icon_margin = 0;
 +        std::int32_t min_side_margin = 0;  ///< comicnx-e2-patch: min px kept between the dialog and the surface's left/right edges (0 = the pre-E2 bare surface clamp)
++        std::int32_t hint_bar_reserve = 0; ///< comicnx-g4rework-patch: clearance (px) a CENTERED dialog keeps from the surface's top/bottom edges (the footer hint bar band); the height comfort pass shrinks the vertical spacing metrics when the computed height would violate it (0 = no reservation, the pre-rework behavior)
 +    };
 +
 +    /** An axis-aligned rectangle in surface coordinates. */
@@ -370,11 +392,74 @@ index 0000000..129a438
 +            }
 +        }
 +
++        // comicnx-g4rework-patch (ComicNX G4 rework, card t_cee55378):
++        // HEIGHT comfort pass - the vertical counterpart of the E2 width
++        // pass above. A vertically centered dialog's bottom edge is
++        // (surface_height + dialog_height) / 2, so honoring a
++        // hint_bar_reserve clearance at the top AND bottom bounds the
++        // height at surface_height - 2*hint_bar_reserve. The merged
++        // Category modal (7 options) wraps to THREE rows under the
++        // conservative bounds and its 690 px height would cover the 44 px
++        // footer hint bar (bottom 705 > 676). When the computed height
++        // exceeds that budget, shrink the four VERTICAL spacing metrics
++        // proportionally (floors keep every metric >= 1 px); horizontal
++        // packing is untouched, so the row COUNT is identical before and
++        // after. A non-positive budget (degenerate rows taller than the
++        // whole surface) skips the pass and keeps the pre-existing clamp.
++        const std::int32_t limit_x = dialog_width - fit_base_margin;
++        std::int32_t fit_top_margin    = m.title_top_margin;
++        std::int32_t fit_cnt_gap       = m.space_between_content_and_options;
++        std::int32_t fit_space_rows    = m.space_between_option_rows;
++        std::int32_t fit_bottom_margin = m.option_bottom_margin;
++        if((n > 0) && (m.hint_bar_reserve > 0)) {
++            // predict the rows with the horizontal-only wrap rule (the
++            // same inputs as the placement below, so the count matches)
++            std::int32_t pred_wraps = 0;
++            std::int32_t pred_x = fit_base_margin;
++            for(std::size_t i = 0; i < n; i++) {
++                if((i > 0) && ((pred_x + opt_widths[i]) > limit_x)) {
++                    pred_wraps++;
++                    pred_x = fit_base_margin;
++                }
++                pred_x += opt_widths[i] + fit_space_between;
++            }
++            const std::int32_t pred_rows = pred_wraps + 1;
++            const std::int64_t pred_height =
++                static_cast<std::int64_t>(opt_base_y)
++                + static_cast<std::int64_t>(pred_rows) * m.option_height
++                + static_cast<std::int64_t>(pred_rows - 1) * m.space_between_option_rows
++                + m.option_bottom_margin;
++            const std::int64_t height_cap =
++                static_cast<std::int64_t>(m.surface_height) - 2 * m.hint_bar_reserve;
++            // shrinkable = the four vertical spacing metrics; everything
++            // else (textures, option rows, a dominant icon column) is fixed
++            const std::int64_t shrinkable =
++                static_cast<std::int64_t>(m.title_top_margin)
++                + m.space_between_content_and_options
++                + static_cast<std::int64_t>(pred_rows - 1) * m.space_between_option_rows
++                + m.option_bottom_margin;
++            const std::int64_t fixed = pred_height - shrinkable;
++            if((height_cap - fixed) > 0 && (pred_height > height_cap) && (shrinkable > 0)) {
++                const double scale = static_cast<double>(height_cap - fixed)
++                                   / static_cast<double>(shrinkable);
++                if(scale < 1.0) {
++                    const std::int32_t f_top  = static_cast<std::int32_t>(static_cast<double>(m.title_top_margin) * scale);
++                    const std::int32_t f_gap  = static_cast<std::int32_t>(static_cast<double>(m.space_between_content_and_options) * scale);
++                    const std::int32_t f_rows = static_cast<std::int32_t>(static_cast<double>(m.space_between_option_rows) * scale);
++                    const std::int32_t f_btm  = static_cast<std::int32_t>(static_cast<double>(m.option_bottom_margin) * scale);
++                    fit_top_margin    = (f_top  > 1) ? f_top  : 1;
++                    fit_cnt_gap       = (f_gap  > 1) ? f_gap  : 1;
++                    fit_space_rows    = (f_rows > 1) ? f_rows : 1;
++                    fit_bottom_margin = (f_btm  > 1) ? f_btm  : 1;
++                }
++            }
++        }
++
 +        // Place options in dialog-relative coordinates with the unified wrap
 +        // rule; rows are counted here so dialog_height matches the drawn
 +        // rows exactly. The first option always anchors row one. Placement
-+        // uses the (possibly E2-scaled) spacing metrics.
-+        const std::int32_t limit_x = dialog_width - fit_base_margin;
++        // uses the (possibly E2-scaled horizontal, possibly g4-rework-scaled
++        // vertical) spacing metrics.
 +        std::vector<std::int32_t> rel_xs;
 +        std::vector<std::int32_t> rel_ys;
 +        rel_xs.reserve(n);
@@ -382,12 +467,19 @@ index 0000000..129a438
 +        std::int32_t wraps = 0;
 +        {
 +            std::int32_t rel_x = fit_base_margin;
-+            std::int32_t rel_y = opt_base_y;
++            std::int32_t rel_y = fit_top_margin + m.title_height + m.content_height + fit_cnt_gap;
++            if(m.has_icon) {
++                // the icon column rule (above) can anchor the options below it
++                const std::int32_t icon_column_height = icon_h + 2 * m.icon_margin;
++                if(icon_column_height > rel_y) {
++                    rel_y = icon_column_height;
++                }
++            }
 +            for(std::size_t i = 0; i < n; i++) {
 +                if((i > 0) && ((rel_x + opt_widths[i]) > limit_x)) {
 +                    wraps++;
 +                    rel_x = fit_base_margin;
-+                    rel_y += m.option_height + m.space_between_option_rows;
++                    rel_y += m.option_height + fit_space_rows;
 +                }
 +                rel_xs.push_back(rel_x);
 +                rel_ys.push_back(rel_y);
@@ -396,11 +488,17 @@ index 0000000..129a438
 +        }
 +        const std::int32_t rows = (n > 0) ? (wraps + 1) : 0;
 +
-+        std::int32_t dialog_height = opt_base_y;
-+        if(rows > 0) {
-+            dialog_height += rows * m.option_height + (rows - 1) * m.space_between_option_rows;
++        std::int32_t dialog_height = fit_top_margin + m.title_height + m.content_height + fit_cnt_gap;
++        if(m.has_icon) {
++            const std::int32_t icon_column_height = icon_h + 2 * m.icon_margin;
++            if(icon_column_height > dialog_height) {
++                dialog_height = icon_column_height;
++            }
 +        }
-+        dialog_height += m.option_bottom_margin;
++        if(rows > 0) {
++            dialog_height += rows * m.option_height + (rows - 1) * fit_space_rows;
++        }
++        dialog_height += fit_bottom_margin;
 +        r.options_fit_height = (dialog_height <= m.surface_height);
 +        if(dialog_height > m.surface_height) {
 +            dialog_height = m.surface_height;
@@ -445,7 +543,7 @@ index 0000000..129a438
 +} // namespace ui
 +} // namespace pu
 diff --git a/Plutonium/source/pu/ui/ui_Dialog.cpp b/Plutonium/source/pu/ui/ui_Dialog.cpp
-index 6dc4e71..4cd4316 100644
+index 6dc4e71..1ba471c 100644
 --- a/Plutonium/source/pu/ui/ui_Dialog.cpp
 +++ b/Plutonium/source/pu/ui/ui_Dialog.cpp
 @@ -1,6 +1,7 @@
@@ -456,15 +554,16 @@ index 6dc4e71..4cd4316 100644
  
  namespace pu::ui {
  
-@@ -56,6 +57,7 @@ namespace pu::ui {
+@@ -56,6 +57,8 @@ namespace pu::ui {
          this->opt_bottom_margin = DefaultOptionBottomMargin;
          this->max_screen_fade_alpha = DefaultMaxScreenFadeAlpha;
          this->icon_margin = DefaultIconMargin;
 +        this->min_side_margin = DefaultMinSideMargin; // comicnx-e2-patch
++        this->hint_bar_reserve = DefaultHintBarReserve; // comicnx-g4rework-patch
          this->dialog_clr = DefaultDialogColor;
          this->over_clr = DefaultOverColor;
          this->over_alpha_incr_steps = DefaultOverAlphaIncrementSteps;
-@@ -115,109 +117,69 @@ namespace pu::ui {
+@@ -115,109 +118,70 @@ namespace pu::ui {
              return 0;
          }
  
@@ -485,6 +584,7 @@ index 6dc4e71..4cd4316 100644
 +        metrics.surface_width = surface_w;
 +        metrics.surface_height = surface_h;
 +        metrics.min_side_margin = (s32)this->min_side_margin; // comicnx-e2-patch: real margin to the surface edges
++        metrics.hint_bar_reserve = (s32)this->hint_bar_reserve; // comicnx-g4rework-patch: centered-dialog clearance to the hint bar band
 +        metrics.title_width = render::GetTextureWidth(this->title_tex);
 +        metrics.title_height = render::GetTextureHeight(this->title_tex);
 +        metrics.content_width = render::GetTextureWidth(this->cnt_tex);
@@ -623,7 +723,7 @@ index 6dc4e71..4cd4316 100644
                  };
                  if(keys_down & HidNpadButton_AnyLeft) {
                      if(this->selected_opt_idx > 0) {
-@@ -255,30 +217,21 @@ namespace pu::ui {
+@@ -255,30 +219,21 @@ namespace pu::ui {
                      finish = true;
                  }
                  if(tch_state.count > 0) {
@@ -661,7 +761,7 @@ index 6dc4e71..4cd4316 100644
                  
                  const auto dialog_clr = MakeDialogColor(static_cast<u8>(initial_fade_alpha));
                  auto screen_fade_alpha = initial_fade_alpha;
-@@ -289,35 +242,26 @@ namespace pu::ui {
+@@ -289,35 +244,26 @@ namespace pu::ui {
                      screen_fade_alpha = this->max_screen_fade_alpha;
                  }
                  const Color screen_fade_clr = { 0, 0, 0, static_cast<u8>(screen_fade_alpha) };
@@ -711,7 +811,7 @@ index 6dc4e71..4cd4316 100644
  
                      if(this->selected_opt_idx == i) {
                          this->selected_opt_over_alpha_incr.Increment(this->selected_opt_over_alpha);
-@@ -326,21 +270,19 @@ namespace pu::ui {
+@@ -326,21 +272,19 @@ namespace pu::ui {
                          if(this->selected_opt_over_alpha < 0xFF) {
                              over_clr = MakeOverColor(static_cast<u8>(this->selected_opt_over_alpha));
                          }

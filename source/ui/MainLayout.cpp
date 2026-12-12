@@ -240,6 +240,17 @@ namespace ui {
             bool next = !settingsstore::hideAiGenerated();
             settingsstore::setHideAiGenerated(next);
             PRINTF("INFO: hide-ai-generated: %s\n", next ? "on" : "off");
+            // G4 rework (card t_cee55378): user-visible, truthful feedback -
+            // the toggle used to only log its state. The message names both
+            // mechanisms without claiming nhentai is server-filtered, and
+            // warns that nhentai pages can be shorter after the client-side
+            // filtering (documented behavior, not an error state).
+            mainApp->CreateShowDialog(
+                "hide-ai-toggle",
+                next
+                    ? "AI-generated comics are hidden.\ne-hentai: filtered server-side (-ai_generated).\nnhentai: filtered client-side (tag 145703); its pages can be shorter after filtering."
+                    : "AI-generated comics are shown again.",
+                {"OK"}, true);
             page = 1;
         } else if(opts == 4) {
             // Manual tag search (issue #5): the user types a tag name instead of

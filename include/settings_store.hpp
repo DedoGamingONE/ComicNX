@@ -2,13 +2,18 @@
 
 // G4 (hide-AI toggle, card t_509ca024): device half of the settings store.
 //
-// The pure document logic (parse, pinned keys, default off, dirty flag,
-// corruption policy shape) lives in app_settings.hpp and is host-tested;
-// this module owns the FILE: sdmc:/switch/ComicNX/settings.json (G0 design
-// doc section 1.3), the .bad backup of a corrupt document, and the atomic
-// tmp+rename commit. It is the documented swap point for the G1 shared
-// storage layer (persist::commit): when that lands, the file mechanics
-// move there and this module's callers keep the same three entry points.
+// The pure document logic (parse, pinned keys, default off, dirty flag)
+// lives in app_settings.hpp and is host-tested; the FILE is owned by the
+// shared G1 persistence layer (persist::loadStore/commitStore - G0 design
+// doc sections 1.1-1.3): settings.json is the common
+// {"schema":1,"items":[...]} envelope and the settings KV object
+// ({"hide_ai_generated":false}, unknown keys preserved) is that store's
+// single item. This module is the adapter between the two: it adopts
+// envelope items into the document at load time and hands the document
+// back as the single item at commit time. The corruption policy (the .bad
+// backup of a corrupt original, the atomic tmp+rename commit, the failure
+// semantics) is the SHARED one - proven on the host by tests/persist_test
+// .cpp and composed with the document by tests/app_settings_test.cpp.
 //
 // THREADING INVARIANT: UI-thread only. load() runs once from main's init()
 // before the netq worker starts; setHideAiGenerated() runs from the options
@@ -21,10 +26,11 @@
 
 namespace settingsstore {
 
-    // Reads settings.json into the store (call once at startup). A missing
-    // file leaves the default document (every pinned key off, nothing to
-    // commit yet); a corrupt file loads EMPTY and its bytes are kept as
-    // settings.json.bad before the next commit rewrite (G0 section 1.2).
+    // Reads settings.json through the shared persist layer (call once at
+    // startup). A missing file leaves the default document (every pinned
+    // key off, nothing to commit yet); a corrupt file loads EMPTY and its
+    // bytes are kept as a <file>.bad.<n> backup before the next commit
+    // rewrite (G0 section 1.2, the shared corruption policy).
     void load();
 
     // Current persisted value of hide_ai_generated (default off).
@@ -32,8 +38,9 @@ namespace settingsstore {
 
     // Sets hide_ai_generated and commits write-through when the document
     // is dirty (value changed or a non-bool member normalized). The commit
-    // is an atomic tmp+rename; a failed commit is logged, never fatal (the
-    // in-memory value still applies for this session).
+    // is the shared atomic tmp+rename path (persist::commitStore); a
+    // failed commit is logged, never fatal - persist keeps the prior target
+    // byte-intact and the in-memory value still applies for this session.
     void setHideAiGenerated(bool value);
 
 }

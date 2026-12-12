@@ -2,24 +2,24 @@
 
 // G4 (hide-AI toggle, card t_509ca024): pure half of the settings store.
 //
-// settings.json is the v2.0.0 settings file (G0 design doc section 1.3):
-// a simple KV object with a pinned key set, default off:
+// The settings item is the v2.0.0 settings payload (G0 design doc section
+// 1.3): a simple KV object with a pinned key set, default off:
 //
 //   { "hide_ai_generated": false }
 //
-// Unknown keys survive a load/commit round-trip untouched: the document
-// keeps the parsed object and only ever touches its own pinned key. This
-// is the G4-local implementation of the store G0 assigns to G4 (the
-// section 1.2 table lists G4 as writer AND reader of settings.json); when
-// the G1 shared storage layer (persist::commit) lands it subsumes this
-// module - the device-side read/write half lives in source/settings_store.
-// cpp and is the documented swap point.
+// It is the SINGLE item of the shared settings.json envelope (section 1.2:
+// {"schema":1,"items":[...]}, owned end to end by the G1 persist layer);
+// source/settings_store.cpp adapts envelope items to this document at load
+// time and back at commit time. Unknown keys survive a load/commit
+// round-trip untouched: the document keeps the parsed object and only ever
+// touches its own pinned key.
 //
-// Corruption policy (G0 section 1.2, shared-layer rules applied here):
-// load() returns false on a parse error or a non-object document and
-// leaves the document at its defaults (load EMPTY, never crash); keeping
-// the corrupt original bytes as a .bad backup before the next commit
-// rewrite is the device half's job (it owns the file).
+// Corruption policy (G0 section 1.2): load() returns false on a parse
+// error or a non-object document and leaves the document at its defaults
+// (load EMPTY, never crash). The envelope-level corruption handling (the
+// .bad backup of the corrupt original bytes before the next rewrite) is
+// the shared persist layer's job - it owns the file - and the composed
+// behavior is host-proven by tests/app_settings_test.cpp.
 //
 // Pure C++17 + vendored rapidjson, no libnx/swurl/Plutonium dependency:
 // host-compilable and covered by tests/app_settings_test.cpp.

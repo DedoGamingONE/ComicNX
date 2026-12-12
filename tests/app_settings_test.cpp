@@ -1,24 +1,36 @@
-// Host unit tests for the pure settings store (source/app_settings.cpp).
+// Host unit tests for the pure settings store (source/app_settings.cpp),
+// composed with the shared persistence envelope (source/persist.cpp).
 //
-// G4 (card t_509ca024): settings.json is the v2.0.0 settings file per the
-// G0 design doc section 1.3 - a simple KV object with a pinned key set,
-// default off, unknown keys surviving a load/commit round-trip untouched.
-// This suite pins: the default document, the round-trip, unknown-key
-// preservation, the corruption policy (load empty, never crash), the
-// non-bool normalization path, and the dirty-flag semantics the device
-// commit point relies on.
+// G4 (card t_509ca024; rework card t_cee55378): the settings item is the
+// v2.0.0 settings payload per the G0 design doc section 1.3 - a simple KV
+// object with a pinned key set, default off, unknown keys surviving a
+// load/commit round-trip untouched - and it is the SINGLE item of the
+// shared settings.json envelope (section 1.2) owned end to end by the G1
+// persist layer. This suite pins: the default document, the round-trip,
+// unknown-key preservation, the corruption policy (load empty, never
+// crash), the non-bool normalization path, the dirty-flag semantics the
+// device commit point relies on, and - against the EXACT shared envelope
+// rules (parseEnvelope/serializeEnvelope/classifyLoad) and the EXACT
+// device commit flow (commitStoreWithOps over an in-memory fs) - the
+// composed load/commit behavior: first-run materialization, the envelope
+// round-trip with unknown-key preservation, and the corrupt-file .bad
+// backup path.
 //
 // Build & run (host toolchain, from the repo root):
 //   g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub
-//       tests/app_settings_test.cpp source/app_settings.cpp
+//       tests/app_settings_test.cpp source/app_settings.cpp source/persist.cpp
 //       -o build/app_settings_test
 //   ./build/app_settings_test
 //
 // Exit code 0 = all checks passed.
 #include "app_settings.hpp"
+#include "persist.hpp"
+#include "persist_io.hpp"
 
 #include <cstdio>
+#include <map>
 #include <string>
+#include <vector>
 
 static int g_failures = 0;
 static int g_checks = 0;
@@ -27,6 +39,77 @@ static int g_checks = 0;
     g_checks++; \
     if (!(cond)) { g_failures++; printf("FAIL (%s:%d): ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } \
 } while (0)
+
+// -------------------------------------------------------------------
+// In-memory filesystem + commitOps binding for the composed load/commit
+// checks below (same pattern as tests/persist_test.cpp, minus the fault
+// injection: the commit failure-path contracts are pinned there).
+// -------------------------------------------------------------------
+static std::map<std::string, std::string> g_files;
+static std::vector<std::string> g_writes;
+
+static bool compMkpath(const std::string&) { return true; }
+static bool compWriteFile(const std::string& path, const std::string& bytes) {
+    g_writes.push_back(path);
+    g_files[path] = bytes;
+    return true;
+}
+static bool compFileExists(const std::string& path) {
+    return g_files.count(path) != 0;
+}
+static int compRename(const std::string& from, const std::string& to) {
+    auto it = g_files.find(from);
+    if (it == g_files.end()) return -1;
+    g_files[to] = it->second;
+    g_files.erase(it);
+    return 0;
+}
+static void compRemove(const std::string& path) { g_files.erase(path); }
+
+static const persist::commitOps kCompOps = {
+    compMkpath, compWriteFile, compFileExists, compRename, compRemove
+};
+
+static std::string settingsFile() {
+    return persist::storePath(persist::STORE_SETTINGS);
+}
+
+// The composed load: the decision flow source/settings_store.cpp's load()
+// runs through persist::loadStore (read -> parseEnvelope -> classifyLoad,
+// CORRUPT retaining the original for the .bad backup). On OK with items
+// the document adopts items[0]; on MISSING/CORRUPT it stays at its
+// defaults and `state` carries the pending backup event when applicable.
+static persist::loadState composedLoad(appsettings::document& doc,
+                                       persist::corruptState& state) {
+    std::string bytes;
+    bool fileOk = false;
+    std::map<std::string, std::string>::iterator it = g_files.find(settingsFile());
+    if (it != g_files.end()) { fileOk = true; bytes = it->second; }
+    persist::document pdoc;
+    bool parseOk = fileOk && persist::parseEnvelope(bytes, pdoc);
+    persist::loadState st = persist::classifyLoad(fileOk, parseOk);
+    if (st == persist::loadState::OK) {
+        if (!pdoc.items.empty())
+            doc.load(pdoc.items[0]);
+    } else if (st == persist::loadState::CORRUPT) {
+        if (!state.pending) {
+            state.pending = true;
+            state.originalBytes = bytes;
+        }
+    }
+    return st;
+}
+
+// The composed commit: the document becomes the single settings item and
+// runs through the EXACT device commit flow (persist::commitStoreWithOps,
+// the pure function device commitStore binds to the fs:: edge).
+static bool composedCommit(appsettings::document& doc, persist::corruptState& state) {
+    std::vector<std::string> items;
+    items.push_back(doc.serialize());
+    return persist::commitStoreWithOps(
+               persist::STORE_SETTINGS, items, state, kCompOps)
+           == persist::commitOutcome::OK;
+}
 
 int main() {
     using appsettings::document;
@@ -122,6 +205,98 @@ int main() {
         document reload2;
         CHECK(reload2.load(committed2), "toggle: second commit reloads");
         CHECK(!reload2.hideAiGenerated(), "toggle: OFF persists across the round-trip");
+    }
+
+    // ---- composed load/commit with the shared envelope ---------------------
+    // The device store is a thin adapter: the settings document IS the
+    // single item of the shared settings.json envelope. These checks run
+    // the EXACT shared rules and the EXACT device commit flow over the
+    // in-memory fs (see the helpers above).
+    {
+        g_files.clear();
+        g_writes.clear();
+        document d;
+        persist::corruptState state;
+
+        // first run: no file -> MISSING, defaults, nothing committed yet
+        CHECK(composedLoad(d, state) == persist::loadState::MISSING,
+              "composed: missing file loads MISSING");
+        CHECK(!d.hideAiGenerated(), "composed: missing file leaves the default (off)");
+        CHECK(!state.pending, "composed: missing file has no .bad backup event");
+
+        // toggle ON -> the write-through commit materializes the envelope
+        d.setHideAiGenerated(true);
+        CHECK(composedCommit(d, state), "composed: first commit succeeds");
+        CHECK(g_files.count(settingsFile()) == 1,
+              "composed: first commit writes settings.json");
+        persist::document pdoc;
+        CHECK(persist::parseEnvelope(g_files[settingsFile()], pdoc),
+              "composed: the file on disk is the shared envelope");
+        CHECK(pdoc.items.size() == 1,
+              "composed: the envelope carries exactly one settings item");
+        document reloaded;
+        CHECK(reloaded.load(pdoc.items[0]),
+              "composed: the item is a parsable KV object");
+        CHECK(reloaded.hideAiGenerated(),
+              "composed: ON persists across the composed round-trip");
+        CHECK(!reloaded.dirty(), "composed: a fresh load is clean");
+
+        // unknown keys survive a FULL composed cycle (load -> toggle ->
+        // envelope commit -> reload)
+        document u;
+        CHECK(u.load("{\"hide_ai_generated\":false,\"future_key\":{\"a\":[1,2]}}"),
+              "composed: unknown-key item parses");
+        u.setHideAiGenerated(true);
+        CHECK(composedCommit(u, state), "composed: unknown-key commit succeeds");
+        CHECK(persist::parseEnvelope(g_files[settingsFile()], pdoc),
+              "composed: unknown-key commit rewrites the envelope");
+        document u2;
+        CHECK(u2.load(pdoc.items[0]), "composed: unknown-key item reloads");
+        CHECK(u2.hideAiGenerated(),
+              "composed: unknown-key cycle: the pinned value updated");
+        CHECK(u2.serialize().find("\"future_key\":{\"a\":[1,2]}") != std::string::npos,
+              "composed: unknown-key cycle: extra member preserved (got %s)",
+              u2.serialize().c_str());
+    }
+
+    // ---- composed corruption: legacy top-level KV -> .bad.1 backup ---------
+    {
+        g_files.clear();
+        g_writes.clear();
+        // exactly what the pre-rework G4 wrote: the KV object as the whole
+        // file (no envelope) - a schema violation for the shared loader
+        const std::string legacy = "{\"hide_ai_generated\":true}";
+        g_files[settingsFile()] = legacy;
+        document d;
+        persist::corruptState state;
+
+        CHECK(composedLoad(d, state) == persist::loadState::CORRUPT,
+              "composed-corrupt: non-envelope file classifies CORRUPT");
+        CHECK(!d.hideAiGenerated(), "composed-corrupt: loads EMPTY (default off)");
+        CHECK(state.pending && state.originalBytes == legacy,
+              "composed-corrupt: the original bytes are retained for the .bad backup");
+
+        // the first commit drains the backup FIRST, then rewrites
+        d.setHideAiGenerated(true);
+        CHECK(composedCommit(d, state),
+              "composed-corrupt: commit after recovery succeeds");
+        CHECK(!state.pending,
+              "composed-corrupt: the event clears after a successful backup");
+        const std::string bad1 = settingsFile() + ".bad.1";
+        CHECK(g_writes.size() >= 2 && g_writes[0] == bad1,
+              "composed-corrupt: the .bad backup is written before the rewrite");
+        CHECK(g_files.count(bad1) == 1 && g_files[bad1] == legacy,
+              "composed-corrupt: the backup holds the original bytes verbatim");
+        persist::document pdoc;
+        CHECK(persist::parseEnvelope(g_files[settingsFile()], pdoc),
+              "composed-corrupt: the rewritten file is the shared envelope");
+        CHECK(pdoc.items.size() == 1,
+              "composed-corrupt: the rewritten envelope carries one item");
+        document reloaded;
+        CHECK(reloaded.load(pdoc.items[0]),
+              "composed-corrupt: the rewritten item parses");
+        CHECK(reloaded.hideAiGenerated(),
+              "composed-corrupt: the setting survives the corruption event");
     }
 
     printf("%s: %d checks, %d failures\n",
