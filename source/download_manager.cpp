@@ -7,6 +7,7 @@
 #include "comicnx.hpp"
 #include "fs.hpp"
 #include "net_queue.hpp"
+#include "persist.hpp"
 #include "site.hpp"
 #include "web.hpp"
 
@@ -18,7 +19,6 @@
 namespace dlmgr {
 namespace {
 
-    const char *MANIFEST_PATH = "sdmc:/switch/ComicNX/downloads.json";
     const char *STORAGE_ROOT = "sdmc:/switch/ComicNX/";
 
     downloads::Scheduler g_sched;
@@ -40,63 +40,42 @@ namespace {
 
     long long nowTs() { return (long long)time(nullptr); }
 
-    // Read the whole manifest file; false when absent/unreadable.
-    bool readFileAll(const std::string &path, std::string &out) {
-        FILE *f = fopen(path.c_str(), "rb");
-        if(!f) return false;
-        char buf[4096];
-        size_t n;
-        while((n = fread(buf, 1, sizeof(buf), f)) > 0) out.append(buf, n);
-        fclose(f);
-        return true;
-    }
-
-    // Storage corruption policy (spec section 1.2): the corrupt bytes are
-    // kept as <file>.bad.<n> (first free n, 1..9) BEFORE the next commit
-    // rewrite; the manifest itself then loads EMPTY.
-    void backupCorruptManifest() {
-        for(int n = 1; n <= 9; n++) {
-            std::string bad = std::string(MANIFEST_PATH) + ".bad." + std::to_string(n);
-            if(!fs::fileExists(bad)) {
-                if(fs::renameFile(MANIFEST_PATH, bad)) {
-                    PRINTF("WARN: downloads.json corrupt - kept as %s\n", bad.c_str());
-                }
-                return;
-            }
-        }
-        PRINTF("WARN: downloads.json corrupt and all .bad backups exist - loading empty\n");
-    }
-
+    // G0 (spec section 1) + rework (card t_5641a061): the manifest file
+    // goes through the SHARED persistence layer (persist::loadStore /
+    // persist::commitStore, STORE_DOWNLOADS) - the envelope, the schema/
+    // corruption policy (a corrupt original is kept as downloads.json.bad.<n>
+    // before the rewrite) and the atomic tmp+rename commit are the shared
+    // implementation every store uses. This module owns only the item
+    // schema (downloads::itemToJson/itemFromJson), schema and note field
+    // included. loadStore already applies the newest-first normalize.
     void loadManifest() {
-        std::string json;
+        std::vector<std::string> rawItems;
+        persist::loadState st = persist::loadStore(persist::STORE_DOWNLOADS, rawItems);
         std::vector<downloads::Item> items;
-        if(readFileAll(MANIFEST_PATH, json)) {
-            if(!downloads::parseManifestJson(json, items)) {
-                PRINTF("WARN: downloads.json failed schema validation - loading empty\n");
-                backupCorruptManifest();
-                items.clear();
-            }
+        for(size_t i = 0; i < rawItems.size(); i++) {
+            downloads::Item it;
+            if(downloads::itemFromJson(rawItems[i], it))
+                items.push_back(it);
+            else
+                PRINTF("WARN: downloads.json: skipping an unusable item row\n");
         }
         g_sched.setItems(items);
-        PRINTF("INFO: download manifest loaded: %d item(s)\n", (int)items.size());
+        PRINTF("INFO: download manifest loaded: %d item(s) (load state %d)\n",
+               (int)items.size(), (int)st);
     }
 
-    // Atomic commit: write X.tmp, rename over X (spec section 1.2 commit
-    // policy). Called on manifest CHANGE points only (item add/remove/
-    // resume/pause, a page count learned, a pause-after-retries) - never
-    // per completed page.
+    // Commit the manifest through the shared layer (the corrupt-original
+    // .bad backup goes first when one is pending, then the atomic tmp+
+    // rename; a failed commit keeps the in-memory state for the session).
+    // Called on manifest CHANGE points only (item add/remove/resume/pause,
+    // a settled page count, a pause-after-retries) - never per page.
     void commitManifest() {
-        fs::mkpath(STORAGE_ROOT);
-        std::string tmp = std::string(MANIFEST_PATH) + ".tmp";
-        std::string json = downloads::serializeManifestJson(g_sched.items());
-        if(!fs::writeFile(tmp, json)) {
-            PRINTF("ERROR: download manifest commit: write failed (%s)\n", tmp.c_str());
-            return;
-        }
-        if(!fs::renameFile(tmp, MANIFEST_PATH)) {
-            PRINTF("ERROR: download manifest commit: rename failed\n");
-            fs::deleteFile(tmp);
-        }
+        std::vector<std::string> itemStrings;
+        itemStrings.reserve(g_sched.items().size());
+        for(size_t i = 0; i < g_sched.items().size(); i++)
+            itemStrings.push_back(downloads::itemToJson(g_sched.items()[i]));
+        if(!persist::commitStore(persist::STORE_DOWNLOADS, itemStrings))
+            PRINTF("WARN: download manifest commit failed (the state stays in memory for this session)\n");
     }
 
     // Rebuild the model::comic a manifest item resolves through (the

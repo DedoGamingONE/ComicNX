@@ -92,82 +92,59 @@ namespace downloads {
     }
 
     // ---------------------------------------------------------------------
-    // JSON envelope
+    // Item JSON schema (the envelope itself is the shared persist layer's:
+    // rework card t_5641a061 - the device half loads/commits through
+    // persist::loadStore/commitStore, STORE_DOWNLOADS)
     // ---------------------------------------------------------------------
-    bool parseManifestJson(const std::string &json, std::vector<Item> &out) {
-        out.clear();
-        if(json.empty()) return false;
+    bool itemFromJson(const std::string &itemJson, Item &out) {
+        out = Item(); // a failed parse must leave no partial row behind
+        if(itemJson.empty()) return false;
         Document d;
-        d.Parse(json.c_str());
+        // length-explicit parse (the persist layer's rule): embedded NULs
+        // cannot truncate the document
+        d.Parse(itemJson.c_str(), itemJson.size());
         if(d.HasParseError()) return false;
         if(!d.IsObject()) return false;
-        // schema: integer == 1 only (spec section 1.2: missing, non-integer
-        // or greater-than-1 all load as EMPTY + DIRTY)
-        const Value *schema = member(d, "schema");
-        if(schema == nullptr) return false;
-        if(!schema->IsInt() && !schema->IsUint() && !schema->IsInt64() && !schema->IsUint64())
-            return false;
-        long long schemaVal = 0;
-        if(!getInt64(d, "schema", schemaVal)) return false;
-        if(schemaVal != 1) return false;
-        // items: a present array (a missing/non-array items member is a
-        // schema violation, not an empty manifest)
-        const Value *items = member(d, "items");
-        if(items == nullptr || !items->IsArray()) return false;
-        for(SizeType i = 0; i < items->Size(); i++) {
-            const Value &v = (*items)[i];
-            if(!v.IsObject()) continue; // tolerate non-object rows
-            Item it;
-            std::string mediaId;
-            if(!getStr(v, "site", it.site) || it.site.empty()) continue; // no key, no row
-            if(!getId(v, "id", it.id)) continue;
-            getStrOrNull(v, "token", it.token);
-            getStrOrNull(v, "media_id", mediaId);
-            it.mediaId = mediaId;
-            getStr(v, "title", it.title);
-            getNonNegInt(v, "pages", it.pages);
-            std::string state;
-            if(getStr(v, "state", state))
-                it.state = (state == "paused") ? "paused" : "active";
-            getInt64(v, "ts", it.ts);
-            getStr(v, "note", it.note);
-            out.push_back(it);
-        }
-        // newest-first normalization (spec section 1.2: loads keep stored
-        // order after the first normalize - a stable sort by ts desc)
-        std::stable_sort(out.begin(), out.end(), [](const Item &a, const Item &b) {
-            return a.ts > b.ts;
-        });
+        Item it;
+        std::string mediaId;
+        if(!getStr(d, "site", it.site) || it.site.empty()) return false; // no key, no row
+        if(!getId(d, "id", it.id)) return false;
+        getStrOrNull(d, "token", it.token);
+        getStrOrNull(d, "media_id", mediaId);
+        it.mediaId = mediaId;
+        getStr(d, "title", it.title);
+        getNonNegInt(d, "pages", it.pages);
+        std::string state;
+        if(getStr(d, "state", state))
+            it.state = (state == "paused") ? "paused" : "active";
+        getInt64(d, "ts", it.ts);
+        getStr(d, "note", it.note);
+        out = it;
         return true;
     }
 
-    std::string serializeManifestJson(const std::vector<Item> &items) {
-        std::string out = "{\"schema\":1,\"items\":[";
-        for(size_t i = 0; i < items.size(); i++) {
-            const Item &it = items[i];
-            if(i) out += ',';
-            out += "{\"site\":";
-            appendEscaped(out, it.site);
-            out += ",\"id\":";
-            appendEscaped(out, it.id);
-            // replay fields: null when empty (the spec example's shape)
-            out += ",\"token\":";
-            if(it.token.empty()) out += "null"; else appendEscaped(out, it.token);
-            out += ",\"media_id\":";
-            if(it.mediaId.empty()) out += "null"; else appendEscaped(out, it.mediaId);
-            out += ",\"title\":";
-            appendEscaped(out, it.title);
-            out += ",\"pages\":";
-            out += std::to_string(it.pages);
-            out += ",\"state\":";
-            appendEscaped(out, it.state);
-            out += ",\"ts\":";
-            out += std::to_string(it.ts);
-            out += ",\"note\":";
-            appendEscaped(out, it.note);
-            out += "}";
-        }
-        out += "]}";
+    std::string itemToJson(const Item &it) {
+        std::string out = "{";
+        out += "\"site\":";
+        appendEscaped(out, it.site);
+        out += ",\"id\":";
+        appendEscaped(out, it.id);
+        // replay fields: null when empty (the spec example's shape)
+        out += ",\"token\":";
+        if(it.token.empty()) out += "null"; else appendEscaped(out, it.token);
+        out += ",\"media_id\":";
+        if(it.mediaId.empty()) out += "null"; else appendEscaped(out, it.mediaId);
+        out += ",\"title\":";
+        appendEscaped(out, it.title);
+        out += ",\"pages\":";
+        out += std::to_string(it.pages);
+        out += ",\"state\":";
+        appendEscaped(out, it.state);
+        out += ",\"ts\":";
+        out += std::to_string(it.ts);
+        out += ",\"note\":";
+        appendEscaped(out, it.note);
+        out += "}";
         return out;
     }
 

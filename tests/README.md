@@ -6,7 +6,7 @@ tested paths — the exact code that ships on the Switch):
 | suite | checks | covers |
 |---|---|---|
 | `site_eh_test` | 533 | E-Hentai lo-fi parser + C8-fix pacing/cache helpers |
-| `download_test` | 134 | G5 download manager pure logic (t_41a1cfee): manifest JSON schema + envelope rules, newest-first ops, cache-slot probing, scheduler state machine (single-flight, 8-job queue cap, retry-once-then-pause, learned page counts, end-of-gallery detection), resume/replay across a simulated launch |
+| `download_test` | 160 | G5 download manager pure logic (`t_41a1cfee` + rework `t_5641a061`): item JSON schema, shared-persist composition (envelope round-trip, corruption decision table, newest-first ordering, legacy migration), newest-first ops, cache-slot probing, scheduler state machine (single-flight, 8-job queue cap, retry-once-then-pause, learned lower bounds + end-of-gallery proof, unknown-count continuation past the high-water mark), resume/replay across a simulated launch, cache-only open decision |
 | `persist_test` | 71 | G1 shared persistence layer (t_0e256f48): envelope parse/serialize against byte fixtures, schema-validation violations, corruption-policy decision table, ts ordering, dedupe/insert/cap rules |
 | `history_test` | 64 | G1 read-history store (t_0e256f48): record shape (deterministic serialization, replay-field omission, tolerant parse), (site, id) dedupe, insert/move/cap record flow, row-age label, reopen rebuild, composition with the shared envelope |
 | `search_path_test` | 87 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse |
@@ -33,6 +33,11 @@ g++ -std=c++17 -Wall -Wextra -I include \
 g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub \
     tests/history_test.cpp source/history.cpp source/persist.cpp -o build/history_test
 ./build/history_test tests/fixtures
+
+g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub \
+    tests/download_test.cpp source/download.cpp source/site_eh.cpp \
+    source/persist.cpp -o build/download_test
+./build/download_test
 
 g++ -std=c++17 -Wall -I include -I tests/host_stub \
     tests/search_path_test.cpp source/search_path.cpp source/site_eh.cpp \

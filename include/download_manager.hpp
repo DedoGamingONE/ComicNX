@@ -23,9 +23,11 @@ namespace dlmgr {
     // Startup: create the storage root if needed and load the manifest
     // (resume = desired-state replay: the loaded items drive the scheduler;
     // cached pages are probed and skipped by plan(), never re-fetched).
-    // Any FS/parse problem degrades to an EMPTY manifest (the storage
-    // corruption policy: the corrupt bytes are kept as downloads.json.bad.<n>
-    // before the next commit rewrite). Call once from MainApplication::OnLoad.
+    // The manifest file is owned by the SHARED persistence layer
+    // (persist::loadStore, STORE_DOWNLOADS): any FS/parse problem degrades
+    // to an EMPTY manifest and the shared corruption policy keeps a corrupt
+    // original as downloads.json.bad.<n> before the next commit rewrite.
+    // Call once from MainApplication::OnLoad.
     void init();
 
     // Per-frame pump (UI thread): applies completed DL_PAGE results,

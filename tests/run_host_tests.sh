@@ -61,9 +61,9 @@ echo "== site_eh parser suite (t_45863e40) =="
     tests/site_eh_test.cpp source/site_eh.cpp -o "$bindir/site_eh_test"
 "$bindir/site_eh_test" tests/fixtures || rc=$?
 
-echo "== download manager pure logic (t_41a1cfee) =="
+echo "== download manager pure logic (t_41a1cfee + rework t_5641a061) =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude -Itests/host_stub \
-    tests/download_test.cpp source/download.cpp source/site_eh.cpp -o "$bindir/download_test"
+    tests/download_test.cpp source/download.cpp source/site_eh.cpp source/persist.cpp -o "$bindir/download_test"
 "$bindir/download_test" || rc=$?
 
 echo "== shared persistence layer (t_0e256f48) =="

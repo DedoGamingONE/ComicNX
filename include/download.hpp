@@ -63,22 +63,28 @@ namespace downloads {
     };
 
     // ---------------------------------------------------------------------
-    // JSON envelope (spec section 1.2: {"schema": 1, "items": [...]})
+    // Item JSON schema (spec section 1.3 item shape)
     // ---------------------------------------------------------------------
-    // Parse the downloads.json bytes into items (newest-first: a stable
-    // sort by ts desc is applied, spec section 1.2). Returns false on ANY
-    // schema violation (missing/non-integer/>1 schema, non-object envelope,
-    // parse error) leaving `out` EMPTY - the caller applies the storage
-    // corruption policy (EMPTY load + .bad backup before the next commit
-    // rewrite). Item-level tolerance: an item with no usable site+id key
-    // is skipped; unknown fields are ignored; token/media_id accept null;
-    // an unknown state string loads as "active".
-    bool parseManifestJson(const std::string &json, std::vector<Item> &out);
-
-    // Serialize items (given order preserved - callers keep newest-first)
-    // into the envelope. Deterministic field order; token/media_id are
-    // written as null when empty, note always written (possibly empty).
-    std::string serializeManifestJson(const std::vector<Item> &items);
+    // G0 (spec section 1) + rework (card t_5641a061): the ENVELOPE, the
+    // corruption policy and the commit mechanics belong to the shared
+    // persist layer - the device half of this module loads/commits through
+    // persist::loadStore(persist::STORE_DOWNLOADS, ...) /
+    // persist::commitStore(...) like every other store. This module owns
+    // only the ITEM schema: one row = one opaque JSON object string (the
+    // persist layer's item contract, the same shape history's entryToJson
+    // uses), schema and note field included.
+    //
+    // itemToJson: deterministic field order (site, id, token, media_id,
+    // title, pages, state, ts, note); token/media_id are written as null
+    // when empty, note is always written (possibly empty).
+    // itemFromJson: parse ONE stored item object; false when the row is
+    // unusable (parse error, non-object, no site, no id) - the device
+    // load skips such rows. Item-level tolerance (unchanged from the old
+    // envelope parser): unknown fields are ignored; an integer id
+    // stringifies; token/media_id accept null; an unknown state string
+    // loads as "active"; negative or missing pages load as 0 (unknown).
+    std::string itemToJson(const Item &item);
+    bool itemFromJson(const std::string &itemJson, Item &out);
 
     // ---------------------------------------------------------------------
     // Manifest operations (pure; newest-first inserts per spec section 1.2)

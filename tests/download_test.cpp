@@ -1,8 +1,15 @@
 // Host unit tests for the G5 download manager pure module (source/download.cpp).
 //
-// Contract coverage (card t_41a1cfee, spec sections 1.3 + 4):
-//   * manifest JSON schema: envelope rules (schema == 1 only), item field
-//     tolerance, newest-first normalization, escaping round-trip;
+// Contract coverage (card t_41a1cfee + rework card t_5641a061, spec
+// sections 1 + 1.3 + 4):
+//   * item JSON schema: the manifest ROW schema (the envelope, the
+//     corruption policy and the commit mechanics are the shared persist
+//     layer's - tested once for every store in persist_test and composed
+//     with these rows in testPersistComposition): field tolerance,
+//     unusable-row rejection, escaping round-trip;
+//   * shared-layer composition: downloads rows ride persist::serializeEnvelope/
+//     parseEnvelope, the corruption decision table and the newest-first
+//     ordering rule unchanged, and legacy-format files still load;
 //   * manifest ops: newest-first inserts, (site, id) dedupe, remove;
 //   * cache-slot probing: cacheDirFor/siteDir mirror, missing pages,
 //     done counts (injectable exists fn, the site_eh pattern);
@@ -12,18 +19,19 @@
 //   * failure handling: retry-once then pause with the recorded note,
 //     resume/pause user actions, learned-page-count application,
 //     end-of-gallery detection for pages == 0 items;
-//   * resume/replay: a manifest reloaded "across a launch" plans only the
-//     cache misses of the first active item, single-flight, and moves on
-//     only when that item is complete.
+//   * resume/replay: a manifest reloaded "across a launch" (through the
+//     shared envelope) plans only the cache misses of the first active
+//     item, single-flight, and moves on only when that item is complete.
 //
 // No fixtures needed (all state is injected); exit code 0 = all checks pass.
 //
 // Build & run (host toolchain, from the repo root):
 //   g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub
 //       tests/download_test.cpp source/download.cpp source/site_eh.cpp
-//       -o build/download_test
+//       source/persist.cpp -o build/download_test
 //   ./build/download_test
 #include "download.hpp"
+#include "persist.hpp"
 #include "site.hpp"
 
 #include <cstdio>
@@ -69,96 +77,183 @@ static downloads::Item makeItem(const std::string &site, const std::string &id,
 }
 
 // ---------------------------------------------------------------------------
-// 1. Manifest JSON schema
+// 1. Item JSON schema (the envelope itself is the shared persist layer's)
 // ---------------------------------------------------------------------------
-static void testManifestJson() {
-    // valid envelope round-trips every field
-    std::vector<downloads::Item> items;
+static void testItemJson() {
+    // valid item round-trips every field (schema and note field included)
     downloads::Item a = makeItem("e-hentai", "4398039", 24, 1797012345);
     a.token = "1a2b3c";
     a.note = "";
+    std::string ajson = downloads::itemToJson(a);
+    downloads::Item parsed;
+    CHECK(downloads::itemFromJson(ajson, parsed), "item round-trip parse failed");
+    CHECK(parsed.site == "e-hentai" && parsed.id == "4398039", "round-trip item key");
+    CHECK(parsed.token == "1a2b3c", "round-trip token: %s", parsed.token.c_str());
+    CHECK(parsed.mediaId.empty(), "round-trip media_id must be empty for e-hentai");
+    CHECK(parsed.pages == 24, "round-trip pages %d", parsed.pages);
+    CHECK(parsed.state == "active", "round-trip state %s", parsed.state.c_str());
+    CHECK(parsed.ts == 1797012345LL, "round-trip ts %lld", parsed.ts);
+    CHECK(parsed.note.empty(), "round-trip note must be empty");
+
     downloads::Item b = makeItem("nhentai", "721177", 12, 1797012300);
     b.state = "paused";
     b.note = "rate-limited (HTTP 429) - retry later";
-    items.push_back(a);
-    items.push_back(b);
-    std::string json = downloads::serializeManifestJson(items);
-    std::vector<downloads::Item> parsed;
-    CHECK(downloads::parseManifestJson(json, parsed), "round-trip parse failed");
-    CHECK(parsed.size() == 2, "round-trip size %zu", parsed.size());
-    if (parsed.size() == 2) {
-        CHECK(parsed[0].site == "e-hentai" && parsed[0].id == "4398039", "round-trip item 0 key");
-        CHECK(parsed[0].token == "1a2b3c", "round-trip token: %s", parsed[0].token.c_str());
-        CHECK(parsed[0].mediaId.empty(), "round-trip media_id must be empty for e-hentai");
-        CHECK(parsed[0].pages == 24, "round-trip pages %d", parsed[0].pages);
-        CHECK(parsed[0].state == "active", "round-trip state %s", parsed[0].state.c_str());
-        CHECK(parsed[0].ts == 1797012345LL, "round-trip ts %lld", parsed[0].ts);
-        CHECK(parsed[1].site == "nhentai" && parsed[1].state == "paused", "round-trip item 1");
-        CHECK(parsed[1].note == b.note, "round-trip note: %s", parsed[1].note.c_str());
-        CHECK(parsed[1].mediaId == "med721177", "round-trip media_id: %s", parsed[1].mediaId.c_str());
-        CHECK(parsed[1].token.empty(), "round-trip token must be empty for nhentai");
-    }
-    // serialization writes null for empty replay fields (the spec shape)
-    CHECK(json.find("\"token\":null") != std::string::npos, "empty token must serialize as null");
-    CHECK(json.find("\"media_id\":null") != std::string::npos, "empty media_id must serialize as null");
+    std::string bjson = downloads::itemToJson(b);
+    downloads::Item parsed2;
+    CHECK(downloads::itemFromJson(bjson, parsed2), "paused item round-trip parse failed");
+    CHECK(parsed2.site == "nhentai" && parsed2.state == "paused", "round-trip item 1");
+    CHECK(parsed2.note == b.note, "round-trip note: %s", parsed2.note.c_str());
+    CHECK(parsed2.mediaId == "med721177", "round-trip media_id: %s", parsed2.mediaId.c_str());
+    CHECK(parsed2.token.empty(), "round-trip token must be empty for nhentai");
 
-    // envelope rules: schema == 1 only; items must be a present array
-    CHECK(!downloads::parseManifestJson("", parsed), "empty input must fail");
-    parsed.assign(3, makeItem("x", "y", 1, 0)); // preload to prove out is cleared
-    CHECK(!downloads::parseManifestJson("not json", parsed), "garbage must fail");
-    CHECK(parsed.empty(), "failed parse must leave out EMPTY");
-    CHECK(!downloads::parseManifestJson("{\"items\":[]}", parsed), "missing schema must fail");
-    CHECK(!downloads::parseManifestJson("{\"schema\":2,\"items\":[]}", parsed), "schema 2 must fail");
-    CHECK(!downloads::parseManifestJson("{\"schema\":0,\"items\":[]}", parsed), "schema 0 must fail");
-    CHECK(!downloads::parseManifestJson("{\"schema\":\"1\",\"items\":[]}", parsed), "string schema must fail");
-    CHECK(!downloads::parseManifestJson("{\"schema\":1.5,\"items\":[]}", parsed), "float schema must fail");
-    CHECK(!downloads::parseManifestJson("{\"schema\":1}", parsed), "missing items must fail");
-    CHECK(!downloads::parseManifestJson("{\"schema\":1,\"items\":{}}", parsed), "non-array items must fail");
-    CHECK(downloads::parseManifestJson("{\"schema\":1,\"items\":[]}", parsed), "empty valid manifest must parse");
-    CHECK(parsed.empty(), "empty valid manifest parses to zero items");
+    // serialization writes null for empty replay fields (the spec shape)
+    CHECK(bjson.find("\"token\":null") != std::string::npos, "empty token must serialize as null");
+    CHECK(bjson.find("\"media_id\":\"med721177\"") != std::string::npos, "non-empty media_id must serialize quoted");
+    CHECK(ajson.find("\"media_id\":null") != std::string::npos, "e-hentai item: empty media_id must serialize as null");
+    CHECK(ajson.find("\"token\":\"1a2b3c\"") != std::string::npos, "non-empty token must serialize quoted");
+    // deterministic field order (site first, note last: the wire contract)
+    CHECK(ajson.find("\"site\":") == 1, "item JSON must start with the site field");
+    CHECK(ajson.find("\"note\":") > ajson.find("\"ts\":") &&
+          ajson.find("\"note\":") != std::string::npos, "item JSON must carry the note field after ts");
+
+    // unusable rows fail the parse (the device load skips them) and a
+    // failed parse leaves a clean item behind (no partial row)
+    parsed.pages = 99;
+    parsed.note = "stale";
+    CHECK(!downloads::itemFromJson("", parsed), "empty input must fail");
+    CHECK(parsed.pages == 0 && parsed.note.empty(), "failed parse must leave a clean item");
+    CHECK(!downloads::itemFromJson("not json", parsed), "garbage must fail");
+    CHECK(!downloads::itemFromJson("[1,2]", parsed), "non-object item must fail");
+    CHECK(!downloads::itemFromJson("{\"id\":\"x\"}", parsed), "missing site must fail");
+    CHECK(!downloads::itemFromJson("{\"site\":\"nhentai\"}", parsed), "missing id must fail");
+    CHECK(!downloads::itemFromJson("{\"site\":\"\",\"id\":\"x\"}", parsed), "empty site must fail");
 
     // item-level tolerance
-    std::string tolerant =
-        "{\"schema\":1,\"items\":["
-        "{\"site\":\"nhentai\",\"id\":123,\"token\":null,\"media_id\":\"m1\",\"title\":\"t\",\"pages\":3,\"state\":\"weird\",\"ts\":5,\"note\":\"n\",\"future_field\":42},"
-        "\"not-an-object\","
-        "{\"site\":\"\",\"id\":\"x\"},"          // no site key: skipped
-        "{\"site\":\"nhentai\"}"                 // no id key: skipped
-        "]}";
-    CHECK(downloads::parseManifestJson(tolerant, parsed), "tolerant manifest must parse");
-    CHECK(parsed.size() == 1, "tolerant manifest keeps 1 row, got %zu", parsed.size());
-    if (parsed.size() == 1) {
-        CHECK(parsed[0].id == "123", "integer id must stringify: %s", parsed[0].id.c_str());
-        CHECK(parsed[0].state == "active", "unknown state loads as active: %s", parsed[0].state.c_str());
-        CHECK(parsed[0].token.empty(), "null token loads empty");
-        CHECK(parsed[0].note == "n", "note loads: %s", parsed[0].note.c_str());
-    }
-    // negative/missing pages default to 0 (unknown)
-    CHECK(downloads::parseManifestJson("{\"schema\":1,\"items\":[{\"site\":\"nhentai\",\"id\":\"1\",\"pages\":-2}]}", parsed), "negative pages must parse");
-    CHECK(parsed.size() == 1 && parsed[0].pages == 0, "negative pages default to 0");
-
-    // newest-first normalization: stable sort by ts desc
-    std::string unsorted =
-        "{\"schema\":1,\"items\":["
-        "{\"site\":\"nhentai\",\"id\":\"a\",\"ts\":5},"
-        "{\"site\":\"nhentai\",\"id\":\"b\",\"ts\":9},"
-        "{\"site\":\"nhentai\",\"id\":\"c\",\"ts\":7},"
-        "{\"site\":\"nhentai\",\"id\":\"d\",\"ts\":9}"
-        "]}";
-    CHECK(downloads::parseManifestJson(unsorted, parsed), "unsorted manifest must parse");
-    CHECK(parsed.size() == 4, "unsorted size %zu", parsed.size());
-    if (parsed.size() == 4) {
-        CHECK(parsed[0].ts == 9 && parsed[1].ts == 9 && parsed[2].ts == 7 && parsed[3].ts == 5,
-              "loads must normalize newest-first (stable ts desc)");
-        CHECK(parsed[0].id == "b" && parsed[1].id == "d", "ts-desc sort must be stable");
-    }
+    CHECK(downloads::itemFromJson(
+              "{\"site\":\"nhentai\",\"id\":123,\"token\":null,\"media_id\":\"m1\","
+              "\"title\":\"t\",\"pages\":3,\"state\":\"weird\",\"ts\":5,\"note\":\"n\","
+              "\"future_field\":42}", parsed), "tolerant item must parse");
+    CHECK(parsed.id == "123", "integer id must stringify: %s", parsed.id.c_str());
+    CHECK(parsed.state == "active", "unknown state loads as active: %s", parsed.state.c_str());
+    CHECK(parsed.token.empty(), "null token loads empty");
+    CHECK(parsed.mediaId == "m1", "media_id loads: %s", parsed.mediaId.c_str());
+    CHECK(parsed.pages == 3, "pages load: %d", parsed.pages);
+    CHECK(parsed.ts == 5, "ts loads: %lld", parsed.ts);
+    CHECK(parsed.note == "n", "note loads: %s", parsed.note.c_str());
+    // negative/missing pages default to 0 (unknown); missing fields default
+    CHECK(downloads::itemFromJson("{\"site\":\"nhentai\",\"id\":\"1\",\"pages\":-2}", parsed),
+          "negative pages must parse");
+    CHECK(parsed.pages == 0, "negative pages default to 0");
+    CHECK(downloads::itemFromJson("{\"site\":\"nhentai\",\"id\":\"1\"}", parsed),
+          "minimal item must parse");
+    CHECK(parsed.pages == 0 && parsed.ts == 0 && parsed.note.empty() &&
+          parsed.state == "active", "missing fields must default");
 
     // escaping: quotes, backslashes and control characters survive a round-trip
     downloads::Item weird = makeItem("nhentai", "w", 1, 1);
     weird.title = "quote \" backslash \\ newline \x0a end";
-    std::string wjson = downloads::serializeManifestJson(std::vector<downloads::Item>{weird});
-    CHECK(downloads::parseManifestJson(wjson, parsed), "escaped manifest must parse");
-    CHECK(parsed.size() == 1 && parsed[0].title == weird.title, "escaped title must round-trip exactly");
+    downloads::Item weird2;
+    CHECK(downloads::itemFromJson(downloads::itemToJson(weird), weird2), "escaped item must parse");
+    CHECK(weird2.title == weird.title, "escaped title must round-trip exactly");
+}
+
+// ---------------------------------------------------------------------------
+// 1b. Composition with the SHARED persistence layer (G0 spec section 1,
+// rework card t_5641a061): downloads.json rows ride the shared envelope,
+// the shared corruption rules and the shared newest-first ordering, and a
+// file written by the previous version still loads.
+// ---------------------------------------------------------------------------
+static void testPersistComposition() {
+    // item strings ride the shared envelope round-trip unchanged
+    std::vector<downloads::Item> items;
+    downloads::Item a = makeItem("e-hentai", "4398039", 24, 1797012345);
+    a.token = "1a2b3c";
+    a.note = "rate-limited (HTTP 429) - retry later";
+    downloads::Item b = makeItem("nhentai", "721177", 12, 1797012300);
+    b.state = "paused";
+    items.push_back(a);
+    items.push_back(b);
+    std::vector<std::string> itemStrings;
+    for (size_t i = 0; i < items.size(); i++)
+        itemStrings.push_back(downloads::itemToJson(items[i]));
+    std::string envelope = persist::serializeEnvelope(itemStrings);
+    persist::document doc;
+    CHECK(persist::parseEnvelope(envelope, doc), "shared envelope must parse the manifest bytes");
+    CHECK(doc.items.size() == 2, "envelope must carry both rows, got %zu", doc.items.size());
+    if (doc.items.size() == 2) {
+        CHECK(doc.items[0] == itemStrings[0], "envelope must re-emit item 0 (compact, deterministic)");
+        CHECK(doc.items[1] == itemStrings[1], "envelope must re-emit item 1");
+    }
+    // every row reloads as the EXACT item (schema and note field included)
+    bool allEqual = doc.items.size() == items.size();
+    for (size_t i = 0; allEqual && i < doc.items.size(); i++) {
+        downloads::Item back;
+        if (!downloads::itemFromJson(doc.items[i], back)) { allEqual = false; break; }
+        if (!(back.site == items[i].site && back.id == items[i].id &&
+              back.token == items[i].token && back.mediaId == items[i].mediaId &&
+              back.title == items[i].title && back.pages == items[i].pages &&
+              back.state == items[i].state && back.ts == items[i].ts &&
+              back.note == items[i].note)) { allEqual = false; }
+    }
+    CHECK(allEqual, "manifest rows must survive the shared envelope round-trip exactly");
+
+    // migration: a file written by the previous version (the same
+    // {"schema":1,"items":[...]} envelope, spaced/pretty formatting) loads
+    // through the shared parser unchanged
+    std::string legacy =
+        "{\"schema\": 1, \"items\": ["
+        "{\"site\":\"nhentai\",\"id\":\"1\",\"token\":null,\"media_id\":null,"
+        "\"title\":\"legacy\",\"pages\":3,\"state\":\"active\",\"ts\":7,\"note\":\"\"}"
+        "]}";
+    CHECK(persist::parseEnvelope(legacy, doc), "legacy-format manifest must parse via the shared layer");
+    CHECK(doc.items.size() == 1, "legacy row count %zu", doc.items.size());
+    if (doc.items.size() == 1) {
+        downloads::Item legacyItem;
+        CHECK(downloads::itemFromJson(doc.items[0], legacyItem), "legacy row must reload");
+        CHECK(legacyItem.title == "legacy" && legacyItem.pages == 3 &&
+              legacyItem.state == "active", "legacy row fields");
+    }
+
+    // the shared corruption rules apply to downloads.json exactly like to
+    // every other store: a schema violation classifies CORRUPT (the shared
+    // policy: EMPTY load + the original bytes kept as .bad.<n> before the
+    // rewrite), a missing file classifies MISSING, valid bytes classify OK
+    CHECK(!persist::parseEnvelope("{\"schema\":2,\"items\":[]}", doc), "schema 2 must fail the shared parser");
+    CHECK(!persist::parseEnvelope("{\"schema\":\"1\",\"items\":[]}", doc), "string schema must fail the shared parser");
+    CHECK(!persist::parseEnvelope("{\"schema\":1.5,\"items\":[]}", doc), "float schema must fail the shared parser");
+    CHECK(!persist::parseEnvelope("{\"items\":[]}", doc), "missing schema must fail the shared parser");
+    CHECK(!persist::parseEnvelope("{\"schema\":1}", doc), "missing items must fail the shared parser");
+    CHECK(!persist::parseEnvelope("{\"schema\":1,\"items\":{}}", doc), "non-array items must fail the shared parser");
+    CHECK(!persist::parseEnvelope("not json", doc), "garbage must fail the shared parser");
+    CHECK(persist::classifyLoad(true, false) == persist::loadState::CORRUPT,
+          "schema-invalid bytes must classify CORRUPT");
+    CHECK(persist::classifyLoad(false, false) == persist::loadState::MISSING,
+          "missing file must classify MISSING");
+    CHECK(persist::classifyLoad(true, true) == persist::loadState::OK,
+          "valid bytes must classify OK");
+
+    // the shared ordering rule IS the downloads newest-first rule (one
+    // implementation for every store): stable sort by ts desc
+    std::vector<std::string> unsorted = {
+        downloads::itemToJson(makeItem("nhentai", "a", 0, 5)),
+        downloads::itemToJson(makeItem("nhentai", "b", 0, 9)),
+        downloads::itemToJson(makeItem("nhentai", "c", 0, 7)),
+        downloads::itemToJson(makeItem("nhentai", "d", 0, 9)),
+    };
+    persist::normalizeNewestFirst(unsorted);
+    std::vector<std::string> ids;
+    for (size_t i = 0; i < unsorted.size(); i++) {
+        downloads::Item it;
+        CHECK(downloads::itemFromJson(unsorted[i], it), "normalized row %zu must parse", i);
+        ids.push_back(it.id);
+    }
+    CHECK(ids.size() == 4 && ids[0] == "b" && ids[1] == "d" && ids[2] == "c" && ids[3] == "a",
+          "shared normalize must be the newest-first stable ts-desc rule");
+    // and the shared ts reader agrees with the item schema's ts field
+    CHECK(persist::itemTs(itemStrings[0]) == 1797012345LL,
+          "shared itemTs must read the manifest ts");
+    CHECK(persist::itemTs(itemStrings[1]) == 1797012300LL,
+          "shared itemTs must read the paused item's ts");
 }
 
 // ---------------------------------------------------------------------------
@@ -475,8 +570,10 @@ static void testSchedulerOutcomes() {
 // 6. Resume/replay across a simulated launch
 // ---------------------------------------------------------------------------
 static void testResumeReplay() {
-    // "across a launch": the manifest is reloaded from serialized bytes;
-    // nothing else survives (netq queues are in-memory by design).
+    // "across a launch": the manifest is reloaded through the SHARED
+    // persistence envelope (the device path: item strings -> envelope
+    // bytes -> parse -> normalize -> items); nothing else survives (netq
+    // queues are in-memory by design).
     std::vector<downloads::Item> items;
     downloads::Item a = makeItem("nhentai", "A", 10, 300); // first (newest)
     downloads::Item b = makeItem("e-hentai", "B", 6, 200);
@@ -484,11 +581,20 @@ static void testResumeReplay() {
     items.push_back(a);
     items.push_back(b);
     items.push_back(paused);
-    std::string bytes = downloads::serializeManifestJson(items);
+    std::vector<std::string> itemStrings;
+    for (size_t i = 0; i < items.size(); i++)
+        itemStrings.push_back(downloads::itemToJson(items[i]));
+    std::string bytes = persist::serializeEnvelope(itemStrings);
 
     downloads::Scheduler sched;
     std::vector<downloads::Item> loaded;
-    CHECK(downloads::parseManifestJson(bytes, loaded), "manifest must reload");
+    persist::document doc;
+    CHECK(persist::parseEnvelope(bytes, doc), "manifest envelope must reload");
+    persist::normalizeNewestFirst(doc.items); // the loadStore normalize step
+    for (size_t i = 0; i < doc.items.size(); i++) {
+        downloads::Item it;
+        if (downloads::itemFromJson(doc.items[i], it)) loaded.push_back(it);
+    }
     sched.setItems(loaded);
     CHECK(sched.items().size() == 3, "reload size");
 
@@ -521,7 +627,8 @@ static void testResumeReplay() {
 }
 
 int main() {
-    testManifestJson();
+    testItemJson();
+    testPersistComposition();
     testManifestOps();
     testCacheProbing();
     testSchedulerPlan();
