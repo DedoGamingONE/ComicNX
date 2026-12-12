@@ -2,8 +2,12 @@
 // (G1, card t_0e256f48, v2.0.0 design spec section 1). The pure half below
 // is the exact C++ that ships on the Switch and is host-tested by
 // tests/persist_test.cpp; the device half (guarded by __SWITCH__) is the
-// thin file-I/O edge every store's commit goes through.
+// thin file-I/O edge every store's commit goes through. The commit
+// mechanics are the injectable seam of include/persist_io.hpp (rework card
+// t_6dfad69f): one pure decision function (commitStoreWithOps) that the
+// host suite runs with injected I/O faults.
 #include "persist.hpp"
+#include "persist_io.hpp"
 
 #include "rapidjson/document.h"
 #include "rapidjson/stringbuffer.h"
@@ -187,6 +191,62 @@ namespace persist {
             items.resize(cap); // overflow drops from the tail (oldest)
     }
 
+    // ---------------------------------------------------------------------
+    // Commit mechanics (pure + injectable; rework card t_6dfad69f). The
+    // device commitStore delegates to commitStoreWithOps below; the host
+    // suite runs the SAME function against an in-memory filesystem with
+    // fault injection (tests/persist_test.cpp).
+    // ---------------------------------------------------------------------
+    namespace {
+        // First free <file>.bad.<n> slot, n from 1 up: never overwrites an
+        // existing backup. Returns false when all 64 slots are taken or
+        // the backup write itself fails; commitStoreWithOps then aborts
+        // the commit with the event STILL pending (the original is
+        // preserved until a backup succeeds, and the next commit retries).
+        bool writeBadBackup(StoreId id, const std::string& bytes, const commitOps& ops) {
+            for (int n = 1; n <= 64; n++) {
+                std::string path = storePath(id) + ".bad." + std::to_string(n);
+                if (!ops.fileExists(path))
+                    return ops.writeFile(path, bytes);
+            }
+            return false;
+        }
+    }
+
+    commitOutcome commitStoreWithOps(StoreId id,
+                                     const std::vector<std::string>& items,
+                                     corruptState& state,
+                                     const commitOps& ops) {
+        // 1) the corruption-event backup goes FIRST: the original bytes
+        //    are kept BEFORE the rewrite (spec section 1.2). A failed
+        //    backup write aborts the commit with the event STILL pending:
+        //    the original is preserved until a backup succeeds (no
+        //    clearing, no rewrite) and the next commit retries it.
+        if (state.pending) {
+            if (!writeBadBackup(id, state.originalBytes, ops))
+                return commitOutcome::BACKUP_FAILED;
+            state.pending = false;
+            state.originalBytes.clear();
+        }
+        // 2) the atomic commit: write <file>.tmp, then rename() it over
+        //    <file> (same directory, so the rename is the atomic exchange
+        //    point on sdmc).
+        ops.mkpath(storeRootDir());
+        std::string payload = serializeEnvelope(items);
+        std::string tmp = storePath(id) + ".tmp";
+        if (!ops.writeFile(tmp, payload))
+            return commitOutcome::TMP_WRITE_FAILED;
+        // 3) a rename failure NEVER falls back to a direct write on the
+        //    target: writing the target in place deletes/truncates it
+        //    first, breaking the atomic-commit contract exactly when the
+        //    rename failed. Instead the tmp is cleaned up, the prior
+        //    target stays byte-intact and the commit reports failure.
+        if (ops.renameFile(tmp, storePath(id)) == 0)
+            return commitOutcome::OK;
+        ops.removeFile(tmp);
+        return commitOutcome::RENAME_FAILED;
+    }
+
 } // namespace persist
 
 // ---------------------------------------------------------------------
@@ -211,25 +271,22 @@ namespace persist {
         // writes the backup; the pending flag then clears, so a second
         // corruption event in the same session would back up again (a
         // distinct event), while the same event can never be backed up
-        // twice.
-        struct corruptEvent {
-            bool pending = false;
-            std::string originalBytes;
-        };
-        corruptEvent g_corruptEvents[STORE_COUNT];
+        // twice. A FAILED backup write keeps the event pending (the
+        // original stays preserved): only a successful backup clears it.
+        corruptState g_corruptEvents[STORE_COUNT];
 
-        // First free <file>.bad.<n> slot, n from 1 up: never overwrites an
-        // existing backup. Returns false (logged by the caller) when 64
-        // backups already exist - the commit then continues without one
-        // rather than fail (the in-memory state still applies).
-        bool writeBadBackup(StoreId id, const std::string& bytes) {
-            for (int n = 1; n <= 64; n++) {
-                std::string path = storePath(id) + ".bad." + std::to_string(n);
-                if (!fs::fileExists(path))
-                    return fs::writeFile(path, bytes);
-            }
-            return false;
-        }
+        // The device binding of the commit ops table: the thin fs:: file
+        // edge the pure, host-tested commitStoreWithOps (persist_io.hpp)
+        // runs through. Kept this thin on purpose - every commit decision
+        // lives in the pure function the host suite fault-injects.
+        bool devMkpath(const std::string& path) { return fs::mkpath(path); }
+        bool devWriteFile(const std::string& path, const std::string& bytes) { return fs::writeFile(path, bytes); }
+        bool devFileExists(const std::string& path) { return fs::fileExists(path); }
+        int devRename(const std::string& from, const std::string& to) { return rename(from.c_str(), to.c_str()); }
+        void devRemove(const std::string& path) { remove(path.c_str()); }
+        const commitOps kCommitOps = {
+            devMkpath, devWriteFile, devFileExists, devRename, devRemove
+        };
     }
 
     bool readStoreFile(StoreId id, std::string& bytesOut) {
@@ -279,33 +336,37 @@ namespace persist {
     }
 
     bool commitStore(StoreId id, const std::vector<std::string>& items) {
-        // 1) the corruption-event backup goes FIRST: the original bytes are
-        //    kept BEFORE the rewrite (spec section 1.2)
-        if (g_corruptEvents[id].pending) {
-            if (!writeBadBackup(id, g_corruptEvents[id].originalBytes))
-                PRINTF("WARN: %s: could not write .bad backup (commit continues)\n",
+        // The whole decision flow lives in the pure, host-tested
+        // commitStoreWithOps (persist_io.hpp, rework card t_6dfad69f); the
+        // device side only binds the fs:: edge and maps the outcome to log
+        // lines. Failure semantics (both contract-proven on the host):
+        //  * a failed .bad backup write aborts the commit with the event
+        //    STILL pending: the corrupt original is preserved until a
+        //    backup succeeds (the next commit retries it);
+        //  * a failed tmp-to-target rename aborts the commit too: there is
+        //    NO direct-write fallback (writing the target in place would
+        //    delete/truncate it and break the atomic-commit contract), the
+        //    tmp is removed and the prior target stays byte-intact.
+        // In every failure the in-memory state still applies for the
+        // session (the caller keeps its items); only persistence failed.
+        commitOutcome oc = commitStoreWithOps(id, items, g_corruptEvents[id], kCommitOps);
+        switch (oc) {
+            case commitOutcome::OK:
+                return true;
+            case commitOutcome::BACKUP_FAILED:
+                PRINTF("ERROR: %s: commit: .bad backup write failed: original bytes preserved, commit aborted\n",
                        storeFileName(id));
-            g_corruptEvents[id].pending = false;
-            g_corruptEvents[id].originalBytes.clear();
+                return false;
+            case commitOutcome::TMP_WRITE_FAILED:
+                PRINTF("ERROR: %s: commit: tmp write failed: prior target untouched\n",
+                       storeFileName(id));
+                return false;
+            case commitOutcome::RENAME_FAILED:
+                PRINTF("ERROR: %s: commit: rename failed: prior target left intact (no direct-write fallback)\n",
+                       storeFileName(id));
+                return false;
         }
-        // 2) the atomic commit: write <file>.tmp, rename() over <file>
-        //    (same directory, so the rename is the atomic exchange point on
-        //    sdmc). A rename failure falls back to the direct write, logged
-        //    but never fatal.
-        fs::mkpath(storeRootDir());
-        std::string payload = serializeEnvelope(items);
-        std::string tmp = storePath(id) + ".tmp";
-        if (!fs::writeFile(tmp, payload)) {
-            PRINTF("ERROR: %s: commit: tmp write failed\n", storeFileName(id));
-            return false;
-        }
-        if (rename(tmp.c_str(), storePath(id).c_str()) == 0)
-            return true;
-        PRINTF("WARN: %s: commit: rename failed, falling back to direct write\n",
-               storeFileName(id));
-        bool ok = fs::writeFile(storePath(id), payload);
-        remove(tmp.c_str());
-        return ok;
+        return false; // unreachable
     }
 
 } // namespace persist

@@ -13,7 +13,13 @@
 //  * pure half (host-tested by tests/persist_test.cpp): envelope
 //    parse/serialize, schema validation, ordering/dedupe/cap rules and the
 //    corruption-policy decision table. No libnx/swurl/Plutonium dependency
-//    (the search_path / site_eh pattern).
+//    (the search_path / site_eh pattern);
+//  * the commit-mechanics seam (persist_io.hpp, rework card t_6dfad69f):
+//    the device commit flow is one pure function (commitStoreWithOps) over
+//    an injectable file-ops table, so the host suite runs the EXACT device
+//    logic with injected I/O faults and proves the failure-path contracts
+//    (a failed rename never overwrites the target, a failed .bad backup
+//    never loses the original);
 //  * device half (compiled only for the Switch, __SWITCH__): read the file,
 //    hand the bytes to the pure parser, write the .bad backup of a corrupt
 //    original, atomic tmp+rename commit. All device writes to the state
@@ -154,11 +160,17 @@ namespace persist {
 
     // Full store commit: if a previous loadStore flagged this store CORRUPT,
     // the retained original bytes are written to <file>.bad.<n> FIRST (a
-    // free slot, never overwriting an existing backup; a failed backup is
-    // logged and the commit continues), then the new document is written
-    // atomically (write <file>.tmp, rename over <file>; a rename failure
-    // falls back to the direct write, logged, never fatal - the in-memory
-    // state still applies for the session). Returns false on I/O failure.
+    // free slot, never overwriting an existing backup). A failed backup
+    // write aborts the commit and keeps the event pending: the original is
+    // preserved until a backup succeeds and the next commit retries it. The
+    // new document is then written atomically (write <file>.tmp, rename
+    // over <file>). A failed rename aborts the commit too: the tmp is
+    // removed and the prior target stays byte-intact - there is NO
+    // direct-write fallback, because writing the target in place would
+    // delete/truncate it and break the atomic-commit contract. Both failure
+    // paths are host-proven through the injectable seam in persist_io.hpp
+    // (commitStoreWithOps). Returns false on any I/O failure; the in-memory
+    // state still applies for the session.
     bool commitStore(StoreId id, const std::vector<std::string>& items);
 
 #endif // __SWITCH__
