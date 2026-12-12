@@ -6,6 +6,7 @@ tested paths — the exact code that ships on the Switch):
 | suite | checks | covers |
 |---|---|---|
 | `site_eh_test` | 533 | E-Hentai lo-fi parser + C8-fix pacing/cache helpers |
+| `download_test` | 134 | G5 download manager pure logic (t_41a1cfee): manifest JSON schema + envelope rules, newest-first ops, cache-slot probing, scheduler state machine (single-flight, 8-job queue cap, retry-once-then-pause, learned page counts, end-of-gallery detection), resume/replay across a simulated launch |
 | `search_path_test` | 87 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse |
 | `net_queue_test` | 44 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
 | `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |

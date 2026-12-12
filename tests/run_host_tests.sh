@@ -57,6 +57,11 @@ echo "== site_eh parser suite (t_45863e40) =="
     tests/site_eh_test.cpp source/site_eh.cpp -o "$bindir/site_eh_test"
 "$bindir/site_eh_test" tests/fixtures || rc=$?
 
+echo "== download manager pure logic (t_41a1cfee) =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude -Itests/host_stub \
+    tests/download_test.cpp source/download.cpp source/site_eh.cpp -o "$bindir/download_test"
+"$bindir/download_test" || rc=$?
+
 echo "== text fit bridge suite: real renderer metric path (t_63fd27a8) =="
 # Builds the vendored real chain (pinned FreeType/SDL2 + Plutonium's real
 # ttf_Font.cpp/sdl2_CustomTtf.c) and runs the witness THROUGH it. Hard-fails
