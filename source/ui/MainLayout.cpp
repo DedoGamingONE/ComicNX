@@ -5,6 +5,7 @@
 #include "site.hpp"
 #include "net_queue.hpp"
 #include "text_fit.hpp"
+#include "settings_store.hpp"
 
 extern model::theme theme;
 
@@ -150,6 +151,11 @@ namespace ui {
         searchpath::listingRequest req = searchpath::listingRequestFor(mode, searchString, searchTag);
         req.pageNo = page;
         req.popular = popular;
+        // G4 (t_509ca024): copy the persisted hide-AI setting onto the
+        // request HERE, on the UI thread (the settings_store.hpp threading
+        // invariant): the netq worker and the adapters only ever see the
+        // flag on the job, never the store itself.
+        req.aiExclude = settingsstore::hideAiGenerated();
         PRINTF("INFO: loading page %d from %s (async)...\n", this->page, site::siteName(site::activeId()));
         this->state = ListState::LOADING;
         this->comics.clear();
@@ -201,7 +207,9 @@ namespace ui {
         this->comicMenu->ApplyImageResult(res);
     }
     void MainLayout::showOptions() {
-        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search", "site"}, true);
+        // G4 (t_509ca024): the hide-ai-toggle entry is the options-dialog
+        // surface for the persisted hide_ai_generated setting (G0 section 3).
+        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "hide-ai-toggle", "tag-search", "site"}, true);
         if(opts == -1 || opts == -2) return;
         if(opts == 0) {
             mode = model::searchMode::ALL;
@@ -217,6 +225,22 @@ namespace ui {
             popular = !popular;
             page = 1;
         } else if(opts == 3) {
+            // G4 (t_509ca024): hide-AI-generated toggle. Default off; the
+            // value persists through settings.json via the settings store
+            // (write-through commit on change). Both sites honor it per the
+            // G0 section 3 mechanisms: e-hentai server-side (-ai_generated
+            // appended to f_search, appendix B probes) plus the pure name
+            // backstop; nhentai client-side on the pinned tag id 145703 at
+            // the adapter seam (appendix C: its negative-only query is not
+            // honored server-side). Toggling re-runs loadPage() (same
+            // pattern as popular-toggle); on nhentai short pages are
+            // expected because server page counts may include filtered rows
+            // - that is documented behavior, not an error state.
+            bool next = !settingsstore::hideAiGenerated();
+            settingsstore::setHideAiGenerated(next);
+            PRINTF("INFO: hide-ai-generated: %s\n", next ? "on" : "off");
+            page = 1;
+        } else if(opts == 4) {
             // Manual tag search (issue #5): the user types a tag name instead of
             // picking one from a comic's tag list; there is no tag_id for it
             std::string tagName;
@@ -227,7 +251,7 @@ namespace ui {
             searchTag.count = 0;
             this->page = 1;
             this->mode = model::searchMode::TAG;
-        } else if(opts == 4) {
+        } else if(opts == 5) {
             // site selection (C8 seam): the nested Site dialog's own cancel is
             // its last entry
             int st = mainApp->CreateShowDialog("Site", "which site should ComicNX browse?", {"e-hentai", "nhentai", "cancel"}, true);

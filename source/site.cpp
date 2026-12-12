@@ -123,7 +123,7 @@ class NhentaiAdapter : public HttpAdapterBase {
     public:
         const char* name() override { return "nhentai"; }
 
-        model::page search(const std::string& query, int pageNo, bool popular, int tagId) override {
+        model::page search(const std::string& query, int pageNo, bool popular, int tagId, bool aiExclude) override {
             // D1: URL construction moved to the pure, host-tested module
             // (searchpath::nhentaiListingUrl — the exact builders the search
             // path tests cover against recorded live responses). The legacy
@@ -135,9 +135,22 @@ class NhentaiAdapter : public HttpAdapterBase {
             req.pageNo = pageNo;
             req.popular = popular;
             req.tagId = tagId;
+            req.aiExclude = aiExclude; // uniform request shape; the nh URL ignores it
             model::page page = web::getComics(searchpath::nhentaiListingUrl(req));
             for (size_t i = 0; i < page.comics.size(); i++)
                 page.comics[i].site = SITE_NHENTAI;
+            if (aiExclude) {
+                // G4 client-side mechanism (G0 appendix C): nhentai's v2
+                // negation is honored only WITH a positive term, so the
+                // toggle filters parsed rows at this seam, keyed on the
+                // pinned "ai generated" tag id (search_path.hpp). The
+                // server-side page counts may include filtered rows: short
+                // pages are expected and NOT an error state (G0 section 3).
+                size_t before = page.comics.size();
+                int dropped = searchpath::filterAiGeneratedById(page.comics);
+                if (dropped > 0)
+                    PRINTF("INFO: nhentai: hide-AI dropped %d of %zu rows\n", dropped, before);
+            }
             return page;
         }
 
@@ -178,7 +191,7 @@ class EhAdapter : public HttpAdapterBase {
     public:
         const char* name() override { return "e-hentai"; }
 
-        model::page search(const std::string& query, int pageNo, bool popular, int tagId) override {
+        model::page search(const std::string& query, int pageNo, bool popular, int tagId, bool aiExclude) override {
             // tagId is nhentai-v2-only (the /galleries/tagged endpoint); the
             // lo-fi surface is name-based, so the tag NAME MainLayout passes as
             // query is what f_search uses. tagId intentionally ignored.
@@ -187,6 +200,12 @@ class EhAdapter : public HttpAdapterBase {
             searchpath::listingRequest req;
             req.query = query;
             req.pageNo = pageNo;
+            // G4 (t_509ca024): the server-side mechanism - ehListingUrl
+            // appends the -ai_generated exclusion term to f_search (G0
+            // appendix B: honored alone for the empty-query browse and
+            // combined with a positive term; toggle-off output stays
+            // byte-identical to the pre-G4 wire format).
+            req.aiExclude = aiExclude;
             model::page result; // maxPages defaults to 1; set below on every path
             result.maxPages = pageNo;
 
@@ -234,6 +253,18 @@ class EhAdapter : public HttpAdapterBase {
             int rows = eh::parseSearchPage(r.body, result.comics);
             for (size_t i = 0; i < result.comics.size(); i++)
                 result.comics[i].site = SITE_EHENTAI;
+            if (aiExclude) {
+                // G4 belt-and-backstop (G0 section 3): the server-side
+                // exclusion is primary; this drops any parsed row the lo-fi
+                // page leaks, keyed on the tag NAME in any namespace (the
+                // pure predicate is host-tested in search_path_test). The
+                // parse count, cursor handling and page classification stay
+                // untouched: filtering only decides which rows display.
+                size_t before = result.comics.size();
+                int dropped = searchpath::filterAiGeneratedByName(result.comics);
+                if (dropped > 0)
+                    PRINTF("INFO: %s: hide-AI backstop dropped %d of %zu rows\n", name(), dropped, before);
+            }
 
             if (rows == 0) {
                 result.maxPages = pageNo; // end of results (or an empty search)

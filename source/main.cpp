@@ -8,6 +8,7 @@
 #include "web.hpp"
 #include "net_queue.hpp"
 #include "netq_device.hpp"
+#include "settings_store.hpp"
 
 using namespace swurl;
 model::theme theme;
@@ -17,6 +18,11 @@ void init(){
         socketInitializeDefault();
         nxlinkStdio();
     #endif
+
+    // G4 (t_509ca024): load the persisted settings (settings.json) FIRST -
+    // before the netq worker starts below and before any listing request is
+    // built (the settings_store.hpp threading invariant: UI-thread only).
+    settingsstore::load();
 
     PRINTF("INFO: setting theme\n");
     theme = *new model::theme;

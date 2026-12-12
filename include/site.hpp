@@ -31,7 +31,14 @@ namespace site {
         // /galleries/tagged endpoint; -1 otherwise (plain browse, full-text
         // search, or the manual "tag:<name>" query syntax). Adapters without a
         // tag-id surface (e-hentai lo-fi search is name-based) ignore it.
-        virtual model::page search(const std::string& query, int pageNo, bool popular, int tagId = -1) = 0;
+        // aiExclude (G4, card t_509ca024): the persisted hide_ai_generated
+        // setting. e-hentai turns it into the server-side f_search exclusion
+        // term (G0 appendix B probes: honored alone and combined); nhentai's
+        // v2 API does NOT honor a negative-only query (G0 appendix C), so its
+        // adapter filters the parsed rows client-side at this seam instead.
+        // Default false keeps every pre-G4 caller source-compatible; adapters
+        // without a mechanism must ignore it, not fail.
+        virtual model::page search(const std::string& query, int pageNo, bool popular, int tagId = -1, bool aiExclude = false) = 0;
         // resolve the download URL for one full page; MAY issue HTTP GETs to
         // resolve it; returned URL must be downloaded immediately (may be a
         // short-TTL signed URL, so never persist it)
