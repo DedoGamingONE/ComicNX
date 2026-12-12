@@ -209,7 +209,8 @@ namespace ui {
     void MainLayout::showOptions() {
         // G4 (t_509ca024): the hide-ai-toggle entry is the options-dialog
         // surface for the persisted hide_ai_generated setting (G0 section 3).
-        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "hide-ai-toggle", "tag-search", "site"}, true);
+        // G1 (t_0e256f48): the history entry opens the read-history view.
+        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "hide-ai-toggle", "tag-search", "site", "history"}, true);
         if(opts == -1 || opts == -2) return;
         if(opts == 0) {
             mode = model::searchMode::ALL;
@@ -263,6 +264,13 @@ namespace ui {
                 return;
             }
             page = 1;
+        } else if(opts == 6) {
+            // G1 (t_0e256f48): history view - rebuilds itself on entry and
+            // opens galleries through the existing detail path; no listing
+            // reload happens here, so return before loadPage()
+            mainApp->historyLayout->loadItems();
+            mainApp->LoadLayout(mainApp->historyLayout);
+            return;
         }
         loadPage();
     }

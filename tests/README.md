@@ -6,6 +6,8 @@ tested paths — the exact code that ships on the Switch):
 | suite | checks | covers |
 |---|---|---|
 | `site_eh_test` | 533 | E-Hentai lo-fi parser + C8-fix pacing/cache helpers |
+| `persist_test` | 99 | G1 shared persistence layer (t_0e256f48): envelope parse/serialize against byte fixtures, schema-validation violations, corruption-policy decision table, ts ordering, dedupe/insert/cap rules; + rework (t_6dfad69f): fault-injected commit failure-path proof (failed rename never overwrites the target, failed .bad backup never loses the original) |
+| `history_test` | 65 | G1 read-history store (t_0e256f48): record shape (deterministic serialization, replay-field omission, tolerant parse), (site, id) dedupe, insert/move/cap record flow, row-age label, reopen rebuild, composition with the shared envelope |
 | `search_path_test` | 128 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse; + G4 hide-AI (t_509ca024): the f_search -ai_generated exclusion builder and the name/tag-id filter predicates |
 | `app_settings_test` | 59 | G4 settings store (t_509ca024): the pure settings.json document - default document, round-trip, unknown-key preservation, corruption policy, non-bool normalization, dirty-flag semantics |
 | `net_queue_test` | 44 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
@@ -23,6 +25,14 @@ mkdir -p build
 g++ -std=c++17 -Wall -I include -I tests/host_stub \
     tests/site_eh_test.cpp source/site_eh.cpp -o build/site_eh_test
 ./build/site_eh_test tests/fixtures
+
+g++ -std=c++17 -Wall -Wextra -I include \
+    tests/persist_test.cpp source/persist.cpp -o build/persist_test
+./build/persist_test tests/fixtures
+
+g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub \
+    tests/history_test.cpp source/history.cpp source/persist.cpp -o build/history_test
+./build/history_test tests/fixtures
 
 g++ -std=c++17 -Wall -I include -I tests/host_stub \
     tests/search_path_test.cpp source/search_path.cpp source/site_eh.cpp \
