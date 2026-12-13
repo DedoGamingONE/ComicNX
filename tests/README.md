@@ -9,6 +9,7 @@ tested paths — the exact code that ships on the Switch):
 | `persist_test` | 71 | G1 shared persistence layer (t_0e256f48): envelope parse/serialize against byte fixtures, schema-validation violations, corruption-policy decision table, ts ordering, dedupe/insert/cap rules |
 | `history_test` | 64 | G1 read-history store (t_0e256f48): record shape (deterministic serialization, replay-field omission, tolerant parse), (site, id) dedupe, insert/move/cap record flow, row-age label, reopen rebuild, composition with the shared envelope |
 | `searches_test` | 95 | G2 saved-search store (t_cc2c8dc8): record shape (spec section 1.3: deterministic serialization, tag_id null/integer, tolerant parse), (site, mode, query) dedupe, insert/move/cap record flow, save-side builder (normalized wire query / picked tag_id / `tag:` manual query), open-side rebuild + the `listingRequestFor` request round-trip (byte-identical for SEARCH + manual TAG; wire-equivalent for spaced picked tags), composition with the shared envelope, save-result dialog decision (commit-outcome honest reporting: success only after a successful commit, session-only failure message; G2 rework t_fa86478c) |
+| `thumb_policy_test` | 139 | G3 (t_50b5ae3b): listing-thumb cache keying (slot bases, per-site dirs, ext selection, probe/downloader agreement) + eligibility/fallback decisions, incl. fixture-parity rows |
 | `search_path_test` | 87 | D1 search path: URL builders, `tag:` syntax, recorded API bodies through the shipping mappers, failure classification, detail merge, EH live tag-search parse |
 | `net_queue_test` | 44 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
 | `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |
@@ -38,6 +39,11 @@ g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub \
     tests/searches_test.cpp source/searches.cpp source/persist.cpp \
     source/search_path.cpp source/site_eh.cpp -o build/searches_test
 ./build/searches_test tests/fixtures
+
+g++ -std=c++17 -Wall -I include -I tests/host_stub \
+    tests/thumb_policy_test.cpp source/thumb_policy.cpp source/site_eh.cpp source/search_path.cpp \
+    -o build/thumb_policy_test
+./build/thumb_policy_test tests/fixtures
 
 g++ -std=c++17 -Wall -I include -I tests/host_stub \
     tests/search_path_test.cpp source/search_path.cpp source/site_eh.cpp \
@@ -105,6 +111,24 @@ The suite also unit-tests the pure helpers the C8-fix added to
   order is deterministic, thumb/page slots never collide, and every
   extension `extFromUrl()` can write is covered by the probe (review
   finding 2).
+
+## G3: listing-thumbnail unification (t_50b5ae3b)
+
+`thumb_policy_test.cpp` proves the pure listing-thumbnail policy
+(`include/thumb_policy.hpp` / `source/thumb_policy.cpp`) that the RichMenu
+icon gate now consumes (docs/feature_design_v2.md section 2). Cache keying:
+the shared "1t" slot base rule (never colliding with reader-page slots), the
+per-site cache dirs (one source of truth shared with `site::siteDir`), the
+extension selection via `extFromUrl` (double extensions, `.jpeg` alias,
+query strings, casing, `.webp` fallback), and the probe/downloader agreement
+(the path the downloader writes is exactly the path `findCachedPath` probes,
+and every written extension is a probe target). Fallback decisions:
+eligibility mirrors the adapter `thumbnailUrl()` capability per site (e-hentai
+thumb-URL rows and page-1 chain rows; nhentai v2 path plus the legacy scheme
+with the UNSUPPORTED guard), ineligible rows are TEXT_ONLY (zero requests,
+the graceful text fallback), the stale-cache-for-ineligible-row edge is
+covered, and fixture-parity checks prove every row the shipping parsers emit
+(lo-fi search + nh v2 search fixtures) is eligible for the async fill path.
 
 ## D2: dialog layout geometry (t_b474c6f7) + E2 margins (t_799bba28)
 

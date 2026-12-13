@@ -1,4 +1,5 @@
 #include "ui/plutonium/elm_DetailedMenu.hpp"
+#include "thumb_policy.hpp"
 
 extern model::theme theme;
 namespace pu::ui::elm
@@ -239,7 +240,12 @@ namespace pu::ui::elm
                 // D1: null-icon guard — the icon slot is null while the async
                 // thumbnail is in flight (or failed); render the row without
                 // an icon instead of touching a null texture.
-                if(!itm->mediaId.empty() && curicon != nullptr)
+                // G3 (t_50b5ae3b): the gate is the pure eligibility decision
+                // (thumbpolicy), not "mediaId non-empty": e-hentai rows carry
+                // no mediaId but resolve their listing thumb from comic.thumb
+                // with zero resolve requests, so any non-null texture for an
+                // eligible item draws (the null-icon guard stays).
+                if(thumbpolicy::resolveListThumbEligibility(*itm) && curicon != nullptr)
                 {
                     float factor = (float)render::GetTextureHeight(curicon)/(float)render::GetTextureWidth(curicon);
                     s32 icw = (this->isize - 10);
@@ -502,18 +508,25 @@ namespace pu::ui::elm
                (up to 5 paced e-hentai GETs per grid movement - minutes of
                freeze on a slow network). Now: a pure cache probe (local FS,
                no network); a miss enqueues a netq IMG_RESOLVE job and the
-               slot stays null until ApplyImageResult fills it. Items whose
-               icon is never rendered (the OnRender icon block is guarded by
-               a non-empty mediaId - e-hentai rows carry none) skip the fetch
-               entirely instead of downloading covers nothing displays. */
+               slot stays null until ApplyImageResult fills it.
+               G3 (t_50b5ae3b): the gate is the pure, host-tested eligibility
+               decision (thumbpolicy::listThumbDecision) instead of "mediaId
+               non-empty": e-hentai rows resolve their listing thumb from
+               comic.thumb with zero resolve requests, so they join the same
+               async fill path. Ineligible rows skip the fetch entirely and
+               render text-only (the graceful fallback). */
             sdl2::Texture icontex = nullptr;
-            if(!itms[i]->mediaId.empty()) {
-                std::string cached = web::findCachedThumb(*itms[i]);
-                if(!cached.empty()) {
+            std::string cached = web::findCachedThumb(*itms[i]);
+            switch(thumbpolicy::listThumbDecision(*itms[i], !cached.empty())) {
+                case thumbpolicy::ListThumbDecision::SHOW_CACHED:
                     icontex = render::LoadImageFromFile(cached);
-                } else {
+                    break;
+                case thumbpolicy::ListThumbDecision::FETCH:
                     this->enqueueThumb(i);
-                }
+                    break;
+                case thumbpolicy::ListThumbDecision::TEXT_ONLY:
+                default:
+                    break;
             }
             this->loadedicons.push_back(icontex);
             /* rich name */

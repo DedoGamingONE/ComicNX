@@ -15,6 +15,7 @@
 #include "site.hpp"
 #include "site_eh.hpp"
 #include "search_path.hpp"
+#include "thumb_policy.hpp"
 
 namespace web {
     // ------------------------------------------------------------------
@@ -55,8 +56,10 @@ namespace web {
         // per-site cache dir (C8 convention) so covers and pages of one comic
         // share comics/<site>/<id>/
         std::string comicCacheDir(model::comic comic) {
-            return std::string("sdmc:/switch/ComicNX/comics/") +
-                   site::siteDir((site::SiteId)comic.site) + "/" + comic.id + "/";
+            // G3 (t_50b5ae3b): the keying rule lives in the pure, host-tested
+            // thumbpolicy module: one cache scheme for both sites
+            // (comics/<site>/<id>/ shared by every image slot).
+            return thumbpolicy::comicCacheDir(comic);
         }
     }
 
@@ -144,8 +147,9 @@ namespace web {
     // ------------------------------------------------------------------
     std::string findCachedThumb(model::comic comic) {
         std::string dir = comicCacheDir(comic);
-        // listing thumbnails cache under the "1t" slot base (getPath's rule)
-        return site::eh::findCachedPath(dir, "1t", fs::fileExists);
+        // listing thumbnails cache under the shared "1t" slot base
+        // (thumbpolicy::LISTING_THUMB_BASE: the same rule getPath writes to)
+        return site::eh::findCachedPath(dir, thumbpolicy::LISTING_THUMB_BASE, fs::fileExists);
     }
     std::string findCachedCover(model::comic comic) {
         if(comic.coverPath.empty())
@@ -193,7 +197,9 @@ namespace web {
         std::string dir = comicCacheDir(comic);
         fs::mkpath(dir);
         // cache hit -> return without touching the network at all
-        std::string base = std::to_string(page) + (thumb ? "t" : "");
+        // G3: the slot-base rule comes from the pure module (page slots
+        // "<page>", page-thumb jobs "<page>t"; listing thumbs are page 1)
+        std::string base = thumbpolicy::cacheSlotBase(page, thumb);
         std::string cached = site::eh::findCachedPath(dir, base, fs::fileExists);
         if(!cached.empty())
             return cached;
