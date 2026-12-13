@@ -17,6 +17,9 @@ namespace fs{
     // both go through it. POSIX rename within one filesystem (sdmc).
     bool renameFile(std::string from, std::string to);
     bool fileExists(std::string filename);
+    // Image cache probe: a path is present only when its header has a
+    // supported image signature, not merely when an empty/error file exists.
+    bool imageCacheFilePresent(std::string filename);
     bool mkpath(std::string path);
     std::string getSuffix(int fType);
     std::string getFlagPath(int cLang);

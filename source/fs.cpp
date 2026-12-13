@@ -1,4 +1,5 @@
 #include "fs.hpp"
+#include "thumb_policy.hpp"
 
 namespace fs{
     u64 getFreeSpace() {
@@ -48,6 +49,14 @@ namespace fs{
     // sdmc is atomic under devkitA64 newlib.
     bool renameFile(std::string from, std::string to) {
         return rename(from.c_str(), to.c_str()) == 0;
+    }
+    bool imageCacheFilePresent(std::string filename) {
+        FILE * file = fopen(filename.c_str(), "rb");
+        if (!file) return false;
+        char head[12];
+        size_t count = fread(head, 1, sizeof(head), file);
+        fclose(file);
+        return thumbpolicy::hasImageMagic(std::string(head, count));
     }
     // https://github.com/AtlasNX/Kosmos-Updater/blob/master/source/FileManager.cpp#L58
     bool fileExists(std::string filename) {

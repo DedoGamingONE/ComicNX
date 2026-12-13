@@ -31,10 +31,13 @@ namespace searchpath {
     // i.nhentai.net/galleries/<media_id>/<n>.jpg). The sanctioned alternative is
     // GET /api/v2/config -> image_servers i1-i4 / thumb_servers t1-t4; the old
     // unnumbered hosts are kept per the C11 design contract (minimal change).
-    // NOTE: cover.jpg is served by the THUMB hosts — i.nhentai.net drops the
-    // connection on cover paths (3/3 probe failures), so covers use FORMAT_THUMB.
-    inline const std::string FORMAT_THUMB = "https://t.nhentai.net/galleries/";
+    // NOTE: cover.jpg is served by the THUMB hosts; build its URL with
+    // nhentaiThumbUrl because v2 API paths already include "galleries/".
+    inline const std::string FORMAT_THUMB = "https://t.nhentai.net/";
     inline const std::string FORMAT_IMG = "https://i.nhentai.net/galleries/";
+    // Build a thumbnail/cover CDN URL from either an API path
+    // ("galleries/<id>/...") or a legacy media path ("<id>/...").
+    std::string nhentaiThumbUrl(const std::string& path);
     // nhentai v2 API (https://nhentai.net/api/v2/docs). The legacy /api/galleries/*
     // paths are dead: HTTP 403 "Use new API https://nhentai.net/api/v2/docs".
     // Query strings are appended by the builders below.

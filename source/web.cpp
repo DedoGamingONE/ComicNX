@@ -149,7 +149,7 @@ namespace web {
         std::string dir = comicCacheDir(comic);
         // listing thumbnails cache under the shared "1t" slot base
         // (thumbpolicy::LISTING_THUMB_BASE: the same rule getPath writes to)
-        return site::eh::findCachedPath(dir, thumbpolicy::LISTING_THUMB_BASE, fs::fileExists);
+        return site::eh::findCachedPath(dir, thumbpolicy::LISTING_THUMB_BASE, fs::imageCacheFilePresent);
     }
     std::string findCachedCover(model::comic comic) {
         if(comic.coverPath.empty())
@@ -160,7 +160,7 @@ namespace web {
         // 2026-12-08: t.nhentai.net/galleries/9/cover.jpg -> 206 image/jpeg,
         // while i.nhentai.net/galleries/9/cover.jpg drops the connection (3/3).
         std::string path = dir + "cover" + fs::getSuffix((int)searchpath::getFtype(comic.coverPath));
-        if(fs::fileExists(path))
+        if(fs::imageCacheFilePresent(path))
             return path;
         return "";
     }
@@ -174,8 +174,8 @@ namespace web {
         std::string dir = comicCacheDir(comic);
         fs::mkpath(dir);
         std::string path = dir + "cover" + fs::getSuffix((int)searchpath::getFtype(comic.coverPath));
-        web::downloadFile(searchpath::FORMAT_THUMB + comic.coverPath, path, (site::SiteId)comic.site);
-        return path;
+        web::downloadFile(searchpath::nhentaiThumbUrl(comic.coverPath), path, (site::SiteId)comic.site);
+        return fs::imageCacheFilePresent(path) ? path : std::string();
     }
     // Resolve (and download if needed) the local file path for one comic page.
     // CACHE-FIRST (C8-fix review finding 2): the per-site cache is probed
@@ -200,7 +200,7 @@ namespace web {
         // G3: the slot-base rule comes from the pure module (page slots
         // "<page>", page-thumb jobs "<page>t"; listing thumbs are page 1)
         std::string base = thumbpolicy::cacheSlotBase(page, thumb);
-        std::string cached = site::eh::findCachedPath(dir, base, fs::fileExists);
+        std::string cached = site::eh::findCachedPath(dir, base, fs::imageCacheFilePresent);
         if(!cached.empty())
             return cached;
         std::string url;
@@ -213,10 +213,10 @@ namespace web {
         }
         std::string path = dir + base + site::eh::extFromUrl(url);
         web::downloadFile(url, path, (site::SiteId)comic.site);
-        return path;
+        return fs::imageCacheFilePresent(path) ? path : std::string();
     }
     bool downloadFile(std::string url, std::string fileName, site::SiteId siteId){
-        if(fs::fileExists(fileName)){
+        if(fs::imageCacheFilePresent(fileName)){
             return false;
         }
         // C8-fix review finding 1: pace the image GET with the site adapter's
@@ -232,9 +232,19 @@ namespace web {
         PRINTF("INFO: downloading %s to %s...\n", url.c_str(), fileName.c_str());
         swurl::WebRequest * request = new swurl::WebRequest(url.c_str());
         swurl::SessionManager::makeRequest(request);
+        bool accepted = thumbpolicy::imageResponseAccepted(
+            request->response.transportError.empty(), request->response.statusCode,
+            request->response.rawResponseBody);
+        if(!accepted) {
+            PRINTF("WARN: image download rejected: transport=%d status=%ld bytes=%zu\n",
+                   (int)request->response.transportError.empty(), request->response.statusCode,
+                   request->response.rawResponseBody.size());
+            delete request;
+            return false;
+        }
         bool wrote = fs::writeFile(fileName, request->response.rawResponseBody);
         delete request;
-        return wrote;
+        return wrote && fs::imageCacheFilePresent(fileName);
     }
     // G5 (t_41a1cfee): full-gallery download page job - the STREAMING path
     // (the swurl file sink; see include/web.hpp for the full contract).
@@ -246,7 +256,7 @@ namespace web {
         // cache-first: a completed page costs zero network (the resume
         // replay and the reader's offline open both rely on this)
         std::string base = std::to_string(page);
-        std::string cached = site::eh::findCachedPath(dir, base, fs::fileExists);
+        std::string cached = site::eh::findCachedPath(dir, base, fs::imageCacheFilePresent);
         if(!cached.empty()) {
             out.path = cached;
             return out;
@@ -281,7 +291,7 @@ namespace web {
         out.httpStatus = request->response.statusCode;
         out.transportError = request->response.transportError;
         delete request; // makeRequest has returned; swurl keeps no ref past it
-        if(out.transportOk && out.httpStatus == 200 && fs::fileExists(partPath)) {
+        if(out.transportOk && out.httpStatus == 200 && fs::imageCacheFilePresent(partPath)) {
             if(fs::renameFile(partPath, finalPath)) {
                 out.path = finalPath;
                 return out;

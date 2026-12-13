@@ -47,10 +47,10 @@ namespace netq_device {
         }
         case netq::JobKind::IMG_DOWNLOAD: {
             // downloadFile paces via the site adapter's throttle and returns
-            // false when the file already exists (cache hit) — verify by
-            // existence either way, so a cached file counts as success.
+            // false when a valid file already exists (cache hit). Validate
+            // the image header either way so corrupt files remain misses.
             web::downloadFile(job.url, job.localPath, job.site);
-            bool exists = fs::fileExists(job.localPath);
+            bool exists = fs::imageCacheFilePresent(job.localPath);
             res.ok = exists;
             res.path = exists ? job.localPath : std::string();
             break;

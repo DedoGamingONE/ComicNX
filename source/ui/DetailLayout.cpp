@@ -11,6 +11,7 @@
 #include "text_fit.hpp"
 #include "history.hpp"
 #include "image_slot.hpp"
+#include "thumb_policy.hpp"
 
 extern model::theme theme;
 
@@ -170,11 +171,11 @@ namespace ui {
         // mirrors the legacy first-page-as-cover fallback)
         std::string dir = std::string("sdmc:/switch/ComicNX/comics/") +
                           site::siteDir((site::SiteId)comic.site) + "/" + comic.id + "/";
-        std::string cached = site::eh::findCachedPath(dir, "cover", fs::fileExists);
+        std::string cached = site::eh::findCachedPath(dir, "cover", fs::imageCacheFilePresent);
         if(cached.empty())
-            cached = site::eh::findCachedPath(dir, "1t", fs::fileExists);
+            cached = site::eh::findCachedPath(dir, "1t", fs::imageCacheFilePresent);
         if(cached.empty())
-            cached = site::eh::findCachedPath(dir, "1", fs::fileExists);
+            cached = site::eh::findCachedPath(dir, "1", fs::imageCacheFilePresent);
         if(!cached.empty())
             this->setCoverImage(cached);
     }
@@ -228,12 +229,12 @@ namespace ui {
             fs::mkpath(dir);
             std::string local = dir + "cover" + fs::getSuffix((int)searchpath::getFtype(comic.coverPath));
             this->coverPending = true;
-            this->coverSeq = netq::enqueueImageDownload(searchpath::FORMAT_THUMB + comic.coverPath, local, (site::SiteId)comic.site);
+            this->coverSeq = netq::enqueueImageDownload(searchpath::nhentaiThumbUrl(comic.coverPath), local, (site::SiteId)comic.site);
             return;
         }
         if(!comic.thumb.empty()) {
             std::string local = dir + "cover" + site::eh::extFromUrl(comic.thumb);
-            if(fs::fileExists(local)) {
+            if(fs::imageCacheFilePresent(local)) {
                 this->setCoverImage(local);
                 return;
             }
@@ -298,9 +299,16 @@ namespace ui {
             return;
         }
         if((res.kind == netq::JobKind::IMG_DOWNLOAD || res.kind == netq::JobKind::IMG_RESOLVE) &&
-           this->coverPending && res.seq == this->coverSeq) {
-            this->coverPending = false;
-            if(res.ok && !res.path.empty() && fs::fileExists(res.path))
+           this->coverPending) {
+            bool sequenceMatches = res.seq == this->coverSeq;
+            bool imageFileValid = !res.path.empty() && fs::imageCacheFilePresent(res.path);
+            bool apply = thumbpolicy::shouldApplyImageResult(this->coverPending,
+                                                              sequenceMatches,
+                                                              res.ok,
+                                                              imageFileValid);
+            if(sequenceMatches)
+                this->coverPending = false;
+            if(apply)
                 this->setCoverImage(res.path);
             return;
         }

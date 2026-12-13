@@ -36,7 +36,7 @@ namespace {
     std::mutex g_enrichM;
     std::map<std::string, model::comic> g_enriched;
 
-    bool fileExistsFn(const std::string &path) { return fs::fileExists(path); }
+    bool fileExistsFn(const std::string &path) { return fs::imageCacheFilePresent(path); }
 
     long long nowTs() { return (long long)time(nullptr); }
 
