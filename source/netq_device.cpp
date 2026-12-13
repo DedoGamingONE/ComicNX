@@ -19,8 +19,11 @@ namespace netq_device {
         case netq::JobKind::LISTING: {
             // The adapter does the fetch (URL builders + parse + explicit
             // classification all live in the host-tested pure modules now).
+            // G4 (t_509ca024): the request carries the persisted hide-AI
+            // setting (copied on the UI thread when the job was enqueued),
+            // so the worker thread still never touches the settings store.
             model::page p = site::adapterFor(job.site)->search(
-                job.req.query, job.req.pageNo, job.req.popular, job.req.tagId);
+                job.req.query, job.req.pageNo, job.req.popular, job.req.tagId, job.req.aiExclude);
             res.page = p;
             res.httpStatus = p.httpStatus;
             res.transportError = p.statusDetail;

@@ -5,6 +5,7 @@
 #include "site.hpp"
 #include "net_queue.hpp"
 #include "text_fit.hpp"
+#include "settings_store.hpp"
 
 #include <time.h>
 
@@ -152,6 +153,11 @@ namespace ui {
         searchpath::listingRequest req = searchpath::listingRequestFor(mode, searchString, searchTag);
         req.pageNo = page;
         req.popular = popular;
+        // G4 (t_509ca024): copy the persisted hide-AI setting onto the
+        // request HERE, on the UI thread (the settings_store.hpp threading
+        // invariant): the netq worker and the adapters only ever see the
+        // flag on the job, never the store itself.
+        req.aiExclude = settingsstore::hideAiGenerated();
         PRINTF("INFO: loading page %d from %s (async)...\n", this->page, site::siteName(site::activeId()));
         this->state = ListState::LOADING;
         this->comics.clear();
@@ -203,20 +209,24 @@ namespace ui {
         this->comicMenu->ApplyImageResult(res);
     }
     void MainLayout::showOptions() {
-        // G2 (t_cc2c8dc8): 8 entries. Two wiring decisions:
+        // G2 (t_cc2c8dc8): wiring decisions kept for the merged menu:
         //  * use_last_opt_as_cancel = false: with `true` the LAST entry
         //    became a cancel option, so selecting it with A returned -2
         //    (IsOk() rejects the cancel option) and the entry was DEAD -
         //    that is how G1's "history" entry (and, before it, the
         //    original "site" entry) never opened. B still closes the
         //    dialog (-1), so no entry loses its exit path.
-        //  * the prepare callback tightens the content-to-options gap: the
-        //    8-option row wraps to THREE rows under the conservative host
-        //    bounds (tests/test_dialog_layout.cpp pins the geometry), and
-        //    with the default 210px gap the dialog's bottom edge would
-        //    reach into the footer hint-bar zone (y 676..720); 140px
-        //    keeps the 3-row dialog clearing the bar.
-        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search", "site", "history", "save-search", "saved-searches"}, false, {},
+        //  * the prepare callback tightens the content-to-options gap:
+        //    the wrapped option rows under the conservative host bounds
+        //    (tests/test_dialog_layout.cpp pins the geometry) reach
+        //    toward the footer hint-bar zone (y 676..720); 140px keeps
+        //    the dialog clearing the bar.
+        // G4 (t_509ca024): the hide-ai-toggle entry is the options-dialog
+        // surface for the persisted hide_ai_generated setting (G0 section 3).
+        // Integration (t_e66a64c6): the merged menu is 9 entries - G4's
+        // hide-ai-toggle plus G2's save-search/saved-searches on top of
+        // G1's history.
+        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "hide-ai-toggle", "tag-search", "site", "history", "save-search", "saved-searches"}, false, {},
             [](pu::ui::Dialog::Ref &dialog) {
                 dialog->SetSpaceBetweenContentAndOptions(140);
             });
@@ -235,6 +245,33 @@ namespace ui {
             popular = !popular;
             page = 1;
         } else if(opts == 3) {
+            // G4 (t_509ca024): hide-AI-generated toggle. Default off; the
+            // value persists through settings.json via the settings store
+            // (write-through commit on change). Both sites honor it per the
+            // G0 section 3 mechanisms: e-hentai server-side (-ai_generated
+            // appended to f_search, appendix B probes) plus the pure name
+            // backstop; nhentai client-side on the pinned tag id 145703 at
+            // the adapter seam (appendix C: its negative-only query is not
+            // honored server-side). Toggling re-runs loadPage() (same
+            // pattern as popular-toggle); on nhentai short pages are
+            // expected because server page counts may include filtered rows
+            // - that is documented behavior, not an error state.
+            bool next = !settingsstore::hideAiGenerated();
+            settingsstore::setHideAiGenerated(next);
+            PRINTF("INFO: hide-ai-generated: %s\n", next ? "on" : "off");
+            // G4 rework (card t_cee55378): user-visible, truthful feedback -
+            // the toggle used to only log its state. The message names both
+            // mechanisms without claiming nhentai is server-filtered, and
+            // warns that nhentai pages can be shorter after the client-side
+            // filtering (documented behavior, not an error state).
+            mainApp->CreateShowDialog(
+                "hide-ai-toggle",
+                next
+                    ? "AI-generated comics are hidden.\ne-hentai: filtered server-side (-ai_generated).\nnhentai: filtered client-side (tag 145703); its pages can be shorter after filtering."
+                    : "AI-generated comics are shown again.",
+                {"OK"}, true);
+            page = 1;
+        } else if(opts == 4) {
             // Manual tag search (issue #5): the user types a tag name instead of
             // picking one from a comic's tag list; there is no tag_id for it
             std::string tagName;
@@ -245,7 +282,7 @@ namespace ui {
             searchTag.count = 0;
             this->page = 1;
             this->mode = model::searchMode::TAG;
-        } else if(opts == 4) {
+        } else if(opts == 5) {
             // site selection (C8 seam): the nested Site dialog's own cancel is
             // its last entry
             int st = mainApp->CreateShowDialog("Site", "which site should ComicNX browse?", {"e-hentai", "nhentai", "cancel"}, true);
@@ -257,14 +294,14 @@ namespace ui {
                 return;
             }
             page = 1;
-        } else if(opts == 5) {
+        } else if(opts == 6) {
             // G1 (t_0e256f48): history view - rebuilds itself on entry and
             // opens galleries through the existing detail path; no listing
             // reload happens here, so return before loadPage()
             mainApp->historyLayout->loadItems();
             mainApp->LoadLayout(mainApp->historyLayout);
             return;
-        } else if(opts == 6) {
+        } else if(opts == 7) {
             // G2 (t_cc2c8dc8): save the CURRENT search/tag query (spec
             // section 1.3). The pure builder derives the record from the
             // live state: SEARCH keeps the normalized wire query, TAG
@@ -291,7 +328,7 @@ namespace ui {
             searches::saveDialog sd = searches::saveDialogFor(committed, se);
             mainApp->CreateShowDialog(sd.title, sd.body, {"OK"}, true);
             return;
-        } else if(opts == 7) {
+        } else if(opts == 8) {
             // G2 (t_cc2c8dc8): saved-searches view - rebuilds itself on
             // entry and opens a saved query through the existing search
             // path; no listing reload happens here, so return before

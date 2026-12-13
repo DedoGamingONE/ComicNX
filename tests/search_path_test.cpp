@@ -16,7 +16,12 @@
 //    envelope) is classified into a DISTINCT explicit status — no more silent
 //    empty page (RC-2);
 //  * the display header is derived correctly (and without the old
-//    sizeof(std::string) UB).
+//    sizeof(std::string) UB);
+//  * G4 (card t_509ca024): the hide-AI f_search builder (server-side
+//    exclusion term, alone and combined, cursor join rule), the v2 list
+//    mapper's tag_ids capture, and the filter predicate in both forms
+//    (e-hentai tag-name backstop, nhentai pinned-id 145703) against the
+//    recorded live fixtures, including 0-false-drop negative controls.
 //
 // Build & run (host toolchain, from the repo root):
 //   g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub
@@ -58,6 +63,7 @@ int main(int argc, char** argv) {
     std::string nhDetail   = readFile(dir + "/nh_detail.json");
     std::string ehTagYuri  = readFile(dir + "/eh_lofi_tag_yuri.html");
     std::string ehEmpty    = readFile(dir + "/eh_lofi_empty.html");
+    std::string lofiSearch = readFile(dir + "/lofi_search.html"); // G4: recorded AI-tagged rows
 
     // ---- input normalization ---------------------------------------------
     {
@@ -295,6 +301,168 @@ int main(int argc, char** argv) {
         CHECK(searchpath::listingHeader(model::searchMode::ALL, "", manual, true, 1, 5)
                   == "all sort by: date (page: 1/5)",
               "ALL header ignores popular");
+    }
+
+    // ---- G4 (t_509ca024): hide-AI f_search builder -----------------------
+    {
+        searchpath::listingRequest r;
+        // toggle OFF must stay byte-identical to the pre-G4 wire format
+        r.query = ""; r.pageNo = 1; r.aiExclude = false;
+        CHECK(searchpath::ehListingUrl(r, "") == "https://e-hentai.org/lofi/",
+              "G4: aiExclude off -> browse-all URL unchanged");
+        r.query = "yuri"; r.pageNo = 2;
+        CHECK(searchpath::ehListingUrl(r, "4391940") ==
+                  "https://e-hentai.org/lofi/?f_search=yuri&next=4391940",
+              "G4: aiExclude off -> cursor replay URL unchanged");
+        // toggle ON: empty-query browse gets the exclusion term alone
+        // (G0 appendix B probe 2: "?f_search=-ai_generated" is honored)
+        r.query = ""; r.pageNo = 1; r.aiExclude = true;
+        CHECK(searchpath::ehListingUrl(r, "") ==
+                  "https://e-hentai.org/lofi/?f_search=-ai_generated",
+              "G4: aiExclude on -> f_search=-ai_generated alone");
+        // combined with a positive term (appendix B probe 4 shape)
+        r.query = "language:english";
+        CHECK(searchpath::ehListingUrl(r, "") ==
+                  "https://e-hentai.org/lofi/?f_search=language%3Aenglish+-ai_generated",
+              "G4: aiExclude on -> combined query+-term, colon still encoded");
+        // cursor replay: '&' joins the SAME query string, both shapes
+        r.query = "tag:yuri"; r.pageNo = 2;
+        CHECK(searchpath::ehListingUrl(r, "4391940") ==
+                  "https://e-hentai.org/lofi/?f_search=tag%3Ayuri+-ai_generated&next=4391940",
+              "G4: aiExclude on -> combined + &next cursor");
+        r.query = ""; r.pageNo = 2;
+        CHECK(searchpath::ehListingUrl(r, "4391940") ==
+                  "https://e-hentai.org/lofi/?f_search=-ai_generated&next=4391940",
+              "G4: aiExclude on -> exclusion-only + &next cursor (not ?next)");
+    }
+
+    // ---- G4: v2 LIST mapper captures tag_ids (recorded live shape) --------
+    {
+        model::page p = searchpath::parseGalleryListBody(nhSearch);
+        CHECK(p.comics.size() == 25 && !p.comics[0].tagIds.empty(),
+              "G4: live list body parses tag_ids");
+        if (p.comics.size() == 25) {
+            // recorded item0 carries 23 ids, first 683 / last 141098 (frozen fixture)
+            CHECK(p.comics[0].tagIds.size() == 23,
+                  "G4: item0 tag_ids size 23 (got %d)", (int)p.comics[0].tagIds.size());
+            CHECK(p.comics[0].tagIds.front() == 683 && p.comics[0].tagIds.back() == 141098,
+                  "G4: item0 tag_ids keep recorded order (first/last)");
+        }
+        // the detail mapper keeps its split: named tags in `tags`, no tagIds
+        model::comic detail;
+        CHECK(searchpath::parseGalleryDetailBody(nhDetail, detail), "G4: detail body parses");
+        CHECK(detail.tagIds.empty(), "G4: detail mapper leaves tagIds empty (split preserved)");
+        CHECK(!detail.tags.empty(), "G4: detail mapper still fills named tags");
+    }
+
+    // ---- G4: the filter predicate, both forms (name + pinned id) ----------
+    {
+        using searchpath::kAiGeneratedTagId;
+        CHECK(kAiGeneratedTagId == 145703, "G4: pinned nhentai tag id is 145703");
+
+        // name form: exact tag name, any namespace, trimmed + case-insensitive
+        model::comic c;
+        CHECK(!searchpath::hasAiTagByName(c), "G4-name: no tags -> false");
+        model::tag yuri; yuri.name = "yuri"; yuri.type = "tag";
+        c.tags.push_back(yuri);
+        CHECK(!searchpath::hasAiTagByName(c), "G4-name: unrelated tag -> false");
+        model::tag ai; ai.name = "ai generated"; ai.type = "other";
+        c.tags.push_back(ai);
+        CHECK(searchpath::hasAiTagByName(c), "G4-name: 'ai generated' in namespace other -> true");
+        c.tags[1].name = "AI Generated";
+        CHECK(searchpath::hasAiTagByName(c), "G4-name: case variant -> true (backstop fold)");
+        c.tags[1].name = " ai generated ";
+        CHECK(searchpath::hasAiTagByName(c), "G4-name: padded variant -> true (trim)");
+        c.tags[1].name = "ai-generated";
+        CHECK(!searchpath::hasAiTagByName(c), "G4-name: hyphenated slug is NOT the tag name -> false");
+        c.tags[1].name = "ai generated x";
+        CHECK(!searchpath::hasAiTagByName(c), "G4-name: near-miss longer name -> false");
+
+        // id form: list tag_ids OR enriched named tags carrying the pinned id
+        model::comic n;
+        CHECK(!searchpath::hasAiTagById(n), "G4-id: empty item -> false");
+        n.tagIds = {683, 1643};
+        CHECK(!searchpath::hasAiTagById(n), "G4-id: unrelated tag_ids -> false");
+        n.tagIds.push_back(kAiGeneratedTagId);
+        CHECK(searchpath::hasAiTagById(n), "G4-id: tag_ids contains 145703 -> true");
+        model::comic e; // enriched detail shape: id on a NAMED tag
+        model::tag aiTag; aiTag.name = "ai generated"; aiTag.id = kAiGeneratedTagId;
+        e.tags.push_back(aiTag);
+        CHECK(searchpath::hasAiTagById(e), "G4-id: enriched tag id 145703 -> true");
+        // uniform predicate: either form fires
+        CHECK(searchpath::isAiGenerated(n) && searchpath::isAiGenerated(e),
+              "G4-uni: isAiGenerated fires on either form");
+        // c currently carries yuri + the near-miss name: neither form fires
+        CHECK(!searchpath::isAiGenerated(c), "G4-uni: name-form near-miss comic -> false");
+        CHECK(!searchpath::isAiGenerated(model::comic()), "G4-uni: bare comic -> false");
+
+        // in-place filters: stable order, honest drop counts
+        std::vector<model::comic> v;
+        auto mk = [](const char* id, bool aiByName, int extraTagId) {
+            model::comic x; x.id = id;
+            if (aiByName) { model::tag t; t.name = "ai generated"; t.type = "other"; x.tags.push_back(t); }
+            if (extraTagId > 0) x.tagIds.push_back(extraTagId);
+            return x;
+        };
+        v.push_back(mk("a", false, 0));
+        v.push_back(mk("b", true, 0));
+        v.push_back(mk("c", false, kAiGeneratedTagId));
+        v.push_back(mk("d", true, kAiGeneratedTagId));
+        v.push_back(mk("e", false, 0));
+        std::vector<model::comic> byName = v;
+        CHECK(searchpath::filterAiGeneratedByName(byName) == 2, "G4-filter: name form drops 2");
+        CHECK(byName.size() == 3 && byName[0].id == "a" && byName[1].id == "c" && byName[2].id == "e",
+              "G4-filter: name form keeps survivor order");
+        std::vector<model::comic> byId = v;
+        CHECK(searchpath::filterAiGeneratedById(byId) == 2, "G4-filter: id form drops 2 (c via tag_ids, d via tag_ids)");
+        CHECK(byId.size() == 3 && byId[0].id == "a" && byId[1].id == "b" && byId[2].id == "e",
+              "G4-filter: id form keeps survivor order (name-only b survives)");
+        std::vector<model::comic> empty;
+        CHECK(searchpath::filterAiGeneratedByName(empty) == 0 && empty.empty(),
+              "G4-filter: empty vector is safe");
+    }
+
+    // ---- G4: predicate against the RECORDED LIVE lo-fi pages --------------
+    {
+        // lofi_search.html: 25 rows, exactly 4 carry the ai generated tag
+        // (frozen 2026-12-11 capture; the namespaced tag table is what the
+        // backstop consumes, not the "[AI Generated]" title text)
+        std::vector<model::comic> comics;
+        int rows = site::eh::parseSearchPage(lofiSearch, comics);
+        CHECK(rows == 25 && (int)comics.size() == 25, "G4-live: lofi_search parses 25 rows");
+        int dropped = searchpath::filterAiGeneratedByName(comics);
+        CHECK(dropped == 4, "G4-live: name filter drops exactly 4 AI rows (got %d)", dropped);
+        CHECK((int)comics.size() == 21, "G4-live: 21 rows survive");
+        // the dropped set must be exactly the recorded AI gids
+        std::string survivors;
+        for (size_t i = 0; i < comics.size(); i++) survivors += comics[i].id + ",";
+        bool noAiLeft = true;
+        for (size_t i = 0; i < comics.size(); i++)
+            if (searchpath::isAiGenerated(comics[i])) noAiLeft = false;
+        CHECK(noAiLeft, "G4-live: no AI row survives the filter");
+        CHECK(survivors.find("4390278") == std::string::npos &&
+                  survivors.find("4390207") == std::string::npos &&
+                  survivors.find("4390193") == std::string::npos &&
+                  survivors.find("4390189") == std::string::npos,
+              "G4-live: the 4 recorded AI gids are the dropped ones");
+        // the yuri tag-search capture: 8 of 25 rows are AI-tagged
+        std::vector<model::comic> yuriComics;
+        rows = site::eh::parseSearchPage(ehTagYuri, yuriComics);
+        CHECK(rows == 25, "G4-live: eh_lofi_tag_yuri parses 25 rows");
+        dropped = searchpath::filterAiGeneratedByName(yuriComics);
+        CHECK(dropped == 8, "G4-live: yuri page drops 8 AI rows (got %d)", dropped);
+    }
+
+    // ---- G4: id-form negative controls on the recorded nh fixtures --------
+    {
+        // neither recording contains the pinned id: the toggle must be a
+        // verified no-op on non-AI content (no false drops)
+        model::page p = searchpath::parseGalleryListBody(nhSearch);
+        CHECK(searchpath::filterAiGeneratedById(p.comics) == 0,
+              "G4-live: nh search fixture -> 0 false drops");
+        p = searchpath::parseGalleryListBody(nhTagged);
+        CHECK(searchpath::filterAiGeneratedById(p.comics) == 0,
+              "G4-live: nh tagged fixture -> 0 false drops");
     }
 
     printf("%s: %d checks, %d failures\n",

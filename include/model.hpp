@@ -36,6 +36,12 @@ namespace model{
         std::string token, thumb;
         std::vector<int> mediaFType;
         std::vector<tag> tags;
+        // G4 (hide-AI, t_509ca024): the v2 LIST item "tag_ids" member (ids
+        // only - the list shape carries no tag names). Kept SEPARATE from
+        // `tags` so the detail tag menu (which renders tag.name) never sees
+        // nameless entries: the hide-AI filter is the only tagIds consumer
+        // on the listing path; the detail mapper fills `tags` as before.
+        std::vector<int> tagIds;
         uint64_t timestamp = 0;
         int pages = 0, favorites = 0;
         int language = CLang::UNKNOWN;

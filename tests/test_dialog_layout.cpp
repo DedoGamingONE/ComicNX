@@ -53,8 +53,24 @@
 // the full guarantee suite lives in tests/text_fit_test.cpp), stays
 // marked, word-honest and inside the logo-clear band. The pre-E2 cases
 // above run with min_side_margin = 0 (the struct default = the D2-era
-// bare surface clamp), so their geometry - and their check count - are
-// unchanged by the E2 patch.
+// bare surface clamp), so their geometry is unchanged by the E2 patch.
+//
+// G4 rework extension (card t_cee55378, merged 7-option Category modal):
+// the comicnx-g4rework-patch revision of ui_DialogLayout.hpp adds
+// Metrics::hint_bar_reserve - the vertical counterpart of the E2 width
+// pass. The patched Dialog constructor sets DefaultHintBarReserve = 44
+// (the footer hint bar band), bounding a CENTERED dialog's height at
+// surface_height - 2*reserve; when the computed height would violate
+// that budget, the four VERTICAL spacing metrics shrink proportionally
+// (the horizontal packing, the wrap rule and the row count are
+// untouched). The merged modal (all/search/popular-toggle/
+// hide-ai-toggle/tag-search/site/history) wraps to THREE rows under the
+// conservative bounds and its pre-rework 690 px height put the bottom
+// edge at 705 - 29 px into the hint bar zone. make_metrics below mirrors
+// the shipping constructor (hint_bar_reserve = 44), and
+// test_g4_height_pass() proves: the shipping geometry clears the bar,
+// the pass never changes the row count, reserve = 0 reproduces the
+// pre-rework geometry, and a dialog that already fits is left untouched.
 //
 // Plain C++17, no libnx/SDL. Build+run via tests/run_host_tests.sh.
 
@@ -86,6 +102,12 @@ static constexpr int LEGACY_H = 1080;
 // comicnx-e2-patch) - the min px the patched Dialog keeps between the
 // dialog and the surface's left/right edges.
 static constexpr int MIN_SIDE_MARGIN = 64;
+
+// G4 rework (t_cee55378): mirrors pu::ui::DefaultHintBarReserve
+// (ui_Dialog.hpp, comicnx-g4rework-patch) - the clearance (px) the
+// patched Dialog keeps between a CENTERED dialog and the surface's
+// top/bottom edges: the footer hint bar band.
+static constexpr int HINT_BAR_RESERVE = 44;
 
 // Conservative 40pt header-font width model for the textfit band check
 // (1.0 px/pt/char - the same over-estimation family as text_width above;
@@ -164,11 +186,15 @@ struct DialogSpec {
 };
 
 // Mirrors the pu::ui::Dialog constructor defaults (ui_Dialog.hpp Default*
-// constants, verified against the pinned submodule at c98c7e1).
+// constants, verified against the pinned submodule at c98c7e1). Includes
+// the shipping vertical reservation (G4 rework, t_cee55378: the patched
+// constructor sets hint_bar_reserve = DefaultHintBarReserve = 44); the
+// struct default 0 (the pre-rework behavior) is pinned by case 5b below.
 static layout::Metrics make_metrics(const DialogSpec &s, int surface_w, int surface_h) {
     layout::Metrics m;
     m.surface_width  = surface_w;
     m.surface_height = surface_h;
+    m.hint_bar_reserve = HINT_BAR_RESERVE;
     m.space_between_options      = 30;  // DefaultSpaceBetweenOptions
     m.space_between_option_rows  = 15;  // DefaultSpaceBetweenOptionRows
     m.title_extra_width   = 135;        // DefaultTitleExtraWidth
@@ -206,15 +232,17 @@ static std::vector<DialogSpec> real_dialogs() {
     std::vector<DialogSpec> v;
 
     DialogSpec category; // MainLayout.cpp showOptions (G2, t_cc2c8dc8):
-                         // 8 entries, NO cancel option (use_last_opt_as_cancel
-                         // = false - the wiring fix that makes the last entry
-                         // selectable with A; see the card comment) and the
-                         // tightened content-to-options gap (140) that keeps
-                         // the 3-row button row clearing the hint bar.
+                         // 9 entries after the G4 hide-ai-toggle merged
+                         // in, NO cancel option (use_last_opt_as_cancel
+                         // = false - the wiring fix that makes the last
+                         // entry selectable with A; see the card comment)
+                         // and the tightened content-to-options gap (140)
+                         // that keeps the wrapped button row clearing the
+                         // hint bar.
     category.name = "Category (MainLayout.cpp showOptions)";
     category.title = "Category";
     category.content = "what category do you want to see?";
-    category.options = {"all", "search", "popular-toggle", "tag-search", "site", "history", "save-search", "saved-searches"};
+    category.options = {"all", "search", "popular-toggle", "hide-ai-toggle", "tag-search", "site", "history", "save-search", "saved-searches"};
     category.content_gap = 140;
     v.push_back(category);
 
@@ -543,18 +571,18 @@ static void test_e2_modals() {
 
         // 4b: the reported modal - the FULL button row inside the cap,
         // including the longest real button label. G1 (t_0e256f48) added
-        // the 6th option ("history"): under the conservative bounds the
-        // row wrapped to TWO contained lines. G2 (t_cc2c8dc8) adds
-        // "save-search" + "saved-searches" (8 options): the row wraps to
-        // THREE contained lines under the conservative bounds, and the
-        // dialog's tightened content-to-options gap (140, set by the
-        // prepare callback - the DialogSpec mirrors it) keeps the 3-row
-        // dialog clearing the footer hint bar (the check below). Pin the
+        // the 6th option ("history"), the G4 rework (t_cee55378) the
+        // 7th ("hide-ai-toggle"), and G2 (t_cc2c8dc8) the 8th/9th
+        // ("save-search"/"saved-searches"): under the conservative
+        // bounds the merged 9-option row wraps to FOUR contained lines
+        // (the wrap rule is the shipped safety net; the E2 comfort-pass
+        // shrink still engages, and the G4 height pass keeps the taller
+        // modal clear of the hint bar - proven in case 5). Pin the
         // shipped geometry so the proof stays honest.
         if (s.name.find("Category") != std::string::npos) {
-            check(r.option_row_count == 3,
-                  "Category(E2): the shipped 8-option button row wraps to three lines");
-            // every option sits on exactly one of the three rows
+            check(r.option_row_count == 4,
+                  "Category(E2): the shipped 9-option button row wraps to four lines");
+            // every option sits on exactly one of the four rows
             std::vector<long long> row_ys;
             for (const auto &o : r.options) {
                 bool seen = false;
@@ -562,8 +590,8 @@ static void test_e2_modals() {
                     if (y == (long long)o.over.y) seen = true;
                 if (!seen) row_ys.push_back(o.over.y);
             }
-            check(row_ys.size() == 3,
-                  "Category(E2): the options must occupy exactly three rows");
+            check(row_ys.size() == 4,
+                  "Category(E2): the options must occupy exactly four rows");
             // The longest real button label = the widest option texture.
             size_t widest = 0;
             for (size_t i = 1; i < m.option_widths.size(); i++)
@@ -575,7 +603,7 @@ static void test_e2_modals() {
                   "Category(E2): the longest button label must stay inside the dialog");
             check(wo.over.x + wo.over.w <= SURFACE_W - MIN_SIDE_MARGIN,
                   "Category(E2): the longest button label must keep the real right margin");
-            std::printf("[E2 @1280x720] %s: dialog=(%d,%d %dx%d) margins L=%d R=%d rows=%d (button row incl. '%s', wrapped to three contained lines)\n",
+            std::printf("[E2 @1280x720] %s: dialog=(%d,%d %dx%d) margins L=%d R=%d rows=%d (button row incl. '%s', wrapped to four contained lines)\n",
                         s.name.c_str(), r.dialog.x, r.dialog.y, r.dialog.w, r.dialog.h,
                         r.dialog.x, SURFACE_W - (r.dialog.x + r.dialog.w),
                         r.option_row_count, s.options[widest].c_str());
@@ -667,11 +695,78 @@ static void test_e2_modals() {
     }
 }
 
+// ----------------------------------------------------------------------
+// Case 5 (G4 rework, t_cee55378): the height comfort pass. The merged
+// 9-option Category modal (G1 history + G4 hide-ai-toggle + G2
+// save-search/saved-searches) wraps to four rows under the conservative
+// bounds; the shipping Dialog reserves the 44 px hint bar band at the
+// top/bottom edges and shrinks the four VERTICAL spacing metrics when
+// the computed height would violate that reservation.
+// ----------------------------------------------------------------------
+static void test_g4_height_pass() {
+    const std::vector<DialogSpec> dialogs = real_dialogs();
+    const DialogSpec &category = dialogs[0];
+
+    // 5a: SHIPPING geometry (reserve = 44): the taller modal must clear
+    // the hint bar band and every option must stay contained.
+    {
+        layout::Metrics m = make_metrics_e2(category, SURFACE_W, SURFACE_H);
+        layout::Result r = layout::computeDialogLayout(m);
+        const int bottom = r.dialog.y + r.dialog.h;
+        check(r.option_row_count == 4, "G4: the merged 9-option row must still wrap to four lines");
+        check(bottom <= HINT_BAR_TOP, "G4: shipping geometry must clear the footer hint bar (y<=676)");
+        const Rect dialog{r.dialog.x, r.dialog.y, r.dialog.w, r.dialog.h};
+        check(within(dialog, SURFACE_W, SURFACE_H), "G4: dialog must fit 1280x720");
+        for (const auto &o : r.options) {
+            const Rect over{o.over.x, o.over.y, o.over.w, o.over.h};
+            check(within(over, SURFACE_W, SURFACE_H), "G4: option must fit 1280x720");
+            check(contains(dialog, over), "G4: option must sit inside the dialog");
+        }
+        check(r.options_fit_height, "G4: options-fit flag must be honest");
+        std::printf("[G4 @1280x720] %s: reserve=44 dialog=(%d,%d %dx%d) bottom=%d hint_bar_top=%d rows=%d (height pass engaged)\n",
+                    category.name.c_str(), r.dialog.x, r.dialog.y, r.dialog.w, r.dialog.h,
+                    bottom, HINT_BAR_TOP, r.option_row_count);
+    }
+    // 5b: PRE-REWORK geometry (reserve = 0): the vertical pass must NOT
+    // run - the same four rows at the old spacing. The 9-option natural
+    // height now exceeds the surface, so the bare clamp pins the dialog
+    // to the full 720 px (bottom edge 44 px into the hint bar zone: the
+    // documented violation the shipping pass fixes).
+    {
+        layout::Metrics m = make_metrics_e2(category, SURFACE_W, SURFACE_H);
+        m.hint_bar_reserve = 0;
+        layout::Result r = layout::computeDialogLayout(m);
+        const int bottom = r.dialog.y + r.dialog.h;
+        check(r.option_row_count == 4, "G4: reserve=0 must keep the same row count (pass is vertical-only)");
+        check(r.dialog.h == 720, "G4: reserve=0 must reproduce the pre-rework geometry (the bare surface clamp, 720)");
+        check(bottom > HINT_BAR_TOP, "G4: reserve=0 documents the pre-rework hint-bar violation");
+        std::printf("[G4 @1280x720] %s: reserve=0 dialog=(%d,%d %dx%d) bottom=%d (pre-rework: %d px into the hint bar zone)\n",
+                    category.name.c_str(), r.dialog.x, r.dialog.y, r.dialog.w, r.dialog.h,
+                    bottom, bottom - HINT_BAR_TOP);
+    }
+    // 5c: a dialog that already fits the reservation is left untouched
+    // (the Exit dialog: 480 px, inside the 632 px budget at reserve 44).
+    {
+        const DialogSpec &exitDlg = dialogs[1];
+        layout::Metrics m0 = make_metrics_e2(exitDlg, SURFACE_W, SURFACE_H);
+        m0.hint_bar_reserve = 0;
+        layout::Result r0 = layout::computeDialogLayout(m0);
+        layout::Metrics m1 = make_metrics_e2(exitDlg, SURFACE_W, SURFACE_H);
+        layout::Result r1 = layout::computeDialogLayout(m1);
+        check(r0.dialog.h == r1.dialog.h && r0.dialog.y == r1.dialog.y,
+              "G4: a dialog within the reservation must be pixel-identical with and without it");
+        check(r1.dialog.y + r1.dialog.h <= HINT_BAR_TOP, "G4: the Exit dialog must clear the hint bar");
+        std::printf("[G4 @1280x720] %s: reserve=0 vs 44 identical (h=%d) - pass stays out when unneeded\n",
+                    exitDlg.name.c_str(), r1.dialog.h);
+    }
+}
+
 int main() {
     test_root_cause();
     test_fix_containment();
     test_invariants();
     test_e2_modals();
+    test_g4_height_pass();
     std::printf("dialog layout geometry: %d checks, %d failures\n", checks, failures);
     if (failures == 0) {
         std::printf("ALL PASS\n");
