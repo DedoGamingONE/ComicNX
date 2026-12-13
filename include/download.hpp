@@ -174,11 +174,14 @@ namespace downloads {
             bool transportOk = true;  // false = curl-level failure
             long httpStatus = 0;      // HTTP response code (0 = no response)
             std::string transportError;
-            // G5-rework (t_78b5136b): explicit END-OF-GALLERY proof carried
-            // from the adapter (a successfully fetched AND parsed grid-chain
-            // response proved the clamp). Transport, HTTP and parse failures
-            // must leave this false - only proof settles an unknown total.
-            bool endOfGallery = false;
+            // G5-rework (t_78b5136b, re-count rework t_269bace8): explicit
+            // END-OF-GALLERY proof carried from the adapter, BOUND TO THE
+            // EXACT COUNT a successfully fetched AND parsed grid-chain
+            // response proved the clamp at; 0 = no proof. Transport, HTTP
+            // and parse failures must leave this 0 - only fresh proof at
+            // the current high-water count settles an unknown total; a
+            // proof from a lower (superseded) count is rejected.
+            int endProofCount = 0;
         };
         // Download jobs already enqueued but not reported back. At most one
         // item's worth exists at a time (single-flight), which is what the

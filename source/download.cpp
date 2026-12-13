@@ -378,13 +378,17 @@ namespace downloads {
         // second failure of one page ends the run for this item
         int lb = lowerBound(site, id);
         int proven = outcome.learnedPages > lb ? outcome.learnedPages : lb;
-        if(it->pages == 0 && outcome.endOfGallery && proven > 0 && page > proven) {
+        if(it->pages == 0 && outcome.endProofCount > 0 &&
+           outcome.endProofCount == proven && page > proven) {
             // END-OF-GALLERY PROOF (rework cards t_5641a061 gap 1 +
-            // t_78b5136b): the outcome carries the adapter's explicit clamp
-            // proof from a successfully parsed grid-chain response, the
-            // requested page is beyond every learned count, and no higher
-            // count was learned, so the gallery truly ends at the proven
-            // count. Every page up to it already succeeded (single-flight,
+            // t_78b5136b, re-count rework t_269bace8): the outcome carries
+            // the adapter's explicit clamp proof AND that proof is bound
+            // to the CURRENT high-water count - it settles exactly the
+            // count it proved. Proof from a LOWER (superseded) count is
+            // stale: a later grid-chain advance invalidated it, so the
+            // total is not proven and this stays a plain double failure.
+            // The requested page is beyond every learned count, and every
+            // page up to the proven count already succeeded (single-flight,
             // in order), so pages := proven leaves the item complete and
             // active - the total becomes KNOWN for the first time (this is
             // the only settle path for unknown-total items).

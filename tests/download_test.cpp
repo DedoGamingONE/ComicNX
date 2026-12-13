@@ -561,7 +561,7 @@ static void testSchedulerOutcomes() {
     f1.ok = false;
     f1.transportOk = true;
     f1.httpStatus = 404;
-    f1.endOfGallery = true; // explicit proof from the parsed grid chain
+    f1.endProofCount = 1; // explicit proof bound to the current bound of 1
     CHECK(!sched.onOutcome("e-hentai", "U", 2, f1), "first beyond-end proof failure must not change the manifest");
     downloads::Scheduler::Outcome f2 = f1;
     CHECK(sched.onOutcome("e-hentai", "U", 2, f2), "beyond-end second proof failure must settle the manifest");
@@ -711,6 +711,111 @@ static void testFailuresAreNotEndProof() {
 }
 
 // ---------------------------------------------------------------------------
+// 5b2. Stale end proof from a LOWER count is rejected (rework card
+// t_269bace8): the proof must be bound to the CURRENT high-water count.
+// Exact review reproduction: lower bound 20 with a valid clamp proof at 20,
+// then the chain successfully learns 40, then page-41 failures carry the
+// now-stale proof (count 20). The scheduler must REJECT that proof: the
+// double failure retries once, then pauses with the failure note, and the
+// total stays UNKNOWN (pages == 0) - never settled at 40 on a proof that
+// was invalidated by the advance. A genuine fresh proof may settle only at
+// the exact count it proved (covered by testUnknown40PageGallery).
+// ---------------------------------------------------------------------------
+static void testStaleProofFromLowerCountIsRejected() {
+    // HTTP variant: the review's exact reproduction (429 pair, stale proof)
+    {
+        downloads::Scheduler sched;
+        downloads::Item a = makeItem("e-hentai", "X", 0, 74);
+        a.token = "tokX";
+        sched.setItems(std::vector<downloads::Item>{a});
+        downloads::Scheduler::Outcome ok;
+        ok.ok = true;
+        ok.learnedPages = 20; // grid batch 1: bound 20, clamp proven at 20
+        CHECK(!sched.onOutcome("e-hentai", "X", 1, ok), "learning bound 20 must not touch the manifest");
+        ok.learnedPages = 40; // a later grid fetch ADVANCES the high-water
+        CHECK(!sched.onOutcome("e-hentai", "X", 2, ok), "learning bound 40 must not touch the manifest");
+        CHECK(sched.lowerBound("e-hentai", "X") == 40, "bound must be 40, got %d",
+              sched.lowerBound("e-hentai", "X"));
+        downloads::Scheduler::Outcome f429;
+        f429.ok = false;
+        f429.transportOk = true;
+        f429.httpStatus = 429;
+        f429.learnedPages = 40;               // fresh count observed at the failure
+        f429.endProofCount = 20;             // STALE proof from the superseded clamp
+        CHECK(!sched.onOutcome("e-hentai", "X", 41, f429),
+              "first page-41 failure with stale proof must retry, not settle");
+        CHECK(sched.onOutcome("e-hentai", "X", 41, f429),
+              "second page-41 failure with stale proof must change the manifest (pause)");
+        downloads::Item *xIt = downloads::findItem(sched.items(), "e-hentai", "X");
+        CHECK(xIt != nullptr && xIt->pages == 0,
+              "stale proof from count 20 must NOT settle the item at 40, got %d",
+              xIt == nullptr ? -1 : xIt->pages);
+        CHECK(xIt != nullptr && xIt->state == "paused",
+              "the stale-proof double failure must pause the item");
+        CHECK(xIt != nullptr && xIt->note == "rate-limited (HTTP 429) - retry later",
+              "the pause must carry the failure note: %s", xIt == nullptr ? "" : xIt->note.c_str());
+    }
+    // transport variant: same sequence, transport failure instead of 429
+    {
+        downloads::Scheduler sched;
+        downloads::Item a = makeItem("e-hentai", "Y", 0, 75);
+        a.token = "tokY";
+        sched.setItems(std::vector<downloads::Item>{a});
+        downloads::Scheduler::Outcome ok;
+        ok.ok = true;
+        ok.learnedPages = 20;
+        CHECK(!sched.onOutcome("e-hentai", "Y", 1, ok), "learning bound 20 must not touch the manifest");
+        ok.learnedPages = 40;
+        CHECK(!sched.onOutcome("e-hentai", "Y", 2, ok), "learning bound 40 must not touch the manifest");
+        downloads::Scheduler::Outcome tf;
+        tf.ok = false;
+        tf.transportOk = false;
+        tf.transportError = "Operation timedout";
+        tf.learnedPages = 40;
+        tf.endProofCount = 20; // STALE proof from the superseded clamp
+        CHECK(!sched.onOutcome("e-hentai", "Y", 41, tf),
+              "first page-41 transport failure with stale proof must retry, not settle");
+        CHECK(sched.onOutcome("e-hentai", "Y", 41, tf),
+              "second page-41 transport failure with stale proof must change the manifest (pause)");
+        downloads::Item *yIt = downloads::findItem(sched.items(), "e-hentai", "Y");
+        CHECK(yIt != nullptr && yIt->pages == 0,
+              "stale proof from count 20 must NOT settle the item at 40, got %d",
+              yIt == nullptr ? -1 : yIt->pages);
+        CHECK(yIt != nullptr && yIt->state == "paused",
+              "the stale-proof double failure must pause the item");
+        CHECK(yIt != nullptr && yIt->note == "network error - connection stalled or lost: Operation timedout",
+              "the pause must carry the failure note: %s", yIt == nullptr ? "" : yIt->note.c_str());
+    }
+    // fresh proof AT the current high-water still settles after the normal
+    // retry policy (guard: the rejection is staleness, not the gate itself)
+    {
+        downloads::Scheduler sched;
+        downloads::Item a = makeItem("e-hentai", "Z", 0, 76);
+        a.token = "tokZ";
+        sched.setItems(std::vector<downloads::Item>{a});
+        downloads::Scheduler::Outcome ok;
+        ok.ok = true;
+        ok.learnedPages = 40; // current high-water, freshly proven clamp
+        CHECK(!sched.onOutcome("e-hentai", "Z", 1, ok), "learning bound 40 must not touch the manifest");
+        downloads::Scheduler::Outcome fp;
+        fp.ok = false;
+        fp.transportOk = true;
+        fp.httpStatus = 429;
+        fp.learnedPages = 40;
+        fp.endProofCount = 40; // proof bound to the CURRENT count: genuine
+        CHECK(!sched.onOutcome("e-hentai", "Z", 41, fp),
+              "first failure with FRESH proof must still retry");
+        CHECK(sched.onOutcome("e-hentai", "Z", 41, fp),
+              "second failure with fresh proof must settle the manifest");
+        downloads::Item *zIt = downloads::findItem(sched.items(), "e-hentai", "Z");
+        CHECK(zIt != nullptr && zIt->pages == 40,
+              "fresh proof must settle pages := 40, got %d", zIt == nullptr ? -1 : zIt->pages);
+        CHECK(zIt != nullptr && zIt->state == "active" && zIt->note.empty(),
+              "a proven clamp is completion, not an error");
+    }
+}
+
+// ---------------------------------------------------------------------------
 // 5c. Unknown 40-page gallery: continuation past the high-water mark and
 // completion ONLY after end-of-gallery is proven (rework card t_5641a061
 // gap 1 - the card's required regression test; the old truncation bug
@@ -782,7 +887,7 @@ static void testUnknown40PageGallery() {
     f.transportOk = true;
     f.httpStatus = 404;
     f.learnedPages = 40; // the chain's high-water mark at the proof moment
-    f.endOfGallery = true; // genuine parsed-clamp proof beyond page 40
+    f.endProofCount = 40; // genuine parsed-clamp proof, bound to count 40
     CHECK(!sched.onOutcome("e-hentai", "G", 41, f),
           "first beyond-end failure must not change the manifest");
     CHECK(sched.onOutcome("e-hentai", "G", 41, f),
@@ -903,6 +1008,7 @@ int main() {
     testSchedulerPlan();
     testSchedulerOutcomes();
     testFailuresAreNotEndProof();
+    testStaleProofFromLowerCountIsRejected();
     testUnknown40PageGallery();
     testOpenModeFor();
     testResumeReplay();

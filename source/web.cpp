@@ -252,11 +252,12 @@ namespace web {
             // httpStatus stays 0 (the pure module formats that as its
             // server-error note). G5-rework (t_78b5136b): the adapter says
             // whether THIS failure carries explicit end-of-gallery proof
-            // (a parsed grid-chain clamp) or is just a fetch/parse failure
-            // the scheduler must retry, not settle on.
-            out.endOfGallery = adapter->endOfGalleryProven(comic);
+            // BOUND TO AN EXACT COUNT (a parsed grid-chain clamp) or is
+            // just a fetch/parse failure the scheduler must retry, not
+            // settle on. 0 = no proof.
+            out.endProofCount = adapter->endOfGalleryProvenCount(comic);
             PRINTF("ERROR: %s: downloadPage: could not resolve page %d URL for comic %s (endProof %d)\n",
-                   adapter->name(), page, comic.id.c_str(), (int)out.endOfGallery);
+                   adapter->name(), page, comic.id.c_str(), out.endProofCount);
             return out;
         }
         std::string ext = site::eh::extFromUrl(url);

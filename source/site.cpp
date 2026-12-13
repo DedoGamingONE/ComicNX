@@ -292,16 +292,20 @@ class EhAdapter : public HttpAdapterBase {
             return 0;
         }
 
-        // G5-rework (t_78b5136b): true once a successfully fetched AND
-        // parsed grid-chain page for this gid proved the gallery end (the
-        // fetch carried tokens but did not advance the high-water mark, so
-        // the chain clamped at `known`). Only real clamps land in
-        // _endProven; transport, HTTP and parse failures never write it.
-        bool endOfGalleryProven(model::comic& comic) override {
+        // G5-rework (t_78b5136b, re-count rework t_269bace8): returns the
+        // exact page count a parsed grid-chain page proved the gallery end
+        // at (0 = no proof). Only real clamps land in _endProven;
+        // transport, HTTP and parse failures never write it, and a later
+        // high-water advance drops the entry (see fetchPageToken), so a
+        // reported proof always binds to the CURRENT high-water count.
+        int endOfGalleryProvenCount(model::comic& comic) override {
             long long gid = 0;
             if (!parseGid(comic.id, &gid))
-                return false;
-            return _endProven.count(gid) != 0;
+                return 0;
+            std::map<long long, int>::iterator pIt = _endProven.find(gid);
+            if (pIt == _endProven.end())
+                return 0;
+            return pIt->second;
         }
 
     private:
@@ -349,6 +353,12 @@ class EhAdapter : public HttpAdapterBase {
                 tokens.insert(tokens.end(), toks.begin(), toks.end());
                 known = maxSeen;
                 _tokenMaxPage[gid] = maxSeen;
+                // G5-rework (t_269bace8): the high-water ADVANCED, so any
+                // clamp proven at a lower count is superseded - drop it. A
+                // proof is only valid while it matches this gid's current
+                // high-water mark; only a fresh clamp at the new count can
+                // re-establish it.
+                _endProven.erase(gid);
                 if (page >= 1 && page <= (int)tokens.size()) break;
             }
             if (page >= 1 && page <= (int)tokens.size())

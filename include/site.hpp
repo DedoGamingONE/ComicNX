@@ -56,18 +56,22 @@ namespace site {
         // items added with pages == 0 (spec section 4: the count is learned
         // from the first resolve pass). Runs on the netq worker thread.
         virtual int learnedPageCount(model::comic& comic) { (void)comic; return 0; }
-        // G5-rework (t_78b5136b): explicit END-OF-GALLERY proof. True only
-        // once a successfully fetched AND parsed grid-chain response for
-        // this gallery showed the chain CLAMPED (it carried tokens but no
-        // page beyond the known high-water mark). Transport failures, HTTP
-        // failures and parse failures must NEVER report proof - they are
-        // retryable failures, not the end of the gallery. The download
-        // scheduler settles an unknown total ONLY on this flag (carried
-        // through web::pageDownload / netq::Result / Scheduler::Outcome),
-        // never on a bare failed fetch beyond the learned bound. Adapters
-        // without a learning chain keep the default false. Runs on the
-        // netq worker thread.
-        virtual bool endOfGalleryProven(model::comic& comic) { (void)comic; return false; }
+        // G5-rework (t_78b5136b, re-count rework t_269bace8): explicit
+        // END-OF-GALLERY proof, BOUND TO THE COUNT IT PROVED. Returns the
+        // exact page count a successfully fetched AND parsed grid-chain
+        // response showed the chain clamped at (it carried tokens but no
+        // page beyond the known high-water mark); 0 = no proof. A later
+        // high-water advance SUPERSEDES the prior proof (the adapter drops
+        // it), so a returned count always matches the current high-water
+        // mark. Transport failures, HTTP failures and parse failures must
+        // NEVER report proof - they are retryable failures, not the end of
+        // the gallery. The download scheduler settles an unknown total
+        // ONLY on this count (carried through web::pageDownload /
+        // netq::Result / Scheduler::Outcome) and only when it equals every
+        // learned count - a proof from a LOWER count is stale and is
+        // rejected. Adapters without a learning chain keep the default 0.
+        // Runs on the netq worker thread.
+        virtual int endOfGalleryProvenCount(model::comic& comic) { (void)comic; return 0; }
     };
 
     // stable adapter instances; adapterFor never returns null (falls back to e-hentai)
