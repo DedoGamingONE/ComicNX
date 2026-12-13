@@ -71,8 +71,10 @@ std::vector<HintAction> hintActions(HintSurface surface) {
             };
         case HintSurface::Credits:
             return {
-                {{kButtonB}, "back", 0},
-                {{kPlus, kMinus}, "quit", 1},
+                {{kButtonA}, "reveal", 0},
+                {{kButtonY}, "explicit art", 1},
+                {{kButtonB}, "back", 2},
+                {{kPlus, kMinus}, "quit", 3},
             };
         case HintSurface::Recovery:
             return {
@@ -121,6 +123,47 @@ std::vector<Badge> rowBadges(bool offline, bool ai, bool crossSite,
         badges.push_back({siteId == 0 ? 0xF518u : 0xF0ACu, BadgeRole::TextSecondary});
     }
     return badges;
+}
+
+RowMetadataFit fitRowMetadata(
+    int availableWidth,
+    int languageWidth,
+    int idNaturalWidth,
+    const std::vector<Badge> &badges,
+    const std::function<int(const Badge &)> &measureBadge,
+    int languageIdGap,
+    int badgeGap) {
+    RowMetadataFit result;
+    result.badges = badges;
+    availableWidth = std::max(0, availableWidth);
+    languageWidth = std::max(0, languageWidth);
+    idNaturalWidth = std::max(0, idNaturalWidth);
+    languageIdGap = std::max(0, languageIdGap);
+    badgeGap = std::max(0, badgeGap);
+
+    auto badgeWidth = [&]() {
+        int width = 0;
+        for(const Badge &badge : result.badges)
+            width += std::max(0, measureBadge(badge));
+        return width;
+    };
+    auto requiredWidth = [&]() {
+        const int gaps = (languageWidth > 0 ? languageIdGap : 0) +
+                         (int)result.badges.size() * badgeGap;
+        return languageWidth + idNaturalWidth + badgeWidth() + gaps;
+    };
+
+    // Badges arrive in display priority order (offline, AI, site), so
+    // dropping from the end preserves the highest-priority survivors.
+    while(result.badges.size() > 1 && requiredWidth() > availableWidth)
+        result.badges.pop_back();
+
+    const int fixedWidth = languageWidth + badgeWidth();
+    const int gaps = (languageWidth > 0 ? languageIdGap : 0) +
+                     (int)result.badges.size() * badgeGap;
+    result.idWidth = std::max(0, std::min(idNaturalWidth,
+        availableWidth - fixedWidth - gaps));
+    return result;
 }
 
 std::vector<StatusSegment> statusSegments(const StatusInput &input) {

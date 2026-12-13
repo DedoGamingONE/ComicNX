@@ -40,8 +40,12 @@ int main() {
            libraryHints[1].label == "open" && libraryHints[2].label == "back",
            "history and saved-search lists expose select, open and back");
     const auto creditsHints = hintActions(HintSurface::Credits);
-    expect(creditsHints.size() == 2 && creditsHints[0].label == "back" &&
-           creditsHints[1].label == "quit", "credits hints omit stick clicks and keep quit last");
+    expect(creditsHints.size() == 4 && creditsHints[0].label == "reveal" &&
+           creditsHints[1].label == "explicit art" && creditsHints[2].label == "back" &&
+           creditsHints[3].label == "quit", "credits hints document A, Y, back and quit without exposing the trigger");
+    expect(creditsHints[0].glyphs == std::vector<unsigned int>{0x21D3} &&
+           creditsHints[1].glyphs == std::vector<unsigned int>{0x21D1},
+           "credits A reveal and Y explicit-variant bindings use their button glyphs");
 
     auto fitted = fitHintActions(mainHints, 180, [](const HintAction &action) {
         return (int)action.glyphs.size() * 27 + (int)action.label.size() * 10 + 4;
@@ -59,6 +63,16 @@ int main() {
     expect(badges[1].glyph == 0xF544 && badges[1].role == BadgeRole::Accent, "accent theme gives AI badge accent role");
     expect(badges[2].glyph == 0xF518 && badges[2].role == BadgeRole::TextSecondary, "nhentai cross-site badge uses book-open");
     expect(rowBadges(false, true, false, 0, Variant::Dark).size() == 1, "single-site row omits repeated site badge");
+    const auto narrowMetadata = fitRowMetadata(130, 27, 100, badges,
+        [](const Badge &badge) {
+            if(badge.glyph == 0xF0A0) return 27;
+            if(badge.glyph == 0xF544) return 34;
+            return 30;
+        });
+    expect(narrowMetadata.badges.size() == 1 && narrowMetadata.badges[0].glyph == 0xF0A0,
+           "metadata overflow drops site then AI before offline");
+    expect(narrowMetadata.idWidth == 58,
+           "metadata truncates id after preserving language and the offline badge");
 
     StatusInput status;
     status.context = "search: test";

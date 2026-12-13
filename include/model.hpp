@@ -77,6 +77,7 @@ namespace model{
         pu::ui::Color fillRow, fillRowSelected;
         pu::ui::Color textPrimary, textSecondary, accent;
         pu::ui::Color statusOk, statusWarn, statusInfo, statusError;
+        bool accentVariant = false;
         // Legacy aliases kept during the visual migration.
         pu::ui::Color textColor, hoverColor, background, tagBg;
     };

@@ -34,6 +34,7 @@ static void setThemePalette(theming::Variant variant) {
     theme.statusWarn = themeColor(p.statusWarn);
     theme.statusInfo = themeColor(p.statusInfo);
     theme.statusError = themeColor(p.statusError);
+    theme.accentVariant = variant == theming::Variant::Accent;
     theme.background = theme.surfaceBg;
     theme.textColor = theme.textPrimary;
     theme.hoverColor = theme.surfacePanel;

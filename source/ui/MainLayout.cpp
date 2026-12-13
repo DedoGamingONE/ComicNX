@@ -35,11 +35,15 @@ namespace ui {
         this->logo = Image::New(14, 26, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/logo.png")));
         this->logo->SetWidth(111);
         this->logo->SetHeight(48);
-        // TextBlock no longer takes a font size in its constructor; set the font by name instead
-        this->topText = TextBlock::New(600, 30, "loading...");
-        this->topText->SetFont(pu::ui::MakeDefaultFontName(27));
-        this->topText->SetColor(theme.textColor);
-        this->topText->SetHorizontalAlign(HorizontalAlign::Center);
+        // The status row uses independent text blocks so each semantic
+        // segment keeps its palette role while sharing a centered baseline.
+        for(int i = 0; i < 6; ++i) {
+            auto segment = TextBlock::New(140, 30, "");
+            segment->SetFont(pu::ui::MakeDefaultFontName(27));
+            segment->SetColor(theme.textPrimary);
+            segment->SetHorizontalAlign(HorizontalAlign::Left);
+            this->topSegments.push_back(segment);
+        }
         // ItemSize 111 (not 120) so 5 items (555px, ending at y=675) fit above the
         // 44px hint bar, and the menu's derived font sizes stay registered defaults:
         // RichMenu uses ItemSize/3 = 37 (MediumLarge) and ItemSize/4 = 27 (Small)
@@ -48,7 +52,7 @@ namespace ui {
         this->comicMenu->SetCallback(std::bind(&MainLayout::onItemClick, this));
         this->Add(this->topBarRect);    
         this->Add(this->logo);
-        this->Add(this->topText);
+        for(auto &segment : this->topSegments) this->Add(segment);
         this->Add(this->comicMenu);
         // issue #6: show the navigation buttons for easier navigation
         AddHintBar(*this, designui::HintSurface::Browse);
@@ -155,15 +159,46 @@ namespace ui {
             }
             input.alert += "]";
         }
-        const auto segments = designui::statusSegments(input);
-        std::string composed;
-        for(const auto &segment : segments) {
-            if(!composed.empty()) composed += "  ";
-            if(segment.glyph != 0) composed += designui::utf8(segment.glyph) + " ";
-            composed += segment.text;
+        auto segments = designui::statusSegments(input);
+        if(!segments.empty())
+            segments.front().text = textfit::fitLineToWidth(segments.front().text,
+                textfit::HEADER_BAND_WIDTH, &headerTextWidth27);
+        const std::string font = pu::ui::MakeDefaultFontName(27);
+        const int gap = (int)pu::ui::render::GetTextWidth(font, "  ");
+        auto segmentText = [](const designui::StatusSegment &segment) {
+            return segment.glyph == 0 ? segment.text :
+                designui::utf8(segment.glyph) + " " + segment.text;
+        };
+        const auto fitted = designui::fitStatusSegments(segments,
+            textfit::HEADER_BAND_WIDTH,
+            [&](const designui::StatusSegment &segment) {
+                return (int)pu::ui::render::GetTextWidth(font, segmentText(segment));
+            }, gap);
+        int totalWidth = fitted.empty() ? 0 : (int)(fitted.size() - 1) * gap;
+        for(const auto &segment : fitted)
+            totalWidth += (int)pu::ui::render::GetTextWidth(font, segmentText(segment));
+        int x = (pu::ui::render::BaseScreenWidth - totalWidth) / 2;
+        for(std::size_t i = 0; i < this->topSegments.size(); ++i) {
+            auto &block = this->topSegments[i];
+            if(i >= fitted.size()) {
+                block->SetText("");
+                continue;
+            }
+            const auto &segment = fitted[i];
+            const std::string text = segmentText(segment);
+            block->SetX(x);
+            block->SetY(30);
+            block->SetText(text);
+            switch(segment.role) {
+                case designui::StatusRole::Info: block->SetColor(theme.statusInfo); break;
+                case designui::StatusRole::Warn: block->SetColor(theme.statusWarn); break;
+                case designui::StatusRole::Error: block->SetColor(theme.statusError); break;
+                case designui::StatusRole::Ok: block->SetColor(theme.statusOk); break;
+                case designui::StatusRole::Primary:
+                default: block->SetColor(theme.textPrimary); break;
+            }
+            x += (int)pu::ui::render::GetTextWidth(font, text) + gap;
         }
-        this->topText->SetText(textfit::fitLineToWidth(composed,
-            textfit::HEADER_BAND_WIDTH, &headerTextWidth27));
     }
     void MainLayout::loadPage() {
         // D1 (RC-1): the listing fetch is ENQUEUED on the netq worker - this

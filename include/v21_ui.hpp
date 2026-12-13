@@ -23,6 +23,11 @@ struct Badge {
     BadgeRole role = BadgeRole::TextSecondary;
 };
 
+struct RowMetadataFit {
+    std::vector<Badge> badges;
+    int idWidth = 0;
+};
+
 struct StatusInput {
     std::string context;
     int cacheCount = 0;
@@ -50,6 +55,14 @@ std::vector<HintAction> fitHintActions(
     int segmentGap = 16);
 std::vector<Badge> rowBadges(bool offline, bool ai, bool crossSite,
                              int siteId, Variant variant);
+RowMetadataFit fitRowMetadata(
+    int availableWidth,
+    int languageWidth,
+    int idNaturalWidth,
+    const std::vector<Badge> &badges,
+    const std::function<int(const Badge &)> &measureBadge,
+    int languageIdGap = 10,
+    int badgeGap = 8);
 std::vector<StatusSegment> statusSegments(const StatusInput &input);
 std::vector<StatusSegment> fitStatusSegments(
     const std::vector<StatusSegment> &segments,

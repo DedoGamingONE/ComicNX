@@ -8,6 +8,8 @@
 #include "credits_chord.hpp"
 #include "ui/plutonium/elm_DetailedMenu.hpp"
 
+#include <vector>
+
 using namespace pu::ui::elm;
 namespace ui {
     class MainLayout : public pu::ui::Layout {
@@ -50,7 +52,7 @@ namespace ui {
             void onItemClick();
             Rectangle::Ref topBarRect;
             Image::Ref logo;
-            TextBlock::Ref topText;
+            std::vector<TextBlock::Ref> topSegments;
             RichMenu::Ref comicMenu;
             std::vector<model::comic> comics;
             std::string searchString;
