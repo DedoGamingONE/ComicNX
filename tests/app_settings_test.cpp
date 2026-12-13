@@ -118,9 +118,11 @@ int main() {
     {
         document d;
         CHECK(!d.hideAiGenerated(), "default: hide-AI is OFF (G0 section 3)");
+        CHECK(d.themeName() == "dark", "default: dark theme");
+        CHECK(!d.verbosePhaseTiming(), "default: verbose phase timing is OFF");
         CHECK(!d.dirty(), "default: not dirty");
-        CHECK(d.serialize() == "{\"hide_ai_generated\":false}",
-              "default: serializes to the pinned default document (got %s)",
+        CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"theme\":\"dark\",\"verbose_phase_timing\":false}",
+              "default: serializes all pinned defaults (got %s)",
               d.serialize().c_str());
     }
 
@@ -135,6 +137,44 @@ int main() {
         CHECK(d2.load(once), "round-trip: serialize output reloads");
         CHECK(d2.hideAiGenerated(), "round-trip: value survives");
         CHECK(d2.serialize() == once, "round-trip: serialize is idempotent");
+    }
+
+    // ---- v2.1 theme and verbose-timing keys -------------------------------
+    {
+        document d;
+        CHECK(d.load("{\"hide_ai_generated\":true,\"theme\":\"accent\",\"verbose_phase_timing\":true,\"future\":7}"),
+              "v2.1 keys: valid settings object parses");
+        CHECK(d.hideAiGenerated(), "v2.1 keys: existing hide-AI key is unchanged");
+        CHECK(d.themeName() == "accent", "v2.1 keys: theme reads back");
+        CHECK(d.verbosePhaseTiming(), "v2.1 keys: verbose timing reads back");
+        CHECK(!d.dirty(), "v2.1 keys: valid values load clean");
+        d.setTheme("light");
+        d.setVerbosePhaseTiming(false);
+        const std::string updated = d.serialize();
+        CHECK(updated.find("\"theme\":\"light\"") != std::string::npos,
+              "v2.1 keys: theme write-through value serializes");
+        CHECK(updated.find("\"verbose_phase_timing\":false") != std::string::npos,
+              "v2.1 keys: verbose timing write-through value serializes");
+        CHECK(updated.find("\"future\":7") != std::string::npos,
+              "v2.1 keys: unknown members remain preserved");
+        document reload;
+        CHECK(reload.load(updated), "v2.1 keys: updated document reloads");
+        CHECK(reload.themeName() == "light", "v2.1 keys: theme persists across reload");
+        CHECK(!reload.verbosePhaseTiming(), "v2.1 keys: verbose timing persists across reload");
+    }
+    {
+        document d;
+        CHECK(d.load("{\"theme\":\"sepia\",\"verbose_phase_timing\":\"yes\"}"),
+              "v2.1 invalid keys: valid JSON object parses");
+        CHECK(d.themeName() == "dark", "v2.1 invalid keys: unknown theme normalizes to dark");
+        CHECK(!d.verbosePhaseTiming(), "v2.1 invalid keys: non-bool timing normalizes to false");
+        CHECK(d.dirty(), "v2.1 invalid keys: invalid pinned values owe a normalization commit");
+        CHECK(d.serialize().find("\"theme\":\"dark\"") != std::string::npos,
+              "v2.1 invalid keys: theme bytes normalize immediately");
+        CHECK(d.serialize().find("\"verbose_phase_timing\":false") != std::string::npos,
+              "v2.1 invalid keys: timing bytes normalize immediately");
+        d.setTheme("not-a-theme");
+        CHECK(d.themeName() == "dark", "v2.1 invalid setter: rejects unknown theme values");
     }
 
     // ---- unknown keys survive the round-trip (G0 section 1.3) -------------
@@ -159,8 +199,8 @@ int main() {
             CHECK(!d.load(bad[i]), "corrupt (%s): load reports failure", bad[i]);
             CHECK(!d.hideAiGenerated(), "corrupt (%s): value reads the default (off)", bad[i]);
             CHECK(!d.dirty(), "corrupt (%s): failed load resets dirty", bad[i]);
-            CHECK(d.serialize() == "{\"hide_ai_generated\":false}",
-                  "corrupt (%s): document falls back to a valid default (got %s)",
+            CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"theme\":\"dark\",\"verbose_phase_timing\":false}",
+                  "corrupt (%s): document falls back to pinned defaults (got %s)",
                   bad[i], d.serialize().c_str());
         }
     }

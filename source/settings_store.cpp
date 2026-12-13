@@ -52,21 +52,45 @@ bool hideAiGenerated() {
     return g_doc.hideAiGenerated();
 }
 
-void setHideAiGenerated(bool value) {
-    g_doc.setHideAiGenerated(value);
+std::string themeName() {
+    return g_doc.themeName();
+}
+
+bool verbosePhaseTiming() {
+    return g_doc.verbosePhaseTiming();
+}
+
+namespace {
+bool commitIfDirty() {
     if(!g_doc.dirty())
-        return; // no commit owed (same value, stored as bool)
-    // Write-through: the document IS the single settings item, so the
-    // commit payload is exactly it; persist wraps it into the envelope,
-    // drains any pending .bad backup first, and commits atomically. A
-    // failed commit is logged, never fatal: the prior target stays
-    // byte-intact and the in-memory value still applies for this session.
+        return true;
     std::vector<std::string> items;
     items.push_back(g_doc.serialize());
-    if(persist::commitStore(persist::STORE_SETTINGS, items))
+    if(persist::commitStore(persist::STORE_SETTINGS, items)) {
         PRINTF("INFO: settings committed\n");
-    else
-        PRINTF("WARN: settings commit FAILED; value applies for this session only\n");
+        return true;
+    }
+    PRINTF("WARN: settings commit FAILED; value applies for this session only\n");
+    return false;
+}
+}
+
+void setHideAiGenerated(bool value) {
+    g_doc.setHideAiGenerated(value);
+    commitIfDirty();
+}
+
+void setTheme(const std::string &name) {
+    if(!g_doc.setTheme(name)) {
+        PRINTF("WARN: ignored unknown theme name\n");
+        return;
+    }
+    commitIfDirty();
+}
+
+void setVerbosePhaseTiming(bool value) {
+    g_doc.setVerbosePhaseTiming(value);
+    commitIfDirty();
 }
 
 } // namespace settingsstore

@@ -36,6 +36,15 @@ namespace settingsstore {
     // Current persisted value of hide_ai_generated (default off).
     bool hideAiGenerated();
 
+    // Theme choice is one of dark/light/accent. Theme application occurs
+    // at the next app start; the settings write-through is immediate.
+    std::string themeName();
+    void setTheme(const std::string &name);
+
+    // Verbose phase timing applies immediately to status assembly.
+    bool verbosePhaseTiming();
+    void setVerbosePhaseTiming(bool value);
+
     // Sets hide_ai_generated and commits write-through when the document
     // is dirty (value changed or a non-bool member normalized). The commit
     // is the shared atomic tmp+rename path (persist::commitStore); a

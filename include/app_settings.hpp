@@ -30,8 +30,10 @@
 
 namespace appsettings {
 
-    // the pinned key set (G0 section 1.3)
+    // the pinned key set (G0 section 1.3 + v2.1.0 section 2.1)
     inline const char kHideAiGeneratedKey[] = "hide_ai_generated";
+    inline const char kThemeKey[] = "theme";
+    inline const char kVerbosePhaseTimingKey[] = "verbose_phase_timing";
 
     class document {
         public:
@@ -61,6 +63,14 @@ namespace appsettings {
             // member was missing/non-bool (normalization). Sticky: once
             // set, dirty stays set until a successful load() resets it.
             void setHideAiGenerated(bool value);
+
+            // v2.1.0 pinned settings. Invalid stored values normalize to
+            // dark/false during load and mark the document dirty. The theme
+            // string is deliberately independent of the device color type.
+            std::string themeName() const;
+            bool setTheme(const std::string &value);
+            bool verbosePhaseTiming() const;
+            void setVerbosePhaseTiming(bool value);
             bool dirty() const { return _dirty; }
 
         private:
