@@ -18,6 +18,8 @@
 #                         reporting (t_fa86478c)
 #   - thumb_policy_test:  G3 listing-thumb cache keying + eligibility /
 #                         fallback decisions (t_50b5ae3b)
+#   - image_slot_test:    stale-frame guard: the pinned decision table for
+#                         every image slot (t_036c9bb4)
 # Needs only a host C++17 compiler. Exits non-zero if any suite fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -93,6 +95,11 @@ echo "== thumb policy: listing-thumb keying + eligibility (t_50b5ae3b) =="
     tests/thumb_policy_test.cpp source/thumb_policy.cpp source/site_eh.cpp source/search_path.cpp \
     -o "$bindir/thumb_policy_test"
 "$bindir/thumb_policy_test" tests/fixtures || rc=$?
+
+echo "== image-slot stale-frame guard (t_036c9bb4) =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude \
+    tests/image_slot_test.cpp source/image_slot.cpp -o "$bindir/image_slot_test"
+"$bindir/image_slot_test" || rc=$?
 
 echo "== text fit bridge suite: real renderer metric path (t_63fd27a8) =="
 # Builds the vendored real chain (pinned FreeType/SDL2 + Plutonium's real

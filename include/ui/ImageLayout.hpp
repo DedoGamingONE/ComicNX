@@ -33,6 +33,9 @@ namespace ui {
             void requestPage();
             void setImage(std::string path);
             void fixLayout();
+            // Card t_036c9bb4: blank the page slot when a new gallery's
+            // first-page load starts (the pinned image_slot decision).
+            void blankPageSlot();
             Image::Ref image;
             TextBlock::Ref pageInfo;
     };

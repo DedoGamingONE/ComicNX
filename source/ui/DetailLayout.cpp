@@ -10,6 +10,7 @@
 #include "net_queue.hpp"
 #include "text_fit.hpp"
 #include "history.hpp"
+#include "image_slot.hpp"
 
 extern model::theme theme;
 
@@ -120,10 +121,12 @@ namespace ui {
         this->detailPending = false;
         this->coverPending = false;
         this->refreshTexts();
-        // SetImage takes a texture handle now, not a path. Placeholder until
-        // the async cover lands (cache hit loads synchronously in
-        // enqueueCover - a local FS probe, no network).
-        this->cover->SetImage(pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/shrek.png")));
+        // Card t_036c9bb4: a detail open starts a new-target load, so the
+        // cover slot is BLANKed first (the pinned image_slot decision): the
+        // previously viewed cover is never visible while the new one loads.
+        // The placeholder stays until the async cover lands (cache hit loads
+        // synchronously in enqueueCover - a local FS probe, no network).
+        this->blankCoverSlot();
         this->rebuildTagMenu();
         // v2 list items carry no title.pretty/upload_date/tags/per-page
         // extensions - lazy-fetch the gallery detail on open (contract C11
@@ -157,7 +160,9 @@ namespace ui {
         this->detailPending = false;
         this->coverPending = false; // no job will ever arrive for this open
         this->refreshTexts();
-        this->cover->SetImage(pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/shrek.png")));
+        // Card t_036c9bb4: the cached open is also a new-target load start -
+        // blank the cover slot through the same pinned decision.
+        this->blankCoverSlot();
         this->rebuildTagMenu();
         // cached-cover probes ONLY (local FS, zero network): the cover slot
         // (from an earlier online visit), then the page-1 thumb slot, then
@@ -259,6 +264,18 @@ namespace ui {
         }
         this->cover->SetX(340-(cover->GetWidth()/2));
         this->cover->SetY(398-(cover->GetHeight()/2));
+    }
+    // Card t_036c9bb4: the stale-frame guard. Opening a detail (online or
+    // cached) starts a new-target load: the pinned image_slot decision
+    // BLANKs the cover slot with the fixed romfs placeholder, so the
+    // previously viewed cover is never visible while the new one loads.
+    // The placeholder IS the blank (a constant image, never a stale
+    // frame); the real cover is applied only on a successful load
+    // (onNetResult's success path). SetImage takes a texture handle now,
+    // not a path.
+    void DetailLayout::blankCoverSlot() {
+        if(imageslot::decide(imageslot::Screen::DETAIL, imageslot::Event::LOAD_START_NEW) == imageslot::SlotOp::BLANK)
+            this->cover->SetImage(pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/shrek.png")));
     }
     // D1: netq completion entry (MainApplication::pumpNet, once per frame).
     void DetailLayout::onNetResult(const netq::Result &res) {

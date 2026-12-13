@@ -26,6 +26,9 @@ namespace ui {
             void rebuildTagMenu();
             void enqueueCover();
             void setCoverImage(const std::string &path);
+            // Card t_036c9bb4: blank the cover slot when a detail open
+            // starts (the pinned image_slot decision).
+            void blankCoverSlot();
             Rectangle::Ref topBarRect;
             Rectangle::Ref focusRect;
             Image::Ref cover;
