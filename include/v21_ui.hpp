@@ -1,0 +1,55 @@
+#pragma once
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace designui {
+
+enum class Variant { Dark, Light, Accent };
+enum class HintSurface { Browse, Detail, Reader, Downloads };
+enum class BadgeRole { TextSecondary, Accent, StatusOk, StatusWarn };
+enum class StatusRole { Primary, Info, Warn, Error, Ok };
+enum class AlertKind { Error, Warn, Ok };
+
+struct HintAction {
+    std::vector<unsigned int> glyphs;
+    std::string label;
+    int dropPriority = 0; // larger values are removed first
+};
+
+struct Badge {
+    unsigned int glyph = 0;
+    BadgeRole role = BadgeRole::TextSecondary;
+};
+
+struct StatusInput {
+    std::string context;
+    int cacheCount = 0;
+    int queueCount = 0;
+    int downloadCount = 0;
+    bool networkDown = false;
+    std::string alert;
+    AlertKind alertKind = AlertKind::Error;
+    bool verbose = false;
+};
+
+struct StatusSegment {
+    unsigned int glyph = 0;
+    std::string text;
+    StatusRole role = StatusRole::Primary;
+    int priority = 0; // lower values are kept before higher values on overflow
+};
+
+std::vector<HintAction> hintActions(HintSurface surface);
+std::vector<HintAction> fitHintActions(
+    const std::vector<HintAction> &actions,
+    int availableWidth,
+    const std::function<int(const HintAction &)> &measure,
+    int segmentGap = 16);
+std::vector<Badge> rowBadges(bool offline, bool ai, bool crossSite,
+                             int siteId, Variant variant);
+std::vector<StatusSegment> statusSegments(const StatusInput &input);
+std::string utf8(unsigned int codepoint);
+
+} // namespace designui

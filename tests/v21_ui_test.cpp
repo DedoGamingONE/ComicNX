@@ -1,0 +1,70 @@
+#include "v21_ui.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <vector>
+
+namespace {
+    int checks = 0;
+    int failures = 0;
+    void expect(bool condition, const std::string &name) {
+        ++checks;
+        if(!condition) {
+            ++failures;
+            std::cerr << "FAIL: " << name << '\n';
+        }
+    }
+}
+
+int main() {
+    using namespace designui;
+    const auto mainHints = hintActions(HintSurface::Browse);
+    expect(mainHints.size() == 5, "browse has five ordered segments");
+    expect(mainHints[0].glyphs == std::vector<unsigned int>{0x21D3} && mainHints[0].label == "open", "browse begins with A open");
+    expect(mainHints[1].glyphs == std::vector<unsigned int>{0x21D0} && mainHints[1].label == "options", "browse X options follows A");
+    expect(mainHints[2].glyphs == std::vector<unsigned int>({0x219C, 0x219D}) && mainHints[2].label == "page", "browse L/R page is grouped");
+    expect(mainHints[4].glyphs == std::vector<unsigned int>({0x21FE, 0x21FD}), "browse +/- quit is last");
+
+    const auto detailHints = hintActions(HintSurface::Detail);
+    expect(detailHints.size() == 5, "detail has five segments");
+    expect(detailHints[0].label == "tag search" && detailHints[1].label == "read" && detailHints[2].label == "read from end", "detail follows canonical action order");
+    expect(detailHints[4].label == "back", "detail ends with back");
+
+    auto fitted = fitHintActions(mainHints, 180, [](const HintAction &action) {
+        return (int)action.glyphs.size() * 27 + (int)action.label.size() * 10 + 4;
+    }, 8);
+    expect(fitted.size() < mainHints.size(), "hint fitter drops low-priority segments when necessary");
+    expect(fitted.back().label != "quit", "quit is the first segment dropped");
+    int fittedWidth = 0;
+    for(const auto &action : fitted) fittedWidth += (int)action.glyphs.size() * 27 + (int)action.label.size() * 10 + 4;
+    if(!fitted.empty()) fittedWidth += (int)(fitted.size() - 1) * 8;
+    expect(fittedWidth <= 180, "fitted hint line stays within measured width");
+
+    const auto badges = rowBadges(true, true, true, 0, Variant::Accent);
+    expect(badges.size() == 3, "cross-site row has offline, AI and site badges");
+    expect(badges[0].glyph == 0xF0A0 && badges[0].role == BadgeRole::StatusOk, "offline badge is first and uses success role");
+    expect(badges[1].glyph == 0xF544 && badges[1].role == BadgeRole::Accent, "accent theme gives AI badge accent role");
+    expect(badges[2].glyph == 0xF518 && badges[2].role == BadgeRole::TextSecondary, "nhentai cross-site badge uses book-open");
+    expect(rowBadges(false, true, false, 0, Variant::Dark).size() == 1, "single-site row omits repeated site badge");
+
+    StatusInput status;
+    status.context = "search: test";
+    status.cacheCount = 2;
+    status.queueCount = 1;
+    status.downloadCount = 3;
+    status.networkDown = true;
+    status.alert = "[network error]";
+    status.verbose = true;
+    const auto segments = statusSegments(status);
+    expect(segments.size() == 6, "status includes context, cache, queue, downloads, network and alert");
+    expect(segments.front().text == "search: test" && segments.front().glyph == 0, "status context is first and has no glyph");
+    expect(segments.back().text == "[network error]" && segments.back().glyph == 0xF057, "alert segment is last with error glyph");
+    status.alert = "fetch failed [d1,c2,t3,f4,T5,#6]";
+    status.verbose = false;
+    const auto quietSegments = statusSegments(status);
+    expect(quietSegments.back().text == "fetch failed", "non-verbose status omits the phase timing bracket");
+
+    std::cout << "v21_ui_test: " << checks << " checks, " << failures << " failures\n";
+    return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}
