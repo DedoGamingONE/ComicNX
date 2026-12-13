@@ -158,6 +158,7 @@ namespace ui {
         // invariant): the netq worker and the adapters only ever see the
         // flag on the job, never the store itself.
         req.aiExclude = settingsstore::hideAiGenerated();
+        req.englishOnly = settingsstore::englishOnly();
         PRINTF("INFO: loading page %d from %s (async)...\n", this->page, site::siteName(site::activeId()));
         this->state = ListState::LOADING;
         this->comics.clear();
@@ -227,10 +228,10 @@ namespace ui {
         // entries open offline views (My Downloads spec section 4; read
         // history) - they are NOT browse categories, so their branches
         // return before the trailing loadPage().
-        // Integration (t_e66a64c6): the merged menu is 10 entries - G4's
-        // hide-ai-toggle, G5's downloads, and G2's save-search/saved-
-        // searches on top of G1's history.
-        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "hide-ai-toggle", "tag-search", "site", "downloads", "history", "save-search", "saved-searches"}, false, {},
+        // Integration: the merged menu is 11 entries with the v2.1.0
+        // english-only toggle, alongside the existing browse and offline
+        // options.
+        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "hide-ai-toggle", "english-toggle", "tag-search", "site", "downloads", "history", "save-search", "saved-searches"}, false, {},
             [](pu::ui::Dialog::Ref &dialog) {
                 dialog->SetSpaceBetweenContentAndOptions(140);
             });
@@ -276,6 +277,19 @@ namespace ui {
                 {"OK"}, true);
             page = 1;
         } else if(opts == 4) {
+            // v2.1.0: persist the global language filter and report the
+            // actual site mechanisms without claiming client filtering is
+            // server-side on nhentai search or picked-tag results.
+            bool next = !settingsstore::englishOnly();
+            settingsstore::setEnglishOnly(next);
+            mainApp->CreateShowDialog(
+                "english-only-toggle",
+                next
+                    ? "English-only browsing is on.\ne-hentai: server-side language:english plus a tag backstop.\nnhentai: browse-all uses tag 12227; search/tag results are filtered client-side and pages may be shorter."
+                    : "English-only browsing is off.",
+                {"OK"}, true);
+            page = 1;
+        } else if(opts == 5) {
             // Manual tag search (issue #5): the user types a tag name instead of
             // picking one from a comic's tag list; there is no tag_id for it
             std::string tagName;
@@ -286,7 +300,7 @@ namespace ui {
             searchTag.count = 0;
             this->page = 1;
             this->mode = model::searchMode::TAG;
-        } else if(opts == 5) {
+        } else if(opts == 6) {
             // site selection (C8 seam): the nested Site dialog's own cancel is
             // its last entry
             int st = mainApp->CreateShowDialog("Site", "which site should ComicNX browse?", {"e-hentai", "nhentai", "cancel"}, true);
@@ -298,19 +312,19 @@ namespace ui {
                 return;
             }
             page = 1;
-        } else if(opts == 6) {
+        } else if(opts == 7) {
             // G5 (t_41a1cfee): My Downloads offline view (spec section 4)
             mainApp->LoadLayout(mainApp->myDownloadsLayout);
             mainApp->myDownloadsLayout->loadItems();
             return; // not a browse category: no listing load here
-        } else if(opts == 7) {
+        } else if(opts == 8) {
             // G1 (t_0e256f48): history view - rebuilds itself on entry and
             // opens galleries through the existing detail path; no listing
             // reload happens here, so return before loadPage()
             mainApp->historyLayout->loadItems();
             mainApp->LoadLayout(mainApp->historyLayout);
             return;
-        } else if(opts == 8) {
+        } else if(opts == 9) {
             // G2 (t_cc2c8dc8): save the CURRENT search/tag query (spec
             // section 1.3). The pure builder derives the record from the
             // live state: SEARCH keeps the normalized wire query, TAG
@@ -337,7 +351,7 @@ namespace ui {
             searches::saveDialog sd = searches::saveDialogFor(committed, se);
             mainApp->CreateShowDialog(sd.title, sd.body, {"OK"}, true);
             return;
-        } else if(opts == 9) {
+        } else if(opts == 10) {
             // G2 (t_cc2c8dc8): saved-searches view - rebuilds itself on
             // entry and opens a saved query through the existing search
             // path; no listing reload happens here, so return before

@@ -16,6 +16,14 @@
 // round-trip with unknown-key preservation, and the corrupt-file .bad
 // backup path.
 //
+// v2.1.0 (card t_283e6efc): the english_only pinned key joins the pinned
+// key set (default off). The default document now serializes BOTH pinned
+// keys; the new checks pin the english key's dirty/normalization semantics,
+// its independence from hide_ai_generated (a v2.0.0-era document without
+// it loads with the english value at its default, and the first english
+// write adds the member - no cross-key normalization), and the composed
+// envelope round-trip for the new key.
+//
 // Build & run (host toolchain, from the repo root):
 //   g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub
 //       tests/app_settings_test.cpp source/app_settings.cpp source/persist.cpp
@@ -118,8 +126,10 @@ int main() {
     {
         document d;
         CHECK(!d.hideAiGenerated(), "default: hide-AI is OFF (G0 section 3)");
+        CHECK(!d.englishOnly(), "default: english-only is OFF (v2.1.0, t_283e6efc)");
         CHECK(!d.dirty(), "default: not dirty");
-        CHECK(d.serialize() == "{\"hide_ai_generated\":false}",
+        // v2.1.0: the default document pins BOTH keys, in insertion order
+        CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":false}",
               "default: serializes to the pinned default document (got %s)",
               d.serialize().c_str());
     }
@@ -158,8 +168,9 @@ int main() {
             d.setHideAiGenerated(true); // pre-dirty the document
             CHECK(!d.load(bad[i]), "corrupt (%s): load reports failure", bad[i]);
             CHECK(!d.hideAiGenerated(), "corrupt (%s): value reads the default (off)", bad[i]);
+            CHECK(!d.englishOnly(), "corrupt (%s): english reads the default (off)", bad[i]);
             CHECK(!d.dirty(), "corrupt (%s): failed load resets dirty", bad[i]);
-            CHECK(d.serialize() == "{\"hide_ai_generated\":false}",
+            CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":false}",
                   "corrupt (%s): document falls back to a valid default (got %s)",
                   bad[i], d.serialize().c_str());
         }
@@ -190,6 +201,86 @@ int main() {
         CHECK(d.load("{\"hide_ai_generated\":true}"), "dirty: reload parses");
         CHECK(!d.dirty(), "dirty: successful load resets dirty");
         CHECK(d.hideAiGenerated(), "dirty: reloaded value intact");
+    }
+
+    // ---- v2.1.0 (t_283e6efc): the english_only pinned key ------------------
+    {
+        document d;
+        CHECK(!d.englishOnly(), "english: default document reads OFF");
+        CHECK(!d.dirty(), "english: default document is clean");
+        d.setEnglishOnly(true);
+        CHECK(d.englishOnly(), "english: changed value reads back");
+        CHECK(d.dirty(), "english: changed value marks dirty");
+        CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":true}",
+              "english: serializes alongside the other pinned key (got %s)",
+              d.serialize().c_str());
+        // key independence: the english write never touches hide_ai_generated
+        CHECK(!d.hideAiGenerated(), "english: hide-AI key untouched by the english write");
+        // round-trip
+        std::string once = d.serialize();
+        document d2;
+        CHECK(d2.load(once), "english: committed bytes reload");
+        CHECK(d2.englishOnly() && !d2.hideAiGenerated(), "english: value survives the round-trip");
+        CHECK(d2.serialize() == once, "english: serialize is idempotent");
+        d2.setEnglishOnly(false);
+        CHECK(d2.dirty(), "english: toggling back marks dirty");
+        CHECK(!d2.englishOnly(), "english: toggled back reads OFF");
+    }
+    // non-bool english_only member: reads default, commit normalizes
+    // (the same shape the hide-AI non-bool check pins)
+    {
+        document d;
+        CHECK(d.load("{\"english_only\":\"yes\"}"), "english non-bool: valid object parses");
+        CHECK(!d.englishOnly(), "english non-bool: reads the default (off)");
+        d.setEnglishOnly(false);
+        CHECK(d.dirty(), "english non-bool: normalizing write marks dirty");
+        CHECK(d.serialize() == "{\"english_only\":false}",
+              "english non-bool: commit normalizes to a bool (got %s)", d.serialize().c_str());
+    }
+    // a v2.0.0-era document (hide_ai only, the shape G4 shipped): the
+    // missing english key reads its default; the first english write ADDS
+    // the member (no cross-key normalization on unrelated commits)
+    {
+        document d;
+        CHECK(d.load("{\"hide_ai_generated\":true}"), "english legacy: v2.0.0-era document parses");
+        CHECK(d.hideAiGenerated(), "english legacy: hide-AI value intact");
+        CHECK(!d.englishOnly(), "english legacy: missing english key reads the default (off)");
+        CHECK(!d.dirty(), "english legacy: a fresh load is clean");
+        d.setEnglishOnly(true);
+        CHECK(d.dirty(), "english legacy: the write marks dirty");
+        CHECK(d.serialize() == "{\"hide_ai_generated\":true,\"english_only\":true}",
+              "english legacy: the member is added alongside (got %s)", d.serialize().c_str());
+        // an unrelated hide-AI commit must NOT materialize the english member
+        document u;
+        CHECK(u.load("{\"hide_ai_generated\":false}"), "english legacy: clean v2.0.0 document parses");
+        u.setHideAiGenerated(true);
+        CHECK(u.serialize() == "{\"hide_ai_generated\":true}",
+              "english legacy: hide-AI commit does not add the english member (got %s)",
+              u.serialize().c_str());
+    }
+    // composed cycle: english-only persists through the shared envelope
+    {
+        g_files.clear();
+        g_writes.clear();
+        document d;
+        persist::corruptState state;
+        CHECK(composedLoad(d, state) == persist::loadState::MISSING,
+              "english composed: missing file loads MISSING");
+        d.setEnglishOnly(true);
+        CHECK(composedCommit(d, state), "english composed: first commit succeeds");
+        persist::document pdoc;
+        CHECK(persist::parseEnvelope(g_files[settingsFile()], pdoc),
+              "english composed: the file on disk is the shared envelope");
+        document reloaded;
+        CHECK(reloaded.load(pdoc.items[0]), "english composed: the item is a parsable KV object");
+        CHECK(reloaded.englishOnly(), "english composed: ON persists across the composed round-trip");
+        reloaded.setEnglishOnly(false);
+        CHECK(composedCommit(reloaded, state), "english composed: second commit succeeds");
+        CHECK(persist::parseEnvelope(g_files[settingsFile()], pdoc),
+              "english composed: envelope rewritten");
+        document reloaded2;
+        CHECK(reloaded2.load(pdoc.items[0]), "english composed: final item parses");
+        CHECK(!reloaded2.englishOnly(), "english composed: OFF persists across the round-trip");
     }
 
     // ---- toggle round-trip (the device commit flow) -------------------------

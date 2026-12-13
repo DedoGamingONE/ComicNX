@@ -114,10 +114,13 @@ namespace searchpath {
 
     std::string nhentaiListingUrl(const listingRequest &req) {
         std::string url;
-        if(req.tagId >= 0) {
+        int taggedId = req.tagId;
+        if(taggedId < 0 && req.query.empty() && req.englishOnly)
+            taggedId = kEnglishTagId;
+        if(taggedId >= 0) {
             url = FORMAT_TAGGED;
             url += "?tag_id=";
-            url += std::to_string(req.tagId);
+            url += std::to_string(taggedId);
             url += "&page=";
             url += std::to_string(req.pageNo);
             url += "&per_page=25";
@@ -145,19 +148,17 @@ namespace searchpath {
 
     std::string ehListingUrl(const listingRequest &req, const std::string &cursor) {
         std::string url = FORMAT_EH_LOFI;
-        // G4 (hide-AI): the exclusion term is part of f_search. encodeQuery
-        // passes '-' and '+' through (site_eh.cpp pass-through set), so the
-        // term rides the existing encoder untouched. Empty-query browse gets
-        // the term alone ("?f_search=-ai_generated" is honored, G0 appendix
-        // B probe 2); a non-empty query gets it combined ("query+-term",
-        // appendix B probe 4).
+        // Compose the positive query, optional language term, then optional
+        // AI exclusion in f_search. Empty-query browse can carry either
+        // option alone or both together. Cursor replay keys off the completed
+        // f_search value.
         std::string fsearch;
-        if(req.aiExclude) {
-            fsearch = req.query.empty() ? std::string("-ai_generated")
-                                        : (site::eh::encodeQuery(req.query) + "+-ai_generated");
-        } else if(!req.query.empty()) {
+        if(!req.query.empty())
             fsearch = site::eh::encodeQuery(req.query);
-        }
+        if(req.englishOnly)
+            fsearch += (fsearch.empty() ? "" : "+") + site::eh::encodeQuery("language:english");
+        if(req.aiExclude)
+            fsearch += (fsearch.empty() ? "" : "+") + std::string("-ai_generated");
         if(!fsearch.empty())
             url += "?f_search=" + fsearch;
         if(req.pageNo > 1 && !cursor.empty())
@@ -189,11 +190,32 @@ namespace searchpath {
             }
             return true;
         }
+        bool eqEnglishTagName(const std::string &s) {
+            size_t b = 0, e = s.size();
+            while(b < e && isspace((unsigned char)s[b])) b++;
+            while(e > b && isspace((unsigned char)s[e - 1])) e--;
+            const std::string &name = kEnglishTagName;
+            if(e - b != name.size()) return false;
+            for(size_t i = 0; i < name.size(); i++) {
+                char c = s[b + i];
+                if(c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+                if(c != name[i]) return false;
+            }
+            return true;
+        }
         // stable in-place drop: survivors keep their order, dropped count out
         template<bool (*Pred)(const model::comic &)>
         int filterWith(std::vector<model::comic> &comics) {
             auto newEnd = std::stable_partition(comics.begin(), comics.end(),
                 [](const model::comic &c) { return !Pred(c); });
+            int dropped = (int)(comics.end() - newEnd);
+            comics.erase(newEnd, comics.end());
+            return dropped;
+        }
+        template<bool (*Pred)(const model::comic &)>
+        int filterKeeping(std::vector<model::comic> &comics) {
+            auto newEnd = std::stable_partition(comics.begin(), comics.end(),
+                [](const model::comic &c) { return Pred(c); });
             int dropped = (int)(comics.end() - newEnd);
             comics.erase(newEnd, comics.end());
             return dropped;
@@ -225,6 +247,32 @@ namespace searchpath {
 
     int filterAiGeneratedById(std::vector<model::comic> &comics) {
         return filterWith<hasAiTagById>(comics);
+    }
+
+    bool hasEnglishTagByName(const model::comic &c) {
+        for(size_t i = 0; i < c.tags.size(); i++)
+            if(c.tags[i].type == "language" && eqEnglishTagName(c.tags[i].name)) return true;
+        return false;
+    }
+
+    bool hasEnglishTagById(const model::comic &c) {
+        for(size_t i = 0; i < c.tagIds.size(); i++)
+            if(c.tagIds[i] == kEnglishTagId) return true;
+        for(size_t i = 0; i < c.tags.size(); i++)
+            if(c.tags[i].id == kEnglishTagId) return true;
+        return false;
+    }
+
+    bool isEnglish(const model::comic &c) {
+        return hasEnglishTagByName(c) || hasEnglishTagById(c);
+    }
+
+    int filterEnglishByName(std::vector<model::comic> &comics) {
+        return filterKeeping<hasEnglishTagByName>(comics);
+    }
+
+    int filterEnglishById(std::vector<model::comic> &comics) {
+        return filterKeeping<hasEnglishTagById>(comics);
     }
 
     // ----------------------------------------------------------------------

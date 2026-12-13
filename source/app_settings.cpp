@@ -18,6 +18,7 @@ namespace appsettings {
         _doc.reset(new Document());
         _doc->SetObject();
         _doc->AddMember(StringRef(kHideAiGeneratedKey), false, _doc->GetAllocator());
+        _doc->AddMember(StringRef(kEnglishOnlyKey), false, _doc->GetAllocator());
         _storage.clear();
         _dirty = false;
     }
@@ -60,6 +61,26 @@ namespace appsettings {
             it->value.SetBool(value);
         } else {
             _doc->AddMember(StringRef(kHideAiGeneratedKey), value, _doc->GetAllocator());
+        }
+        if(!hadBool || cur != value)
+            _dirty = true;
+    }
+
+    bool document::englishOnly() const {
+        auto it = _doc->FindMember(StringRef(kEnglishOnlyKey));
+        if(it != _doc->MemberEnd() && it->value.IsBool())
+            return it->value.GetBool();
+        return false;
+    }
+
+    void document::setEnglishOnly(bool value) {
+        auto it = _doc->FindMember(StringRef(kEnglishOnlyKey));
+        bool hadBool = (it != _doc->MemberEnd() && it->value.IsBool());
+        bool cur = englishOnly();
+        if(it != _doc->MemberEnd()) {
+            it->value.SetBool(value);
+        } else {
+            _doc->AddMember(StringRef(kEnglishOnlyKey), value, _doc->GetAllocator());
         }
         if(!hadBool || cur != value)
             _dirty = true;

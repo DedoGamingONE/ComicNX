@@ -24,7 +24,8 @@ namespace netq_device {
             // setting (copied on the UI thread when the job was enqueued),
             // so the worker thread still never touches the settings store.
             model::page p = site::adapterFor(job.site)->search(
-                job.req.query, job.req.pageNo, job.req.popular, job.req.tagId, job.req.aiExclude);
+                job.req.query, job.req.pageNo, job.req.popular, job.req.tagId,
+                job.req.aiExclude, job.req.englishOnly);
             res.page = p;
             res.httpStatus = p.httpStatus;
             res.transportError = p.statusDetail;

@@ -127,7 +127,7 @@ class NhentaiAdapter : public HttpAdapterBase {
     public:
         const char* name() override { return "nhentai"; }
 
-        model::page search(const std::string& query, int pageNo, bool popular, int tagId, bool aiExclude) override {
+        model::page search(const std::string& query, int pageNo, bool popular, int tagId, bool aiExclude, bool englishOnly) override {
             // D1: URL construction moved to the pure, host-tested module
             // (searchpath::nhentaiListingUrl — the exact builders the search
             // path tests cover against recorded live responses). The legacy
@@ -140,6 +140,7 @@ class NhentaiAdapter : public HttpAdapterBase {
             req.popular = popular;
             req.tagId = tagId;
             req.aiExclude = aiExclude; // uniform request shape; the nh URL ignores it
+            req.englishOnly = englishOnly;
             model::page page = web::getComics(searchpath::nhentaiListingUrl(req));
             for (size_t i = 0; i < page.comics.size(); i++)
                 page.comics[i].site = SITE_NHENTAI;
@@ -154,6 +155,15 @@ class NhentaiAdapter : public HttpAdapterBase {
                 int dropped = searchpath::filterAiGeneratedById(page.comics);
                 if (dropped > 0)
                     PRINTF("INFO: nhentai: hide-AI dropped %d of %zu rows\n", dropped, before);
+            }
+            if (englishOnly) {
+                // Browse-all uses the positively-tagged endpoint; search and
+                // picked-tag listings use this id filter because tagged accepts
+                // only one tag_id. Short pages are expected after filtering.
+                size_t before = page.comics.size();
+                int dropped = searchpath::filterEnglishById(page.comics);
+                if (dropped > 0)
+                    PRINTF("INFO: nhentai: english-only dropped %d of %zu rows\n", dropped, before);
             }
             return page;
         }
@@ -195,7 +205,7 @@ class EhAdapter : public HttpAdapterBase {
     public:
         const char* name() override { return "e-hentai"; }
 
-        model::page search(const std::string& query, int pageNo, bool popular, int tagId, bool aiExclude) override {
+        model::page search(const std::string& query, int pageNo, bool popular, int tagId, bool aiExclude, bool englishOnly) override {
             // tagId is nhentai-v2-only (the /galleries/tagged endpoint); the
             // lo-fi surface is name-based, so the tag NAME MainLayout passes as
             // query is what f_search uses. tagId intentionally ignored.
@@ -210,6 +220,7 @@ class EhAdapter : public HttpAdapterBase {
             // combined with a positive term; toggle-off output stays
             // byte-identical to the pre-G4 wire format).
             req.aiExclude = aiExclude;
+            req.englishOnly = englishOnly;
             model::page result; // maxPages defaults to 1; set below on every path
             result.maxPages = pageNo;
 
@@ -268,6 +279,15 @@ class EhAdapter : public HttpAdapterBase {
                 int dropped = searchpath::filterAiGeneratedByName(result.comics);
                 if (dropped > 0)
                     PRINTF("INFO: %s: hide-AI backstop dropped %d of %zu rows\n", name(), dropped, before);
+            }
+
+            if (englishOnly) {
+                // The server-side language:english f_search term is primary;
+                // this name predicate is the leak backstop for lo-fi rows.
+                size_t before = result.comics.size();
+                int dropped = searchpath::filterEnglishByName(result.comics);
+                if (dropped > 0)
+                    PRINTF("INFO: %s: english-only backstop dropped %d of %zu rows\n", name(), dropped, before);
             }
 
             if (rows == 0) {
