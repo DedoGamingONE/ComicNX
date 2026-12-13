@@ -45,7 +45,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 # User-Agent in source/main.cpp and the gate log line in source/pctl.cpp read
 # the same string as the .nacp metadata and can never drift from it again.
 APP_AUTHOR	:=	DedoGamingONE
-APP_VERSION	:=	2.0.0
+APP_VERSION	:=	2.1.0
 
 TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build

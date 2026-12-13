@@ -6,6 +6,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Commit references are short SHAs from this repository's `master` history
 (github.com/DedoGamingONE/ComicNX).
 
+## [2.1.0] - 2026-12-13
+
+The v2.1.0 integration includes the five reviewed slices below. The full
+combined host runner passed. Device testing is owner-side and is not claimed
+here.
+
+### Fixed
+
+- **Stale-image safety** (t_036c9bb4, `53e5850`) - Clear listing images when
+  a new target loads, retain reader images on page turns, and apply image
+  results only at the matching slot.
+- **nhentai CDN image cache handling** (t_f9ea1607, `9de7453`) - Normalize
+  CDN image URLs and cache paths so cover images load and reuse the expected
+  cache entries.
+
+### Added
+
+- **English-only browsing** (t_283e6efc, `a7f6945`) - Add a persistent global
+  language filter for e-hentai and nhentai.
+- **API-backed sort behavior** (t_e6a4c12c, `dad80bd`) - Keep popular sorting
+  where the site supports it and explain why ALL-mode sorting is unavailable
+  instead of reordering incomplete pages locally.
+- **Design system refresh** (t_04f2fe77, `b07d7d5`) - Add dark, light and
+  accent themes, unified list rows, measured icon-font assets, controller
+  hints, status indicators, the hidden credits screen, and an SD asset
+  manifest.
+
+### Changed
+
+- **App version 2.0.0 -> 2.1.0** (release cut) - `APP_VERSION` remains the
+  source for NACP version, User-Agent and gate log.
+
 ## [2.0.0] - 2026-12-12
 
 Library-history and offline-workflow release: merges the five approved G-wave
