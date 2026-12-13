@@ -12,6 +12,10 @@ namespace fs{
     std::vector<std::string> listDirectory(std::string);
     bool writeFile(std::string filename, std::string data);
     bool deleteFile(std::string filename);
+    // G5 (t_41a1cfee): atomic rename - the download manager's manifest
+    // commit (tmp + rename) and page streaming (<page>.part -> cache slot)
+    // both go through it. POSIX rename within one filesystem (sdmc).
+    bool renameFile(std::string from, std::string to);
     bool fileExists(std::string filename);
     bool mkpath(std::string path);
     std::string getSuffix(int fType);

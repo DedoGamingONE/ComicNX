@@ -236,6 +236,69 @@ namespace web {
         delete request;
         return wrote;
     }
+    // G5 (t_41a1cfee): full-gallery download page job - the STREAMING path
+    // (the swurl file sink; see include/web.hpp for the full contract).
+    pageDownload downloadPage(model::comic comic, int page) {
+        pageDownload out;
+        site::ISiteAdapter *adapter = site::adapterFor((site::SiteId)comic.site);
+        std::string dir = comicCacheDir(comic);
+        fs::mkpath(dir);
+        // cache-first: a completed page costs zero network (the resume
+        // replay and the reader's offline open both rely on this)
+        std::string base = std::to_string(page);
+        std::string cached = site::eh::findCachedPath(dir, base, fs::fileExists);
+        if(!cached.empty()) {
+            out.path = cached;
+            return out;
+        }
+        std::string url;
+        if(!adapter->pageImageUrl(comic, page, url) || url.empty()) {
+            // Resolve failed: no image request was issued, so there is no
+            // transport outcome to report - transportOk stays true and
+            // httpStatus stays 0 (the pure module formats that as its
+            // server-error note). G5-rework (t_78b5136b): the adapter says
+            // whether THIS failure carries explicit end-of-gallery proof
+            // BOUND TO AN EXACT COUNT (a parsed grid-chain clamp) or is
+            // just a fetch/parse failure the scheduler must retry, not
+            // settle on. 0 = no proof.
+            out.endProofCount = adapter->endOfGalleryProvenCount(comic);
+            PRINTF("ERROR: %s: downloadPage: could not resolve page %d URL for comic %s (endProof %d)\n",
+                   adapter->name(), page, comic.id.c_str(), out.endProofCount);
+            return out;
+        }
+        std::string ext = site::eh::extFromUrl(url);
+        std::string partPath = dir + base + ".part";
+        std::string finalPath = dir + base + ext;
+        // C8-fix rule: the image GET is paced by the adapter's throttle
+        // (shared state with the resolution chain that just ran), same as
+        // downloadFile - applied to the streaming sink path here.
+        adapter->pace();
+        PRINTF("INFO: streaming %s to %s...\n", url.c_str(), partPath.c_str());
+        swurl::WebRequest *request = new swurl::WebRequest(url.c_str());
+        request->outputFile = partPath;
+        swurl::SessionManager::makeRequest(request);
+        out.transportOk = request->response.transportError.empty();
+        out.httpStatus = request->response.statusCode;
+        out.transportError = request->response.transportError;
+        delete request; // makeRequest has returned; swurl keeps no ref past it
+        if(out.transportOk && out.httpStatus == 200 && fs::fileExists(partPath)) {
+            if(fs::renameFile(partPath, finalPath)) {
+                out.path = finalPath;
+                return out;
+            }
+            PRINTF("ERROR: downloadPage: rename failed %s -> %s\n",
+                   partPath.c_str(), finalPath.c_str());
+        } else if(!out.transportOk) {
+            PRINTF("WARN: downloadPage: transport error on page %d: %s\n",
+                   page, out.transportError.c_str());
+        } else {
+            PRINTF("WARN: downloadPage: page %d HTTP %ld\n", page, out.httpStatus);
+        }
+        // any non-success: the partial (or an error body) never survives -
+        // a partial must never masquerade as a cached page
+        fs::deleteFile(partPath);
+        return out;
+    }
     void onProgressChanged(swurl::WebRequest * request, double progress) {
         PRINTF("INFO: progress=%g\n", progress);
     }

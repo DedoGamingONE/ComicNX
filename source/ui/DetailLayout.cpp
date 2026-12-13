@@ -2,6 +2,7 @@
 #include "MainApplication.hpp"
 #include "utl.hpp"
 #include "HintBar.hpp"
+#include "download_manager.hpp"
 #include "site.hpp"
 #include "search_path.hpp"
 #include "web.hpp"
@@ -61,7 +62,9 @@ namespace ui {
         this->Add(this->pages);
         this->Add(this->uploadDate);
         // issue #6: show the navigation buttons for easier navigation
-        AddHintBar(*this, "R/X: read  L: read from end  A: tag search  B: back");
+        // G5 (t_41a1cfee): Y starts the full-gallery download (spec section
+        // 4); progress + the failure note show in My Downloads.
+        AddHintBar(*this, "R/X: read  L: read from end  A: tag search  Y: download  B: back");
     }
     
     void DetailLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {
@@ -72,6 +75,28 @@ namespace ui {
         if((Down & HidNpadButton_Left) || (Down & HidNpadButton_ZL) || (Down & HidNpadButton_L)) {
             mainApp->LoadLayout(mainApp->imageLayout);
             mainApp->imageLayout->loadComicEnd();
+        }
+        if(Down & HidNpadButton_Y) {
+            // G0 contract (spec section 4, rework card t_5641a061 gap 3):
+            // the Y action CONFIRMS before the manifest item is added -
+            // accepting inserts the active item through the shared storage
+            // layer and starts the scheduler; cancel adds nothing.
+            std::string name = comic.name.empty() ? std::string(comic.id) : comic.name;
+            if(name.size() > 60) name = name.substr(0, 57) + "...";
+            std::string pageText = comic.pages > 0 ? (std::to_string(comic.pages) + " pages")
+                                                   : std::string("pages unknown");
+            int opts = mainApp->CreateShowDialog("download gallery?",
+                "download \"" + name + "\" (" + pageText + ") in full? resumes across launches.",
+                {"download", "cancel"}, true);
+            if(opts == 0) {
+                // Desired-state insert: the manager replays it across
+                // launches and plans the page jobs under the queue-depth
+                // cap; an existing item is replaced with fresh retry budgets.
+                if(dlmgr::addComic(comic))
+                    PRINTF("INFO: download added: %s %s\n", site::siteName((site::SiteId)comic.site), comic.id.c_str());
+                else
+                    PRINTF("WARN: download not added for comic %s\n", comic.id.c_str());
+            }
         }
         if(Down & HidNpadButton_B) {
             mainApp->LoadLayout(mainApp->mainLayout);
@@ -114,6 +139,39 @@ namespace ui {
         // path only becomes known after the detail fetch, the DETAIL branch
         // re-invokes this)
         this->enqueueCover();
+    }
+    // Rework card t_5641a061 gap 2 (spec section 4: "a completed download
+    // opens fully offline"): the CACHE-ONLY open path for a completed
+    // gallery. Same UI state as showComicDetail, but NOTHING is enqueued:
+    // no detail fetch, no cover download - the manifest rebuild carries no
+    // coverPath/thumb, so no network cover source exists anyway, and the
+    // lazy nhentai enrichment is skipped. The reader's page path is
+    // cache-probe-first by construction, so a completed gallery opens
+    // end-to-end with zero network requests.
+    void DetailLayout::showCachedComicDetail() {
+        // history recording is a local commit point, not network (G1)
+        history::recordOpen(comic);
+        this->tagMenu->SetCooldownEnabled(true);
+        this->tagMenu->SetSelectedIndex(0);
+        PRINTF("INFO: setting cached comic (zero network)...\n");
+        this->detailPending = false;
+        this->coverPending = false; // no job will ever arrive for this open
+        this->refreshTexts();
+        this->cover->SetImage(pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/shrek.png")));
+        this->rebuildTagMenu();
+        // cached-cover probes ONLY (local FS, zero network): the cover slot
+        // (from an earlier online visit), then the page-1 thumb slot, then
+        // the page-1 slot itself (a completed download always has page 1 -
+        // mirrors the legacy first-page-as-cover fallback)
+        std::string dir = std::string("sdmc:/switch/ComicNX/comics/") +
+                          site::siteDir((site::SiteId)comic.site) + "/" + comic.id + "/";
+        std::string cached = site::eh::findCachedPath(dir, "cover", fs::fileExists);
+        if(cached.empty())
+            cached = site::eh::findCachedPath(dir, "1t", fs::fileExists);
+        if(cached.empty())
+            cached = site::eh::findCachedPath(dir, "1", fs::fileExists);
+        if(!cached.empty())
+            this->setCoverImage(cached);
     }
     // D1: text fields from whatever is known RIGHT NOW (list data or a
     // previous enrichment) - never blocks, never waits for the network.

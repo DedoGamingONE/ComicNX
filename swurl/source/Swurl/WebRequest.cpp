@@ -28,6 +28,7 @@ namespace swurl {
         this->method = method;
         this->url = url;
         this->sslVerifyHost = true;
+        this->sink = NULL; // G5 (t_41a1cfee): streaming sink, null unless outputFile set
     }
     
     WebRequest::WebRequest(WebRequestMethod method, std::string url, std::map<std::string, std::string> headers) : WebRequest(method, url) {

@@ -43,6 +43,12 @@ namespace fs{
 
         return false;
     }
+    // G5 (t_41a1cfee): atomic rename (manifest commit tmp+rename; page
+    // streaming <page>.part -> cache slot). Same-filesystem rename on
+    // sdmc is atomic under devkitA64 newlib.
+    bool renameFile(std::string from, std::string to) {
+        return rename(from.c_str(), to.c_str()) == 0;
+    }
     // https://github.com/AtlasNX/Kosmos-Updater/blob/master/source/FileManager.cpp#L58
     bool fileExists(std::string filename) {
         FILE * file = fopen(filename.c_str(), "r");

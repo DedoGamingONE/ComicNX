@@ -8,9 +8,13 @@
 // module moves ALL network I/O to one worker thread:
 //
 //   * the UI thread only ENQUESUES jobs and POLLS completions (non-blocking);
-//   * listings get supersede semantics — a new listing request purges every
-//     pending job, so the newest user intent always wins and the queue can
-//     never lag behind rapid navigation;
+//   * listings get supersede semantics: a new listing request purges every
+//     pending INTERACTIVE job, so the newest user intent always wins and
+//     the queue can never lag behind rapid navigation; DL_PAGE download
+//     jobs survive the purge (G5, t_41a1cfee: desired-state work owned by
+//     the download manager, not screen work) and the worker runs the
+//     interactive jobs before them, so interactive work slots in between
+//     download pages instead of queueing behind up to 8 of them;
 //   * completions carry the parsed outcome (model::page / enriched comic /
 //     local path) plus an explicit transport/HTTP status, so failures surface
 //     as ERROR/EMPTY states instead of silent empty pages (RC-2);
@@ -35,6 +39,7 @@
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -48,7 +53,10 @@ namespace netq {
         LISTING,        // search/browse listing fetch (MainLayout)
         DETAIL,         // nhentai gallery detail fetch (DetailLayout)
         IMG_DOWNLOAD,   // plain paced GET of a resolved URL to a file (covers, grid thumbs)
-        IMG_RESOLVE     // full web::getPath flow: adapter URL resolution + download (reader pages)
+        IMG_RESOLVE,    // full web::getPath flow: adapter URL resolution + download (reader pages)
+        DL_PAGE         // G5 (t_41a1cfee): full-gallery download manager page job -
+                        // cache-first resolve + STREAMING download (swurl file sink,
+                        // .part rename policy); only dlmgr::Manager enqueues/polls it
     };
 
     struct Job {
@@ -72,6 +80,20 @@ namespace netq {
         model::page page;                  // LISTING: parsed listing (status set)
         model::comic comic;                // DETAIL: enriched comic
         std::string path;                  // IMG_*: local file path on success
+        // G5 (t_41a1cfee): DL_PAGE only - the highest gallery page the site
+        // adapter's resolution chain has seen (0 = unknown). The download
+        // manager applies it as a lower bound for manifest items added with
+        // pages == 0 (spec section 4: the count is learned from the first
+        // resolve pass).
+        int learnedPages = 0;
+        // G5-rework (t_78b5136b, re-count rework t_269bace8): DL_PAGE only
+        // - the adapter carries explicit END-OF-GALLERY proof BOUND TO THE
+        // EXACT COUNT it proved (a parsed grid-chain clamp; a later
+        // high-water advance supersedes it). 0 = no proof. Carried verbatim
+        // from web::pageDownload so the scheduler can settle an unknown
+        // total ONLY on proof that matches every learned count; transport/
+        // HTTP/parse failures leave this 0.
+        int endProofCount = 0;
     };
 
     // Runs ONLY on the worker thread. The device executor performs the real
@@ -97,6 +119,9 @@ namespace netq {
     int enqueueDetail(model::comic comic);
     int enqueueImageDownload(const std::string& url, const std::string& localPath, site::SiteId siteId);
     int enqueueImageResolve(model::comic comic, int page, bool thumb);
+    // G5 (t_41a1cfee): full-gallery download manager page job (cache-first
+    // resolve + streaming download; only dlmgr::Manager enqueues/polls it).
+    int enqueueDownloadPage(model::comic comic, int page);
 
     // ---- completion polling (main thread, NON-BLOCKING) -------------------
     // Pops the first completed result of `kind`; false when none is ready.
@@ -107,5 +132,13 @@ namespace netq {
     // ---- inspection (tests) ------------------------------------------------
     size_t pendingCount();   // queued-but-not-started jobs
     size_t doneCount();      // completed-but-unpolled results
+    // G5 (t_41a1cfee): true while the job is queued or in flight; false
+    // once it is purged, backlog-dropped or completed (a completed job
+    // stays "inactive" even while its result waits to be polled - the
+    // download manager consumes its own results before it reconciles, so
+    // this never races a delivered result). The manager reconciles its
+    // outstanding-job tracking against this: a vanished page job re-enters
+    // the plan instead of eating the queue-depth budget forever.
+    bool jobActive(int seq);
 
 }

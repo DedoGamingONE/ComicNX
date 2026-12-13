@@ -141,7 +141,54 @@ namespace swurl {
             curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, lowSpeedSeconds);
         }
 
+        // G5 (t_41a1cfee): streaming file sink - open the output file BEFORE
+        // the transfer so the write callback can append each chunk straight
+        // to it (bounded chunk buffer only) instead of accumulating the body
+        // in memory. An open failure is a transport-classified error like
+        // any other (statusCode 0 + transportError), and the partial/
+        // cleanup policy stays app-side (web::downloadPage).
+        if (!request->outputFile.empty()) {
+            request->sink = fopen(request->outputFile.c_str(), "wb");
+            if (request->sink == NULL) {
+                request->response.statusCode = 0;
+                request->response.transportError =
+                    std::string("Cannot open output file ") + request->outputFile;
+                fprintf(stderr, "ERROR: swurl: cannot open output file %s\n",
+                        request->outputFile.c_str());
+                onError(request, request->response.transportError);
+                curl_easy_cleanup(curl);
+                curl_slist_free_all(headers);
+                return;
+            }
+        }
+
         CURLcode res = curl_easy_perform(curl);
+        // G5 rework (t_5641a061 gap 4): close the streaming sink before
+        // classifying the outcome - the file keeps whatever bytes were
+        // written; a transport failure leaves the partial file for the app
+        // side to delete, success leaves a complete file for the app side
+        // to rename onto its cache slot. The close is NOT cosmetic: a
+        // buffered flush can fail (full disk, I/O error) even when curl
+        // reported HTTP 200, and that failure must surface as a
+        // transport-classified error here - otherwise web::downloadPage
+        // would rename an incomplete .part onto its cache slot and accept
+        // it as a complete page.
+        bool sinkFlushFailed = false;
+        if (request->sink != NULL) {
+            if (fflush(request->sink) != 0 || ferror(request->sink) != 0)
+                sinkFlushFailed = true;
+            // fclose flushes the buffers too; its failure IS a flush failure
+            if (fclose(request->sink) != 0)
+                sinkFlushFailed = true;
+            request->sink = NULL;
+            if (sinkFlushFailed) {
+                request->response.statusCode = 0; // "no response": incomplete page
+                request->response.transportError =
+                    std::string("Output file flush failed: ") + request->outputFile;
+                fprintf(stderr, "ERROR: swurl: sink flush/close failed for %s\n",
+                        request->outputFile.c_str());
+            }
+        }
         // E1 (t_3f580aa2): per-request transport diagnostics. curl keeps
         // the phase timings on the easy handle only until cleanup, so
         // collect them here for EVERY request and log one line (host +
@@ -156,7 +203,7 @@ namespace swurl {
         curl_easy_getinfo(curl, CURLINFO_STARTTRANSFER_TIME, &tStarttransfer);
         curl_easy_getinfo(curl, CURLINFO_TOTAL_TIME, &tTotal);
         std::string host = _hostOf(request->url);
-        if (res != CURLE_OK) {
+        if (res != CURLE_OK || sinkFlushFailed) {
             // D1 (RC-2): explicit transport failure - statusCode stays 0
             // ("no HTTP response") instead of being left uninitialized (the
             // old error path never assigned it: callers read garbage), and
@@ -171,18 +218,23 @@ namespace swurl {
             // chars - inside the band by itself at real TTF metrics, so the
             // fit's survival branch is provably non-vacuous. The log line
             // below keeps the float-seconds form for full resolution.
+            // t_5641a061 gap 4: a sink flush failure takes this branch too
+            // (statusCode forced to 0 above; its transportError + ERROR log
+            // were set at close time - no curl phase bracket applies).
             request->response.statusCode = 0;
-            request->response.transportError =
-                string(curl_easy_strerror(res)) +
-                " [d" + std::to_string((long)tNamelookup) +
-                ",c" + std::to_string((long)tConnect) +
-                ",t" + std::to_string((long)tAppconnect) +
-                ",f" + std::to_string((long)tStarttransfer) +
-                ",T" + std::to_string((long)tTotal) +
-                ",#" + std::to_string((int)res) + "]";
-            fprintf(stderr, "WARN: swurl %s FAIL curl=%d (%s) dns=%.3fs tcp=%.3fs tls=%.3fs ttfb=%.3fs total=%.3fs\n",
-                   host.c_str(), (int)res, curl_easy_strerror(res),
-                   tNamelookup, tConnect, tAppconnect, tStarttransfer, tTotal);
+            if (res != CURLE_OK) {
+                request->response.transportError =
+                    string(curl_easy_strerror(res)) +
+                    " [d" + std::to_string((long)tNamelookup) +
+                    ",c" + std::to_string((long)tConnect) +
+                    ",t" + std::to_string((long)tAppconnect) +
+                    ",f" + std::to_string((long)tStarttransfer) +
+                    ",T" + std::to_string((long)tTotal) +
+                    ",#" + std::to_string((int)res) + "]";
+                fprintf(stderr, "WARN: swurl %s FAIL curl=%d (%s) dns=%.3fs tcp=%.3fs tls=%.3fs ttfb=%.3fs total=%.3fs\n",
+                       host.c_str(), (int)res, curl_easy_strerror(res),
+                       tNamelookup, tConnect, tAppconnect, tStarttransfer, tTotal);
+            }
             onError(request, request->response.transportError);
 
             curl_easy_cleanup(curl);
@@ -264,6 +316,21 @@ namespace swurl {
 
     size_t SessionManager::_write(const char * in, size_t size, size_t num, WebRequest * request) {
         const size_t totalBytes(size * num);
+        if (request->sink != NULL) {
+            // G5 (t_41a1cfee): streaming sink path - append the chunk to the
+            // open file and return; the body is NEVER accumulated in memory
+            // (bounded chunk buffer only), which is what keeps full-gallery
+            // downloads inside the Switch memory envelope. A short write
+            // (full disk etc.) returns the short count, so curl aborts the
+            // transfer with CURLE_WRITE_ERROR and the app side deletes the
+            // partial file on any non-OK outcome.
+            size_t wrote = fwrite(in, 1, totalBytes, request->sink);
+            if (wrote != totalBytes) {
+                fprintf(stderr, "ERROR: swurl: short write to %s (%d of %d bytes)\n",
+                        request->outputFile.c_str(), (int)wrote, (int)totalBytes);
+            }
+            return wrote;
+        }
         request->response.rawResponseBody.append(in, totalBytes);
         return totalBytes;
     }

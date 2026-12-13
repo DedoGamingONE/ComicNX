@@ -9,7 +9,12 @@
 //   * transport errors surface explicitly (no silent empty page, RC-2);
 //   * kind filtering (each screen polls only its own results);
 //   * shutdown() is snappy: the abort flag cuts a long "transfer" short;
-//   * the pending backlog is bounded (queue cap drops the oldest job).
+//   * the pending backlog is bounded (queue cap drops the oldest job);
+//   * G5 DL_PAGE semantics (t_41a1cfee): download jobs survive a listing
+//     supersede, interactive jobs run before queued download pages, and
+//     jobActive() tracks queued/in-flight work for the download manager's
+//     reconciliation (a vanished job re-enters the plan instead of stalling
+//     the queue-depth budget).
 //
 // Build & run (host toolchain, from the repo root):
 //   g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub
@@ -303,6 +308,60 @@ int main() {
         CHECK(!netq::running(), "queue stopped");
         fake.delayMs = 0;
         fake.release = false;
+    }
+
+    // ---- scenario 7: G5 DL_PAGE semantics (t_41a1cfee) --------------------
+    // (a) DL_PAGE jobs SURVIVE a listing supersede (desired-state download
+    //     work, not screen work - a purged job would never report and would
+    //     eat the download manager's queue-depth budget);
+    // (b) the worker runs interactive jobs BEFORE pending DL_PAGE jobs
+    //     (interactive work slots in between download pages);
+    // (c) jobActive(): true while queued/in flight, false once delivered
+    //     (the manager's reconciliation contract).
+    // A slow interactive job occupies the worker first, so the priority and
+    // preservation checks are deterministic, not timing-dependent.
+    {
+        netq::init([&fake](const netq::Job& job) -> netq::Result { return fake(job); });
+        { std::lock_guard<std::mutex> lk(fake.m); fake.executedSeqs.clear(); }
+        fake.delayMs = 300;
+        int blocker = netq::enqueueListing(site::SITE_NHENTAI, reqq("blocker"));
+        sleepms(50); // the blocker is in flight now
+        model::comic dlComic;
+        dlComic.id = "dl-gallery";
+        int d1 = netq::enqueueDownloadPage(dlComic, 1);
+        int d2 = netq::enqueueDownloadPage(dlComic, 2);
+        int lseq = netq::enqueueListing(site::SITE_NHENTAI, reqq("interactive"));
+        CHECK(netq::jobActive(d1) && netq::jobActive(d2) && netq::jobActive(lseq),
+              "DL_PAGE jobs survive a listing supersede (pending + active)");
+        CHECK(netq::jobActive(blocker), "the in-flight blocker is active");
+        // wait for everything to run (bounded), then assert the order: the
+        // listing ran BEFORE the queued download pages.
+        std::vector<int> order;
+        auto deadline = steady_clock::now() + milliseconds(5000);
+        for (;;) {
+            { std::lock_guard<std::mutex> lk(fake.m); order = fake.executedSeqs; }
+            bool all = ranSeq(order, blocker) && ranSeq(order, lseq) &&
+                       ranSeq(order, d1) && ranSeq(order, d2);
+            if (all || steady_clock::now() >= deadline) break;
+            sleepms(5);
+        }
+        CHECK(ranSeq(order, blocker) && ranSeq(order, lseq) &&
+              ranSeq(order, d1) && ranSeq(order, d2),
+              "all four jobs ran (got %d)", (int)order.size());
+        auto pos = [&](int seq) {
+            for (size_t i = 0; i < order.size(); i++) if (order[i] == seq) return (long)i;
+            return -1L;
+        };
+        CHECK(pos(lseq) >= 0 && pos(d1) >= 0 && pos(lseq) < pos(d1) && pos(lseq) < pos(d2),
+              "interactive job ran before the queued download pages (lseq=%d d1=%d d2=%d)",
+              lseq, d1, d2);
+        CHECK(!netq::jobActive(d1) && !netq::jobActive(lseq) && !netq::jobActive(blocker),
+              "delivered jobs are no longer active");
+        drain(netq::JobKind::LISTING, 2000);
+        drain(netq::JobKind::DL_PAGE, 2000);
+        fake.delayMs = 0;
+        netq::shutdown();
+        CHECK(!netq::running(), "queue stopped");
     }
 
     printf("%s: %d checks, %d failures\n",

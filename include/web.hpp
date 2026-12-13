@@ -36,6 +36,36 @@ namespace web {
     // resolution that produced it (C8-fix review finding 1). Adapters with a
     // 0 interval (nhentai) are unaffected.
     bool downloadFile(std::string url, std::string path, site::SiteId siteId);
+    // G5 (t_41a1cfee): outcome of one full-gallery download page job. The
+    // netq DL_PAGE executor maps this onto netq::Result and the download
+    // manager onto downloads::Scheduler::Outcome (transportOk is derived
+    // app-wide from transportError.empty(); httpStatus 0 means no HTTP
+    // response - a transport failure OR a resolve failure that never
+    // reached the transport).
+    struct pageDownload {
+        std::string path;            // final cached path on success; "" on failure
+        bool transportOk = true;     // false = curl-level failure
+        long httpStatus = 0;         // HTTP response code (0 = none)
+        std::string transportError;  // curl-level failure text (empty = none)
+        // G5-rework (t_78b5136b, re-count rework t_269bace8): the adapter
+        // holds explicit END-OF-GALLERY proof for this comic, BOUND TO THE
+        // EXACT COUNT it proved (a parsed grid-chain clamp at that count;
+        // a later high-water advance supersedes it). 0 = no proof. Only
+        // ever set alongside a resolve failure; a transport/HTTP/parse
+        // failure keeps it 0 so the scheduler retries instead of settling
+        // an unknown total on a failure that is not proof.
+        int endProofCount = 0;
+    };
+    // The download manager's per-page job: cache-first resolve + STREAMING
+    // download into <page>.part (the swurl file sink - bounded chunk buffer
+    // only, the Switch memory envelope), renamed onto <page><ext> ONLY on
+    // a 200 + successful rename (a partial or an error body never
+    // masquerades as a cached page; any non-success deletes the partial).
+    // A cache hit returns with zero network requests - the resume replay
+    // relies on exactly that. Runs ONLY on the netq worker thread; the
+    // image GET is paced by the adapter's throttle like every other
+    // outbound request (C8-fix rule).
+    pageDownload downloadPage(model::comic comic, int page);
     void onProgressChanged(swurl::WebRequest * request, double progress);
     void onCompleted(swurl::WebRequest * request);
     void onError(swurl::WebRequest * request, std::string error);

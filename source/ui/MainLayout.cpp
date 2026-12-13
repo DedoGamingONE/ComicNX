@@ -223,10 +223,14 @@ namespace ui {
         //    the dialog clearing the bar.
         // G4 (t_509ca024): the hide-ai-toggle entry is the options-dialog
         // surface for the persisted hide_ai_generated setting (G0 section 3).
-        // Integration (t_e66a64c6): the merged menu is 9 entries - G4's
-        // hide-ai-toggle plus G2's save-search/saved-searches on top of
-        // G1's history.
-        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "hide-ai-toggle", "tag-search", "site", "history", "save-search", "saved-searches"}, false, {},
+        // G5 (t_41a1cfee) + G1 (t_0e256f48): the "downloads" and "history"
+        // entries open offline views (My Downloads spec section 4; read
+        // history) - they are NOT browse categories, so their branches
+        // return before the trailing loadPage().
+        // Integration (t_e66a64c6): the merged menu is 10 entries - G4's
+        // hide-ai-toggle, G5's downloads, and G2's save-search/saved-
+        // searches on top of G1's history.
+        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "hide-ai-toggle", "tag-search", "site", "downloads", "history", "save-search", "saved-searches"}, false, {},
             [](pu::ui::Dialog::Ref &dialog) {
                 dialog->SetSpaceBetweenContentAndOptions(140);
             });
@@ -295,13 +299,18 @@ namespace ui {
             }
             page = 1;
         } else if(opts == 6) {
+            // G5 (t_41a1cfee): My Downloads offline view (spec section 4)
+            mainApp->LoadLayout(mainApp->myDownloadsLayout);
+            mainApp->myDownloadsLayout->loadItems();
+            return; // not a browse category: no listing load here
+        } else if(opts == 7) {
             // G1 (t_0e256f48): history view - rebuilds itself on entry and
             // opens galleries through the existing detail path; no listing
             // reload happens here, so return before loadPage()
             mainApp->historyLayout->loadItems();
             mainApp->LoadLayout(mainApp->historyLayout);
             return;
-        } else if(opts == 7) {
+        } else if(opts == 8) {
             // G2 (t_cc2c8dc8): save the CURRENT search/tag query (spec
             // section 1.3). The pure builder derives the record from the
             // live state: SEARCH keeps the normalized wire query, TAG
@@ -328,7 +337,7 @@ namespace ui {
             searches::saveDialog sd = searches::saveDialogFor(committed, se);
             mainApp->CreateShowDialog(sd.title, sd.body, {"OK"}, true);
             return;
-        } else if(opts == 8) {
+        } else if(opts == 9) {
             // G2 (t_cc2c8dc8): saved-searches view - rebuilds itself on
             // entry and opens a saved query through the existing search
             // path; no listing reload happens here, so return before

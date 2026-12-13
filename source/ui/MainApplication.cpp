@@ -22,6 +22,13 @@ namespace ui {
         this->savedSearchesLayout->SetOnInput(std::bind(&SavedSearchesLayout::onInput, this->savedSearchesLayout, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
         this->pctlFailLayout = PCTLFailLayout::New();
         this->pctlFailLayout->SetOnInput(std::bind(&PCTLFailLayout::onInput, this->pctlFailLayout, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
+        this->myDownloadsLayout = MyDownloadsLayout::New();
+        this->myDownloadsLayout->SetOnInput(std::bind(&MyDownloadsLayout::onInput, this->myDownloadsLayout, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
+
+        // G5 (t_41a1cfee): the download manifest loads once here (resume =
+        // desired-state replay; the per-frame pump below drives it). The
+        // load is a small local FS read - the only startup FS cost of G5.
+        dlmgr::init();
 
         // D1 (RC-1): the completion pump runs once per Plutonium render frame
         // (render callbacks fire before element rendering, UI thread). It
@@ -58,6 +65,11 @@ namespace ui {
     // consumer seq-matches (and pointer-validates), so routing a result to
     // more layouts than enqueued it is safe - non-owners drop it.
     void MainApplication::pumpNet() {
+        // G5 (t_41a1cfee): the download manager is the SOLE consumer of
+        // DL_PAGE results - it applies outcomes, reconciles vanished jobs
+        // and plans + enqueues the next page jobs itself (non-blocking,
+        // like everything below).
+        dlmgr::pump();
         netq::Result res;
         while (netq::poll(netq::JobKind::LISTING, res))
             this->mainLayout->onNetResult(res);
