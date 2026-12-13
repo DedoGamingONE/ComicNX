@@ -11,9 +11,35 @@
 #include "settings_store.hpp"
 #include "history.hpp"
 #include "searches.hpp"
+#include "theme_palette.hpp"
 
 using namespace swurl;
 model::theme theme;
+
+static pu::ui::Color themeColor(theming::Rgb rgb) {
+    return pu::ui::Color(rgb.r, rgb.g, rgb.b, 255);
+}
+
+static void setThemePalette(theming::Variant variant) {
+    const theming::Palette &p = theming::palette(variant);
+    theme.surfaceBg = themeColor(p.surfaceBg);
+    theme.surfacePanel = themeColor(p.surfacePanel);
+    theme.surfacePanelDim = themeColor(p.surfacePanelDim);
+    theme.fillRow = themeColor(p.fillRow);
+    theme.fillRowSelected = themeColor(p.fillRowSelected);
+    theme.textPrimary = themeColor(p.textPrimary);
+    theme.textSecondary = themeColor(p.textSecondary);
+    theme.accent = themeColor(p.accent);
+    theme.statusOk = themeColor(p.statusOk);
+    theme.statusWarn = themeColor(p.statusWarn);
+    theme.statusInfo = themeColor(p.statusInfo);
+    theme.statusError = themeColor(p.statusError);
+    theme.accentVariant = variant == theming::Variant::Accent;
+    theme.background = theme.surfaceBg;
+    theme.textColor = theme.textPrimary;
+    theme.hoverColor = theme.surfacePanel;
+    theme.tagBg = theme.surfacePanelDim;
+}
 
 void init(){
     // G1 (t_0e256f48): load read history once at startup (UI thread, before
@@ -35,11 +61,10 @@ void init(){
     settingsstore::load();
 
     PRINTF("INFO: setting theme\n");
-    theme = *new model::theme;
-    theme.background = pu::ui::Color::FromHex("#0d0d0dff");
-    theme.hoverColor = pu::ui::Color::FromHex("#1f1f1fff");
-    theme.tagBg = pu::ui::Color::FromHex("#666666ff");
-    theme.textColor = pu::ui::Color::FromHex("#d9d9d9ff");
+    theming::Variant selectedTheme = theming::Variant::Dark;
+    if(!theming::parseVariant(settingsstore::themeName(), selectedTheme))
+        selectedTheme = theming::Variant::Dark;
+    setThemePalette(selectedTheme);
 
     PRINTF("INFO: preparing swurl\n");
     SessionManager::initialize();
@@ -74,6 +99,8 @@ int main(int argc, char **argv) {
     renderer_opts.UseRomfs();
     renderer_opts.SetPlServiceType(PlServiceType_User);
     renderer_opts.AddDefaultAllSharedFonts();
+    renderer_opts.AddDefaultFontPath("romfs:/ComicNX-Button-Font.ttf");
+    renderer_opts.AddDefaultFontPath("romfs:/ComicNX-UI-Icons.otf");
     // ComicNX renders its titles and the rich menu with 40pt text, which is not one of the default Plutonium font sizes
     renderer_opts.AddExtraDefaultFontSize(40);
     renderer_opts.SetInputPlayerCount(1);

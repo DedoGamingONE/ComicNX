@@ -7,6 +7,7 @@
 #include "text_fit.hpp"
 #include "settings_store.hpp"
 #include "image_slot.hpp"
+#include "theme_palette.hpp"
 
 #include <time.h>
 
@@ -15,8 +16,8 @@ extern model::theme theme;
 // E2 (t_799bba28): real-metric width callback for textfit::fitLineToWidth —
 // the 40pt header font, measured with the same TTF routine the renderer uses
 // to draw the texture, so the on-device fit is exact (never an estimate).
-static int headerTextWidth40(const std::string &s) {
-    return (int)pu::ui::render::GetTextWidth(pu::ui::MakeDefaultFontName(40), s);
+static int headerTextWidth27(const std::string &s) {
+    return (int)pu::ui::render::GetTextWidth(pu::ui::MakeDefaultFontName(27), s);
 }
 namespace ui {
     extern MainApplication *mainApp;
@@ -35,25 +36,41 @@ namespace ui {
         this->logo = Image::New(14, 26, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/logo.png")));
         this->logo->SetWidth(111);
         this->logo->SetHeight(48);
-        // TextBlock no longer takes a font size in its constructor; set the font by name instead
-        this->topText = TextBlock::New(600, 30, "loading...");
-        this->topText->SetFont(pu::ui::MakeDefaultFontName(40));
-        this->topText->SetColor(theme.textColor);
-        this->topText->SetHorizontalAlign(HorizontalAlign::Center);
+        // The status row uses independent text blocks so each semantic
+        // segment keeps its palette role while sharing a centered baseline.
+        for(int i = 0; i < 6; ++i) {
+            auto segment = TextBlock::New(140, 30, "");
+            segment->SetFont(pu::ui::MakeDefaultFontName(27));
+            segment->SetColor(theme.textPrimary);
+            segment->SetHorizontalAlign(HorizontalAlign::Left);
+            this->topSegments.push_back(segment);
+        }
         // ItemSize 111 (not 120) so 5 items (555px, ending at y=675) fit above the
         // 44px hint bar, and the menu's derived font sizes stay registered defaults:
         // RichMenu uses ItemSize/3 = 37 (MediumLarge) and ItemSize/4 = 27 (Small)
-        this->comicMenu = RichMenu::New(40, 120, 1200, theme.hoverColor, 111, 5);
+        this->comicMenu = RichMenu::New(40, 120, 1200, theme.fillRow, 111, 5);
+        this->comicMenu->SetOnFocusColor(theme.fillRowSelected);
         this->comicMenu->SetCallback(std::bind(&MainLayout::onItemClick, this));
         this->Add(this->topBarRect);    
         this->Add(this->logo);
-        this->Add(this->topText);
+        for(auto &segment : this->topSegments) this->Add(segment);
         this->Add(this->comicMenu);
         // issue #6: show the navigation buttons for easier navigation
-        AddHintBar(*this, "L/R: page  X: options  A: open  B: exit  +/-: quit");
+        AddHintBar(*this, designui::HintSurface::Browse);
     }
 
     void MainLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {
+        const u64 stickClicks = HidNpadButton_StickL | HidNpadButton_StickR;
+        const bool creditsActivated = this->creditsChord.update(
+            credits::ChordTracker::Clock::now(),
+            (Held & HidNpadButton_StickL) != 0,
+            (Held & HidNpadButton_StickR) != 0,
+            (Down & ~stickClicks) != 0);
+        if(creditsActivated) {
+            mainApp->creditsLayout->enter();
+            mainApp->LoadLayout(mainApp->creditsLayout);
+            return;
+        }
         if((Down & HidNpadButton_Plus) || (Down & HidNpadButton_Minus)){
             mainApp->Close();
         }
@@ -118,16 +135,7 @@ namespace ui {
         std::string line = searchpath::listingHeader(mode, searchString, searchTag, popular, page, maxPage);
         if(this->state == ListState::EMPTY) {
             line += "  [no results]";
-        } else if(this->state == ListState::ERROR) {
-            line += "  [" + searchpath::statusMessage(lastStatus, lastHttpStatus);
-            if(!lastStatusDetail.empty()) {
-                std::string d = lastStatusDetail;
-                if(d.size() > 80) d = d.substr(0, 80) + "..."; // bounded: curl texts can be long
-                line += ": " + d;
-            }
-            line += "]";
         }
-        line += "  X: options  L/R: page  B: exit";
         this->setHeaderText(line);
     }
     // E2 (t_799bba28): the old code centered an UNBOUNDED texture: the error
@@ -138,10 +146,60 @@ namespace ui {
     // (tests/text_fit_test.cpp); the width callback measures the REAL 40pt
     // font, so the fit is exact on-device.
     void MainLayout::setHeaderText(const std::string &line) {
-        // F1 (t_8ab9a1fa): fitLineWithProtected == the E2 fit for lines with
-        // no atomic bracket token, and guarantees the phase-timing bracket
-        // SURVIVES the fit (placed first, decoration truncated instead).
-        this->topText->SetText(textfit::fitLineWithProtected(line, textfit::HEADER_BAND_WIDTH, &headerTextWidth40));
+        designui::StatusInput input;
+        input.context = line;
+        input.queueCount = (int)netq::pendingCount();
+        input.networkDown = this->consecutiveTransportErrors >= 3;
+        input.verbose = settingsstore::verbosePhaseTiming();
+        if(this->state == ListState::ERROR) {
+            input.alert = "[" + searchpath::statusMessage(lastStatus, lastHttpStatus);
+            if(!lastStatusDetail.empty()) {
+                std::string detail = lastStatusDetail;
+                if(detail.size() > 80) detail = detail.substr(0, 80) + "...";
+                input.alert += ": " + detail;
+            }
+            input.alert += "]";
+        }
+        auto segments = designui::statusSegments(input);
+        if(!segments.empty())
+            segments.front().text = textfit::fitLineToWidth(segments.front().text,
+                textfit::HEADER_BAND_WIDTH, &headerTextWidth27);
+        const std::string font = pu::ui::MakeDefaultFontName(27);
+        const int gap = (int)pu::ui::render::GetTextWidth(font, "  ");
+        auto segmentText = [](const designui::StatusSegment &segment) {
+            return segment.glyph == 0 ? segment.text :
+                designui::utf8(segment.glyph) + " " + segment.text;
+        };
+        const auto fitted = designui::fitStatusSegments(segments,
+            textfit::HEADER_BAND_WIDTH,
+            [&](const designui::StatusSegment &segment) {
+                return (int)pu::ui::render::GetTextWidth(font, segmentText(segment));
+            }, gap);
+        int totalWidth = fitted.empty() ? 0 : (int)(fitted.size() - 1) * gap;
+        for(const auto &segment : fitted)
+            totalWidth += (int)pu::ui::render::GetTextWidth(font, segmentText(segment));
+        int x = (pu::ui::render::BaseScreenWidth - totalWidth) / 2;
+        for(std::size_t i = 0; i < this->topSegments.size(); ++i) {
+            auto &block = this->topSegments[i];
+            if(i >= fitted.size()) {
+                block->SetText("");
+                continue;
+            }
+            const auto &segment = fitted[i];
+            const std::string text = segmentText(segment);
+            block->SetX(x);
+            block->SetY(30);
+            block->SetText(text);
+            switch(segment.role) {
+                case designui::StatusRole::Info: block->SetColor(theme.statusInfo); break;
+                case designui::StatusRole::Warn: block->SetColor(theme.statusWarn); break;
+                case designui::StatusRole::Error: block->SetColor(theme.statusError); break;
+                case designui::StatusRole::Ok: block->SetColor(theme.statusOk); break;
+                case designui::StatusRole::Primary:
+                default: block->SetColor(theme.textPrimary); break;
+            }
+            x += (int)pu::ui::render::GetTextWidth(font, text) + gap;
+        }
     }
     void MainLayout::loadPage() {
         // D1 (RC-1): the listing fetch is ENQUEUED on the netq worker - this
@@ -184,6 +242,10 @@ namespace ui {
             this->lastStatus = res.page.status;
             this->lastHttpStatus = res.page.httpStatus;
             this->lastStatusDetail = res.page.statusDetail;
+            if(res.page.status == model::fetchStatus::TRANSPORT_ERROR)
+                ++this->consecutiveTransportErrors;
+            else if(res.page.status == model::fetchStatus::OK || res.page.status == model::fetchStatus::NO_RESULTS)
+                this->consecutiveTransportErrors = 0;
             switch(res.page.status) {
                 case model::fetchStatus::OK:
                     this->comics = res.page.comics;
@@ -235,12 +297,16 @@ namespace ui {
         // entries open offline views (My Downloads spec section 4; read
         // history) - they are NOT browse categories, so their branches
         // return before the trailing loadPage().
-        // Integration: the merged menu is 11 entries with the v2.1.0
-        // english-only toggle, alongside the existing browse and offline
-        // options.
-        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "hide-ai-toggle", "english-toggle", "tag-search", "site", "downloads", "history", "save-search", "saved-searches"}, false, {},
+        // Integration: the design options plus the v2.1.0 English-only
+        // toggle form the 12-entry menu.
+        int opts = mainApp->CreateShowDialog("Options", "choose an option.", designui::categoryOptions(), false, {},
             [](pu::ui::Dialog::Ref &dialog) {
                 dialog->SetSpaceBetweenContentAndOptions(140);
+                dialog->SetDialogColor(theme.surfacePanel);
+                dialog->SetOverColor(theme.fillRowSelected);
+                dialog->SetTitleColor(theme.textPrimary);
+                dialog->SetContentColor(theme.textSecondary);
+                dialog->SetOptionColor(theme.textPrimary);
             });
         if(opts == -1 || opts == -2) return;
         if(opts == 0) {
@@ -320,9 +386,44 @@ namespace ui {
             this->page = 1;
             this->mode = model::searchMode::TAG;
         } else if(opts == 6) {
+            int selected = mainApp->CreateShowDialog(
+                "Theme",
+                "Choose dark, light or accent. Theme changes apply after restart.",
+                {"dark", "light", "accent", "cancel"}, true, {},
+                [](pu::ui::Dialog::Ref &dialog) {
+                    dialog->SetDialogColor(theme.surfacePanel);
+                    dialog->SetOverColor(theme.fillRowSelected);
+                    dialog->SetTitleColor(theme.textPrimary);
+                    dialog->SetContentColor(theme.textSecondary);
+                    dialog->SetOptionColor(theme.textPrimary);
+                });
+            if(selected >= 0 && selected <= 2) {
+                const char *name = selected == 0 ? "dark" : (selected == 1 ? "light" : "accent");
+                settingsstore::setTheme(name);
+                mainApp->CreateShowDialog(
+                    "Theme selected",
+                    std::string(name) + " is stored and applies the next time ComicNX starts.",
+                    {"OK"}, true, {},
+                    [](pu::ui::Dialog::Ref &dialog) {
+                        dialog->SetDialogColor(theme.surfacePanel);
+                        dialog->SetOverColor(theme.fillRowSelected);
+                        dialog->SetTitleColor(theme.textPrimary);
+                        dialog->SetContentColor(theme.textSecondary);
+                        dialog->SetOptionColor(theme.textPrimary);
+                    });
+            }
+            return;
+        } else if(opts == 7) {
             // site selection (C8 seam): the nested Site dialog's own cancel is
             // its last entry
-            int st = mainApp->CreateShowDialog("Site", "which site should ComicNX browse?", {"e-hentai", "nhentai", "cancel"}, true);
+            int st = mainApp->CreateShowDialog("Site", "which site should ComicNX browse?", {"e-hentai", "nhentai", "cancel"}, true, {},
+                [](pu::ui::Dialog::Ref &dialog) {
+                    dialog->SetDialogColor(theme.surfacePanel);
+                    dialog->SetOverColor(theme.fillRowSelected);
+                    dialog->SetTitleColor(theme.textPrimary);
+                    dialog->SetContentColor(theme.textSecondary);
+                    dialog->SetOptionColor(theme.textPrimary);
+                });
             if(st == 0) {
                 site::setActive(site::SITE_EHENTAI);
             } else if(st == 1) {
@@ -331,19 +432,19 @@ namespace ui {
                 return;
             }
             page = 1;
-        } else if(opts == 7) {
+        } else if(opts == 8) {
             // G5 (t_41a1cfee): My Downloads offline view (spec section 4)
             mainApp->LoadLayout(mainApp->myDownloadsLayout);
             mainApp->myDownloadsLayout->loadItems();
             return; // not a browse category: no listing load here
-        } else if(opts == 8) {
+        } else if(opts == 9) {
             // G1 (t_0e256f48): history view - rebuilds itself on entry and
             // opens galleries through the existing detail path; no listing
             // reload happens here, so return before loadPage()
             mainApp->historyLayout->loadItems();
             mainApp->LoadLayout(mainApp->historyLayout);
             return;
-        } else if(opts == 9) {
+        } else if(opts == 10) {
             // G2 (t_cc2c8dc8): save the CURRENT search/tag query (spec
             // section 1.3). The pure builder derives the record from the
             // live state: SEARCH keeps the normalized wire query, TAG
@@ -370,7 +471,7 @@ namespace ui {
             searches::saveDialog sd = searches::saveDialogFor(committed, se);
             mainApp->CreateShowDialog(sd.title, sd.body, {"OK"}, true);
             return;
-        } else if(opts == 10) {
+        } else if(opts == 11) {
             // G2 (t_cc2c8dc8): saved-searches view - rebuilds itself on
             // entry and opens a saved query through the existing search
             // path; no listing reload happens here, so return before

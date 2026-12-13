@@ -7,7 +7,8 @@
 // shared G1 persistence layer (persist::loadStore/commitStore - G0 design
 // doc sections 1.1-1.3): settings.json is the common
 // {"schema":1,"items":[...]} envelope and the settings KV object
-// ({"hide_ai_generated":false,"english_only":false}, unknown keys preserved) is that store's
+// ({"hide_ai_generated":false,"english_only":false,"theme":"dark",
+//  "verbose_phase_timing":false}, unknown keys preserved) is that store's
 // single item. This module is the adapter between the two: it adopts
 // envelope items into the document at load time and hands the document
 // back as the single item at commit time. The corruption policy (the .bad
@@ -38,6 +39,14 @@ namespace settingsstore {
 
     // Current persisted value of english_only (default off).
     bool englishOnly();
+    // Theme choice is one of dark/light/accent. Theme application occurs
+    // at the next app start; the settings write-through is immediate.
+    std::string themeName();
+    void setTheme(const std::string &name);
+
+    // Verbose phase timing applies immediately to status assembly.
+    bool verbosePhaseTiming();
+    void setVerbosePhaseTiming(bool value);
 
     // Sets hide_ai_generated and commits write-through when the document
     // is dirty (value changed or a non-bool member normalized). The commit

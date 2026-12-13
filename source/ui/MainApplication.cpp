@@ -22,6 +22,8 @@ namespace ui {
         this->savedSearchesLayout->SetOnInput(std::bind(&SavedSearchesLayout::onInput, this->savedSearchesLayout, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
         this->pctlFailLayout = PCTLFailLayout::New();
         this->pctlFailLayout->SetOnInput(std::bind(&PCTLFailLayout::onInput, this->pctlFailLayout, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
+        this->creditsLayout = CreditsLayout::New();
+        this->creditsLayout->SetOnInput(std::bind(&CreditsLayout::onInput, this->creditsLayout, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
         this->myDownloadsLayout = MyDownloadsLayout::New();
         this->myDownloadsLayout->SetOnInput(std::bind(&MyDownloadsLayout::onInput, this->myDownloadsLayout, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
 

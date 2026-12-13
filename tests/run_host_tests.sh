@@ -86,10 +86,25 @@ echo "== history store (t_0e256f48) =="
 "$bindir/history_test" tests/fixtures || rc=$?
 
 echo "== saved-searches store (t_cc2c8dc8) =="
-"$CXX" -std=c++17 -Wall -Wextra -Iinclude -Itests/host_stub \
+"${CXX}" -std=c++17 -Wall -Wextra -Iinclude -Itests/host_stub \
     tests/searches_test.cpp source/searches.cpp source/persist.cpp \
     source/search_path.cpp source/site_eh.cpp -o "$bindir/searches_test"
 "$bindir/searches_test" tests/fixtures || rc=$?
+echo "== v2.1 UI contracts =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/v21_ui_test.cpp source/v21_ui.cpp -o "$bindir/v21_ui_test"
+"$bindir/v21_ui_test" || rc=$?
+echo "== v2.1 hidden credits chord =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/credits_chord_test.cpp source/credits_chord.cpp -o "$bindir/credits_chord_test"
+"$bindir/credits_chord_test" || rc=$?
+echo "== v2.1 SD asset manifest =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/assets_manifest_test.cpp source/assets_manifest.cpp -o "$bindir/assets_manifest_test"
+"$bindir/assets_manifest_test" || rc=$?
+echo "== v2.1 theme palette and contrast =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/theme_palette_test.cpp source/theme_palette.cpp -o "$bindir/theme_palette_test"
+"$bindir/theme_palette_test" || rc=$?
+echo "== v2.1 persisted settings =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/app_settings_test.cpp source/app_settings.cpp source/persist.cpp -o "$bindir/app_settings_test"
+"$bindir/app_settings_test" || rc=$?
 echo "== thumb policy: listing-thumb keying + eligibility (t_50b5ae3b) =="
 "$CXX" -std=c++17 -Wall -Iinclude -Itests/host_stub \
     tests/thumb_policy_test.cpp source/thumb_policy.cpp source/site_eh.cpp source/search_path.cpp \
@@ -111,6 +126,19 @@ if ! bash tests/host_bridge/build_bridge.sh "$bindir/text_fit_bridge_test"; then
     rc=1
 else
     "$bindir/text_fit_bridge_test" tests/fixtures || rc=$?
+fi
+
+echo "== h0 icon-font audit suite: real renderer metric bridge (t_6cad7efa) =="
+# The H0 audit: committed OFL subsets (tests/fixtures/fonts/) sha256-pinned,
+# every pinned codepoint covered + measured THROUGH THE BRIDGE at the
+# 27 px (row badges/hint bar/status) and 37 px (row title) tiers, including
+# baseline pairs and ink bounds. The fontTools cmap precheck for this suite is
+# tools/h0_font_subset.py + docs/feature_design_v21.md appendix A.
+if ! bash tests/host_bridge/build_bridge.sh "$bindir/h0_font_audit_test" tests/h0_font_audit_test.cpp; then
+    echo "h0 audit BUILD FAILED (needs cmake+ninja+pkg-config and the pinned vendored builds)" >&2
+    rc=1
+else
+    "$bindir/h0_font_audit_test" tests/fixtures || rc=$?
 fi
 
 rm -rf "$bindir"

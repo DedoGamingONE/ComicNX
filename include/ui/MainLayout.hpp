@@ -5,7 +5,10 @@
 #include "net_queue.hpp"
 #include "search_path.hpp"
 #include "searches.hpp"
+#include "credits_chord.hpp"
 #include "ui/plutonium/elm_DetailedMenu.hpp"
+
+#include <vector>
 
 using namespace pu::ui::elm;
 namespace ui {
@@ -49,7 +52,7 @@ namespace ui {
             void onItemClick();
             Rectangle::Ref topBarRect;
             Image::Ref logo;
-            TextBlock::Ref topText;
+            std::vector<TextBlock::Ref> topSegments;
             RichMenu::Ref comicMenu;
             std::vector<model::comic> comics;
             std::string searchString;
@@ -62,5 +65,7 @@ namespace ui {
             model::fetchStatus lastStatus = model::fetchStatus::OK;
             long lastHttpStatus = 0;
             std::string lastStatusDetail;
+            credits::ChordTracker creditsChord;
+            int consecutiveTransportErrors = 0;
     };
 }

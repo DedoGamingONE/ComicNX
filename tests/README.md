@@ -19,6 +19,7 @@ tested paths — the exact code that ships on the Switch):
 | `test_dialog_layout` | 387 | D2+E2 dialog geometry: 1280x720 containment, real side margins, button-row wrapping + G4 height-pass hint-bar clearance proof (integration t_e66a64c6: the merged 10-option Category menu re-pinned to the honest wrapped geometry) + v2.1.0 (t_e6a4c12c): the two verbatim ALL-mode sort-block dialog bodies (searchpath::sortToggleFor) replace the old stress pin (see below) |
 | `text_fit_test` | 1586 | E2 header/status text fit: width/word-boundary/marker-floor guarantees over the longest real strings (see below); + F1 composed-line phase-bracket survival (t_8ab9a1fa, see below); + F1-rework pinned-real-TTF witness (t_356250aa) consuming the committed fixture with sha256 pins (t_d020d8f1) — retained as the UPPER-BOUND half of the contract (t_63fd27a8) |
 | `text_fit_bridge_test` | 108 | F1 gate correction (t_63fd27a8): the same pinned-TTF witness corpus MEASURED THROUGH THE REAL RENDERER METRIC BRIDGE (real Plutonium `pu::ttf::Font` + its vendored SDL2_ttf layer + pinned FreeType/SDL2 builds on the pinned font binaries) — see below |
+| `h0_font_audit_test` | 457 | t_6cad7efa icon-font audit: committed OFL subsets sha256-pinned, every pinned codepoint real-chain covered and measured at 27/37 px incl. baseline pairs and ink/advance bounds; fontTools cmap precheck recorded in docs/feature_design_v21.md appendix A; regenerate via tools/h0_font_subset.py (see pin caveat there) |
 
 ## Run
 

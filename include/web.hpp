@@ -25,6 +25,9 @@ namespace web {
     // these to decide sync-load vs async-fetch without ever blocking I/O.
     std::string findCachedThumb(model::comic comic);
     std::string findCachedCover(model::comic comic);
+    // UI-thread, cache-only probe. True only when every known gallery page
+    // has a completed cache file; unknown totals and partial galleries are false.
+    bool hasAllCachedPages(const model::comic &comic);
     // LEGACY (pre-D1 synchronous cover resolve+download). Kept for call
     // sites that predate the async UI; new code uses findCachedCover +
     // netq image jobs instead.

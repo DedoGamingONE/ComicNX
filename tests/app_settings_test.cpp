@@ -16,9 +16,9 @@
 // round-trip with unknown-key preservation, and the corrupt-file .bad
 // backup path.
 //
-// v2.1.0 (card t_283e6efc): the english_only pinned key joins the pinned
-// key set (default off). The default document now serializes BOTH pinned
-// keys; the new checks pin the english key's dirty/normalization semantics,
+// v2.1.0 (cards t_283e6efc and t_04f2fe77): english_only, theme and
+// verbose_phase_timing join the pinned key set with their documented defaults.
+// The new checks pin their dirty/normalization semantics,
 // its independence from hide_ai_generated (a v2.0.0-era document without
 // it loads with the english value at its default, and the first english
 // write adds the member - no cross-key normalization), and the composed
@@ -127,10 +127,12 @@ int main() {
         document d;
         CHECK(!d.hideAiGenerated(), "default: hide-AI is OFF (G0 section 3)");
         CHECK(!d.englishOnly(), "default: english-only is OFF (v2.1.0, t_283e6efc)");
+        CHECK(d.themeName() == "dark", "default: dark theme");
+        CHECK(!d.verbosePhaseTiming(), "default: verbose phase timing is OFF");
         CHECK(!d.dirty(), "default: not dirty");
-        // v2.1.0: the default document pins BOTH keys, in insertion order
-        CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":false}",
-              "default: serializes to the pinned default document (got %s)",
+        // All pinned keys serialize in their insertion order.
+        CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":false,\"theme\":\"dark\",\"verbose_phase_timing\":false}",
+              "default: serializes all pinned defaults (got %s)",
               d.serialize().c_str());
     }
 
@@ -145,6 +147,44 @@ int main() {
         CHECK(d2.load(once), "round-trip: serialize output reloads");
         CHECK(d2.hideAiGenerated(), "round-trip: value survives");
         CHECK(d2.serialize() == once, "round-trip: serialize is idempotent");
+    }
+
+    // ---- v2.1 theme and verbose-timing keys -------------------------------
+    {
+        document d;
+        CHECK(d.load("{\"hide_ai_generated\":true,\"theme\":\"accent\",\"verbose_phase_timing\":true,\"future\":7}"),
+              "v2.1 keys: valid settings object parses");
+        CHECK(d.hideAiGenerated(), "v2.1 keys: existing hide-AI key is unchanged");
+        CHECK(d.themeName() == "accent", "v2.1 keys: theme reads back");
+        CHECK(d.verbosePhaseTiming(), "v2.1 keys: verbose timing reads back");
+        CHECK(!d.dirty(), "v2.1 keys: valid values load clean");
+        d.setTheme("light");
+        d.setVerbosePhaseTiming(false);
+        const std::string updated = d.serialize();
+        CHECK(updated.find("\"theme\":\"light\"") != std::string::npos,
+              "v2.1 keys: theme write-through value serializes");
+        CHECK(updated.find("\"verbose_phase_timing\":false") != std::string::npos,
+              "v2.1 keys: verbose timing write-through value serializes");
+        CHECK(updated.find("\"future\":7") != std::string::npos,
+              "v2.1 keys: unknown members remain preserved");
+        document reload;
+        CHECK(reload.load(updated), "v2.1 keys: updated document reloads");
+        CHECK(reload.themeName() == "light", "v2.1 keys: theme persists across reload");
+        CHECK(!reload.verbosePhaseTiming(), "v2.1 keys: verbose timing persists across reload");
+    }
+    {
+        document d;
+        CHECK(d.load("{\"theme\":\"sepia\",\"verbose_phase_timing\":\"yes\"}"),
+              "v2.1 invalid keys: valid JSON object parses");
+        CHECK(d.themeName() == "dark", "v2.1 invalid keys: unknown theme normalizes to dark");
+        CHECK(!d.verbosePhaseTiming(), "v2.1 invalid keys: non-bool timing normalizes to false");
+        CHECK(d.dirty(), "v2.1 invalid keys: invalid pinned values owe a normalization commit");
+        CHECK(d.serialize().find("\"theme\":\"dark\"") != std::string::npos,
+              "v2.1 invalid keys: theme bytes normalize immediately");
+        CHECK(d.serialize().find("\"verbose_phase_timing\":false") != std::string::npos,
+              "v2.1 invalid keys: timing bytes normalize immediately");
+        d.setTheme("not-a-theme");
+        CHECK(d.themeName() == "dark", "v2.1 invalid setter: rejects unknown theme values");
     }
 
     // ---- unknown keys survive the round-trip (G0 section 1.3) -------------
@@ -170,8 +210,8 @@ int main() {
             CHECK(!d.hideAiGenerated(), "corrupt (%s): value reads the default (off)", bad[i]);
             CHECK(!d.englishOnly(), "corrupt (%s): english reads the default (off)", bad[i]);
             CHECK(!d.dirty(), "corrupt (%s): failed load resets dirty", bad[i]);
-            CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":false}",
-                  "corrupt (%s): document falls back to a valid default (got %s)",
+            CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":false,\"theme\":\"dark\",\"verbose_phase_timing\":false}",
+                  "corrupt (%s): document falls back to pinned defaults (got %s)",
                   bad[i], d.serialize().c_str());
         }
     }
@@ -211,8 +251,8 @@ int main() {
         d.setEnglishOnly(true);
         CHECK(d.englishOnly(), "english: changed value reads back");
         CHECK(d.dirty(), "english: changed value marks dirty");
-        CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":true}",
-              "english: serializes alongside the other pinned key (got %s)",
+        CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":true,\"theme\":\"dark\",\"verbose_phase_timing\":false}",
+              "english: serializes alongside the other pinned keys (got %s)",
               d.serialize().c_str());
         // key independence: the english write never touches hide_ai_generated
         CHECK(!d.hideAiGenerated(), "english: hide-AI key untouched by the english write");

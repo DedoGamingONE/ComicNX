@@ -5,7 +5,8 @@
 // The settings item is the v2.0.0 settings payload (G0 design doc section
 // 1.3): a simple KV object with a pinned key set, default off:
 //
-//   { "hide_ai_generated": false, "english_only": false }
+//   { "hide_ai_generated": false, "english_only": false, "theme": "dark",
+//     "verbose_phase_timing": false }
 //
 // It is the SINGLE item of the shared settings.json envelope (section 1.2:
 // {"schema":1,"items":[...]}, owned end to end by the G1 persist layer);
@@ -30,13 +31,15 @@
 
 namespace appsettings {
 
-    // the pinned key set (G0 section 1.3)
+    // the pinned key set (G0 section 1.3 + v2.1.0 section 2.1)
     inline const char kHideAiGeneratedKey[] = "hide_ai_generated";
     inline const char kEnglishOnlyKey[] = "english_only";
+    inline const char kThemeKey[] = "theme";
+    inline const char kVerbosePhaseTimingKey[] = "verbose_phase_timing";
 
     class document {
         public:
-            // the default document: every pinned key at its default (off)
+            // the default document: boolean settings off and theme dark
             document();
 
             // Parses `bytes` as a JSON object and adopts it (unknown keys
@@ -66,6 +69,13 @@ namespace appsettings {
             // v2.1.0: the global English-only browse setting (default off).
             bool englishOnly() const;
             void setEnglishOnly(bool value);
+            // v2.1.0 pinned settings. Invalid stored values normalize to
+            // dark/false during load and mark the document dirty. The theme
+            // string is deliberately independent of the device color type.
+            std::string themeName() const;
+            bool setTheme(const std::string &value);
+            bool verbosePhaseTiming() const;
+            void setVerbosePhaseTiming(bool value);
             bool dirty() const { return _dirty; }
 
         private:

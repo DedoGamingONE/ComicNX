@@ -164,6 +164,16 @@ namespace web {
             return path;
         return "";
     }
+    bool hasAllCachedPages(const model::comic &comic) {
+        if(comic.pages <= 0 || comic.id.empty())
+            return false;
+        const std::string dir = comicCacheDir(comic);
+        for(int page = 1; page <= comic.pages; ++page) {
+            if(site::eh::findCachedPath(dir, std::to_string(page), fs::fileExists).empty())
+                return false;
+        }
+        return true;
+    }
     // LEGACY (pre-D1 synchronous cover resolve+download, old blocking path).
     std::string getCoverPath(model::comic comic) {
         if(comic.coverPath.empty())

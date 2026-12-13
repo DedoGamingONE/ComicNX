@@ -47,6 +47,7 @@ namespace pu::ui::elm
             void SetScrollbarColor(Color Color);
             void SetCallback(std::function<void()> Callback);
             void SetOnSelectionChanged(std::function<void()> Callback);
+            void SetCrossSiteRows(bool enabled);
             void AddItem(model::comic *);
             void ClearItems();
             void SetCooldownEnabled(bool Cooldown);
@@ -82,6 +83,7 @@ namespace pu::ui::elm
             Color clr;
             Color fcs;
             bool icdown;
+            bool crossSiteRows;
             int basestatus;
             std::chrono::time_point<std::chrono::steady_clock> basetime;
             std::function<void()> onclick;
@@ -94,5 +96,6 @@ namespace pu::ui::elm
             std::vector<sdl2::Texture> loadedicons;
             std::vector<sdl2::Texture> loadedrichnames;
             std::vector<sdl2::Texture> loadedrichicons;
+            std::vector<std::vector<sdl2::Texture>> loadedbadges;
     };
 }

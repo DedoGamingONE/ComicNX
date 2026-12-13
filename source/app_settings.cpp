@@ -19,6 +19,8 @@ namespace appsettings {
         _doc->SetObject();
         _doc->AddMember(StringRef(kHideAiGeneratedKey), false, _doc->GetAllocator());
         _doc->AddMember(StringRef(kEnglishOnlyKey), false, _doc->GetAllocator());
+        _doc->AddMember(StringRef(kThemeKey), Value("dark", _doc->GetAllocator()), _doc->GetAllocator());
+        _doc->AddMember(StringRef(kVerbosePhaseTimingKey), false, _doc->GetAllocator());
         _storage.clear();
         _dirty = false;
     }
@@ -32,6 +34,23 @@ namespace appsettings {
             return false;
         }
         _dirty = false;
+        auto theme = _doc->FindMember(StringRef(kThemeKey));
+        if(theme != _doc->MemberEnd()) {
+            bool validTheme = false;
+            if(theme->value.IsString()) {
+                const std::string value(theme->value.GetString(), theme->value.GetStringLength());
+                validTheme = value == "dark" || value == "light" || value == "accent";
+            }
+            if(!validTheme) {
+                theme->value.SetString("dark", _doc->GetAllocator());
+                _dirty = true;
+            }
+        }
+        auto verbose = _doc->FindMember(StringRef(kVerbosePhaseTimingKey));
+        if(verbose != _doc->MemberEnd() && !verbose->value.IsBool()) {
+            verbose->value.SetBool(false);
+            _dirty = true;
+        }
         return true;
     }
 
@@ -83,6 +102,51 @@ namespace appsettings {
             _doc->AddMember(StringRef(kEnglishOnlyKey), value, _doc->GetAllocator());
         }
         if(!hadBool || cur != value)
+            _dirty = true;
+    }
+
+    std::string document::themeName() const {
+        auto it = _doc->FindMember(StringRef(kThemeKey));
+        if(it == _doc->MemberEnd() || !it->value.IsString())
+            return "dark";
+        std::string value(it->value.GetString(), it->value.GetStringLength());
+        if(value == "dark" || value == "light" || value == "accent")
+            return value;
+        return "dark";
+    }
+
+    bool document::setTheme(const std::string &value) {
+        if(value != "dark" && value != "light" && value != "accent")
+            return false;
+        auto it = _doc->FindMember(StringRef(kThemeKey));
+        const bool hadValidString = it != _doc->MemberEnd() && it->value.IsString();
+        const std::string current = themeName();
+        if(it == _doc->MemberEnd()) {
+            Value stored;
+            stored.SetString(value.c_str(), static_cast<SizeType>(value.size()), _doc->GetAllocator());
+            _doc->AddMember(StringRef(kThemeKey), stored, _doc->GetAllocator());
+        } else {
+            it->value.SetString(value.c_str(), static_cast<SizeType>(value.size()), _doc->GetAllocator());
+        }
+        if(!hadValidString || current != value)
+            _dirty = true;
+        return true;
+    }
+
+    bool document::verbosePhaseTiming() const {
+        auto it = _doc->FindMember(StringRef(kVerbosePhaseTimingKey));
+        return it != _doc->MemberEnd() && it->value.IsBool() && it->value.GetBool();
+    }
+
+    void document::setVerbosePhaseTiming(bool value) {
+        auto it = _doc->FindMember(StringRef(kVerbosePhaseTimingKey));
+        const bool hadBool = it != _doc->MemberEnd() && it->value.IsBool();
+        const bool current = verbosePhaseTiming();
+        if(it == _doc->MemberEnd())
+            _doc->AddMember(StringRef(kVerbosePhaseTimingKey), value, _doc->GetAllocator());
+        else
+            it->value.SetBool(value);
+        if(!hadBool || current != value)
             _dirty = true;
     }
 }

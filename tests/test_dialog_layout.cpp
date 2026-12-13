@@ -78,8 +78,8 @@
 // the pass never changes the row count, reserve = 0 reproduces the
 // pre-rework geometry, and a dialog that already fits is left untouched.
 //
-// v2.1.0 extension (card t_283e6efc): the english-only browse toggle adds
-// an 11th entry ("english-toggle", placed right after "hide-ai-toggle").
+// v2.1.0 extensions (cards t_283e6efc and t_04f2fe77): the English-only
+// toggle and theme option bring the menu to 12 entries.
 // Under the conservative bounds the merged row wraps to FIVE contained
 // lines and the G4 height pass keeps the taller modal clear of the hint
 // bar (bottom 673 <= 676, options-fit flag honest); the pins below track
@@ -248,8 +248,8 @@ static std::vector<DialogSpec> real_dialogs() {
     std::vector<DialogSpec> v;
 
     DialogSpec category; // MainLayout.cpp showOptions (G2, t_cc2c8dc8):
-                         // 11 entries after the G4 hide-ai-toggle, G5
-                         // downloads and v2.1.0 english-toggle (t_283e6efc)
+                         // 12 entries after the G4 hide-ai-toggle, G5
+                         // downloads, v2.1.0 english-toggle and theme option
                          // merged in, NO cancel option
                          // (use_last_opt_as_cancel = false - the wiring
                          // fix that makes the last entry selectable
@@ -259,10 +259,10 @@ static std::vector<DialogSpec> real_dialogs() {
                          // hint bar. "popular-toggle" stays the widest
                          // real option (english-toggle ties its width;
                          // the strict-greater scan keeps the first).
-    category.name = "Category (MainLayout.cpp showOptions)";
-    category.title = "Category";
-    category.content = "what category do you want to see?";
-    category.options = {"all", "search", "popular-toggle", "hide-ai-toggle", "english-toggle", "tag-search", "site", "downloads", "history", "save-search", "saved-searches"};
+    category.name = "Options (MainLayout.cpp showOptions)";
+    category.title = "Options";
+    category.content = "choose an option.";
+    category.options = {"all", "search", "popular-toggle", "hide-ai-toggle", "english-toggle", "tag-search", "theme", "site", "downloads", "history", "save-search", "saved-searches"};
     category.content_gap = 140;
     v.push_back(category);
 
