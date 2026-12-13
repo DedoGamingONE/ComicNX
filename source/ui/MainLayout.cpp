@@ -6,6 +6,7 @@
 #include "net_queue.hpp"
 #include "text_fit.hpp"
 #include "settings_store.hpp"
+#include "image_slot.hpp"
 
 #include <time.h>
 
@@ -161,7 +162,12 @@ namespace ui {
         PRINTF("INFO: loading page %d from %s (async)...\n", this->page, site::siteName(site::activeId()));
         this->state = ListState::LOADING;
         this->comics.clear();
-        this->comicMenu->ClearItems();
+        // Card t_036c9bb4: the stale-frame guard - a listing load start
+        // BLANKs the grid's icon slots (the pinned image_slot decision);
+        // in-flight and failed rows render through the D1 null-icon guard,
+        // which stays intact.
+        if(imageslot::decide(imageslot::Screen::LISTING, imageslot::Event::LOAD_START_NEW) == imageslot::SlotOp::BLANK)
+            this->comicMenu->ClearItems();
         // maxPage <= 0 renders "(page: N)" without the total (loading state)
         this->setHeaderText(searchpath::listingHeader(mode, searchString, searchTag, popular, page, 0) + "  loading...");
         this->listingSeq = netq::enqueueListing(site::activeId(), req);

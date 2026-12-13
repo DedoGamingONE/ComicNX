@@ -2,6 +2,7 @@
 #include "MainApplication.hpp"
 #include "HintBar.hpp"
 #include "net_queue.hpp"
+#include "image_slot.hpp"
 
 extern model::theme theme;
 namespace ui {
@@ -41,14 +42,22 @@ namespace ui {
     }
     void ImageLayout::loadComic() {
         this->position = 1;
+        this->blankPageSlot();
         this->requestPage();
     }
     void ImageLayout::loadComicEnd() {
         this->position = comic.pages;
+        this->blankPageSlot();
         this->requestPage();
     }
     // D1: netq completion entry (MainApplication::pumpNet, once per frame).
-    // The previously displayed page stays up until the new one lands.
+    // Card t_036c9bb4: the pinned image_slot decision applies the image
+    // ONLY on a successful, seq-matched result (APPLY); a failure
+    // HOLD_BLANKs the slot and the RC-2 retry hint below covers it. The
+    // "previously displayed page stays up" window now only exists for page
+    // turns inside the SAME gallery: a new comic open blanks the slot up
+    // front (blankPageSlot), so a stale frame from a previously viewed
+    // gallery is never visible.
     void ImageLayout::onNetResult(const netq::Result &res) {
         if(res.kind != netq::JobKind::IMG_RESOLVE)
             return;
@@ -88,6 +97,19 @@ namespace ui {
             this->image->SetHeight(aHSpace);
         }
 
+    }
+    // Card t_036c9bb4: the stale-frame guard. Opening the reader for a
+    // (possibly different) gallery starts a new-target load: the pinned
+    // decision (image_slot) BLANKs the page slot BEFORE the page job is
+    // enqueued, so the previously viewed image is never visible while the
+    // new page resolves. The blank is a null texture handle - Image's own
+    // null guard draws nothing (the same null-slot pattern the D1
+    // null-icon guard uses for listing rows). Page turns are untouched:
+    // the pinned decision KEEPs the current page for sequential loads
+    // inside the same gallery.
+    void ImageLayout::blankPageSlot() {
+        if(imageslot::decide(imageslot::Screen::READER, imageslot::Event::LOAD_START_NEW) == imageslot::SlotOp::BLANK)
+            this->image->SetImage(nullptr);
     }
     void ImageLayout::next(){
         if(this->position < comic.pages){
