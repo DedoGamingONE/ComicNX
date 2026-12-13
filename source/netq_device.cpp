@@ -77,6 +77,9 @@ namespace netq_device {
             // detects the end-of-gallery case. The resolution chain ran on
             // THIS thread inside downloadPage, so its state is current.
             res.learnedPages = site::adapterFor(job.site)->learnedPageCount(c);
+            // G5-rework (t_78b5136b): explicit end-of-gallery proof from
+            // the parse-proven grid clamp (never set for a bare failure).
+            res.endOfGallery = oc.endOfGallery;
             break;
         }
         }

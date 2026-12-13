@@ -18,7 +18,11 @@
 //     skipping, orphan-outstanding accounting;
 //   * failure handling: retry-once then pause with the recorded note,
 //     resume/pause user actions, learned-page-count application,
-//     end-of-gallery detection for pages == 0 items;
+//     end-of-gallery detection for pages == 0 items; + the t_78b5136b
+//     proof gate: transport/HTTP failures are NOT end-of-gallery proof
+//     (retry-once-then-pause, never settle a learned bound); only an
+//     outcome carrying the adapter's explicit parsed-grid clamp proof,
+//     at a page beyond every learned count, settles an unknown total;
 //   * resume/replay: a manifest reloaded "across a launch" (through the
 //     shared envelope) plans only the cache misses of the first active
 //     item, single-flight, and moves on only when that item is complete.
@@ -533,11 +537,14 @@ static void testSchedulerOutcomes() {
     aIt = downloads::findItem(sched.items(), "nhentai", "A");
     CHECK(aIt != nullptr && aIt->pages == 9, "pages must become 9, got %d", aIt == nullptr ? -1 : aIt->pages);
 
-    // end-of-gallery proof (rework card t_5641a061 gap 1): a pages == 0
-    // item whose failed page is BEYOND the learned bound, with no higher
-    // count learned, settles pages := the bound (active + complete). A
-    // double failure within the bound is a real failure: pause, never a
-    // proof.
+    // end-of-gallery proof (rework cards t_5641a061 gap 1 + t_78b5136b):
+    // a pages == 0 item settles ONLY when the outcome carries the adapter's
+    // explicit clamp proof: the failed page is BEYOND the learned bound,
+    // with no higher count learned, so pages := the bound (active +
+    // complete). A double failure WITHIN the bound is a real failure:
+    // pause, never a proof - even when the outcome carries proof state
+    // from an earlier clamp, because the failed page sits inside the
+    // proven territory (a within-bound failure must pause, guard test).
     downloads::Item u = makeItem("e-hentai", "U", 0, 50);
     u.token = "tokU";
     sched.setItems(std::vector<downloads::Item>{u});
@@ -548,15 +555,16 @@ static void testSchedulerOutcomes() {
     CHECK(!sched.onOutcome("e-hentai", "U", 1, ok1), "a learned bound must not touch the manifest");
     cache.markCached(u, 1); // page 1 succeeded earlier in the run
     CHECK(sched.lowerBound("e-hentai", "U") == 1, "bound must be 1");
-    // page 2 fails twice beyond the bound of 1: no higher count learned,
-    // so the bound IS the proven count
+    // page 2 fails twice beyond the bound of 1, carrying the parse-proven
+    // clamp: no higher count learned, so the bound IS the proven count
     downloads::Scheduler::Outcome f1;
     f1.ok = false;
     f1.transportOk = true;
     f1.httpStatus = 404;
-    CHECK(!sched.onOutcome("e-hentai", "U", 2, f1), "first beyond-end failure must not change the manifest");
+    f1.endOfGallery = true; // explicit proof from the parsed grid chain
+    CHECK(!sched.onOutcome("e-hentai", "U", 2, f1), "first beyond-end proof failure must not change the manifest");
     downloads::Scheduler::Outcome f2 = f1;
-    CHECK(sched.onOutcome("e-hentai", "U", 2, f2), "beyond-end second failure must settle the manifest");
+    CHECK(sched.onOutcome("e-hentai", "U", 2, f2), "beyond-end second proof failure must settle the manifest");
     downloads::Item *uIt = downloads::findItem(sched.items(), "e-hentai", "U");
     CHECK(uIt != nullptr && uIt->pages == 1, "end-of-gallery must settle pages := the bound 1, got %d", uIt == nullptr ? -1 : uIt->pages);
     CHECK(uIt != nullptr && uIt->state == "active" && uIt->note.empty(),
@@ -603,7 +611,107 @@ static void testSchedulerOutcomes() {
 }
 
 // ---------------------------------------------------------------------------
-// 5b. Unknown 40-page gallery: continuation past the high-water mark and
+// 5b. Generic failures are NOT end-of-gallery proof (rework card t_78b5136b):
+// a transport/HTTP failure beyond the learned bound must follow the
+// retry-once-then-pause-with-note path - it must NEVER convert the learned
+// lower bound (or a higher count observed during the failed request) into a
+// final total. Only the parsed grid-chain clamp proof settles an unknown
+// total (see the U case in testSchedulerOutcomes and the full settle flow in
+// testUnknown40PageGallery).
+// ---------------------------------------------------------------------------
+static void testFailuresAreNotEndProof() {
+    downloads::Scheduler::Outstanding none;
+
+    // transport failure beyond the bound: retry once, then PAUSE at 20
+    {
+        downloads::Scheduler sched;
+        FakeCache cache;
+        downloads::Item a = makeItem("e-hentai", "T", 0, 70);
+        sched.setItems(std::vector<downloads::Item>{a});
+        downloads::Scheduler::Outcome ok1;
+        ok1.ok = true;
+        ok1.learnedPages = 20; // grid batch 1 taught the bound of 20
+        CHECK(!sched.onOutcome("e-hentai", "T", 1, ok1), "learning the bound must not touch the manifest");
+        cache.markCached(a, 1);
+        CHECK(sched.lowerBound("e-hentai", "T") == 20, "bound must be 20");
+        downloads::Scheduler::Outcome tf;
+        tf.ok = false;
+        tf.transportOk = false;
+        tf.transportError = "Operation timedout";
+        CHECK(!sched.onOutcome("e-hentai", "T", 21, tf), "first transport failure beyond the bound must not settle");
+        CHECK(sched.onOutcome("e-hentai", "T", 21, tf), "second transport failure must change the manifest (pause)");
+        downloads::Item *tIt = downloads::findItem(sched.items(), "e-hentai", "T");
+        CHECK(tIt != nullptr && tIt->pages == 0, "a transport failure beyond bound 20 must NOT settle at 20, got %d",
+              tIt == nullptr ? -1 : tIt->pages);
+        CHECK(tIt != nullptr && tIt->state == "paused", "the no-proof transport failure must pause the item");
+        CHECK(tIt != nullptr && tIt->note == "network error - connection stalled or lost: Operation timedout",
+              "the pause must carry the transport note: %s", tIt == nullptr ? "" : tIt->note.c_str());
+    }
+
+    // HTTP failure (429) beyond the bound: same retry-once-then-pause path
+    {
+        downloads::Scheduler sched;
+        FakeCache cache;
+        downloads::Item a = makeItem("e-hentai", "R", 0, 71);
+        sched.setItems(std::vector<downloads::Item>{a});
+        downloads::Scheduler::Outcome ok1;
+        ok1.ok = true;
+        ok1.learnedPages = 20;
+        CHECK(!sched.onOutcome("e-hentai", "R", 1, ok1), "learning the bound must not touch the manifest");
+        cache.markCached(a, 1);
+        downloads::Scheduler::Outcome f429;
+        f429.ok = false;
+        f429.transportOk = true;
+        f429.httpStatus = 429;
+        CHECK(!sched.onOutcome("e-hentai", "R", 21, f429), "first 429 beyond the bound must not settle");
+        CHECK(sched.onOutcome("e-hentai", "R", 21, f429), "second 429 must change the manifest (pause)");
+        downloads::Item *rIt = downloads::findItem(sched.items(), "e-hentai", "R");
+        CHECK(rIt != nullptr && rIt->pages == 0, "a 429 beyond bound 20 must NOT settle at 20, got %d",
+              rIt == nullptr ? -1 : rIt->pages);
+        CHECK(rIt != nullptr && rIt->state == "paused", "the no-proof HTTP failure must pause the item");
+        CHECK(rIt != nullptr && rIt->note == "rate-limited (HTTP 429) - retry later",
+              "the pause must carry the HTTP note: %s", rIt == nullptr ? "" : rIt->note.c_str());
+    }
+
+    // failure beyond the OLD bound while a HIGHER count was observed during
+    // the failed request: settles at neither 20 nor 40 - pause without
+    // converting any bound into a final total
+    {
+        downloads::Scheduler sched;
+        FakeCache cache;
+        downloads::Item a = makeItem("e-hentai", "H", 0, 72);
+        sched.setItems(std::vector<downloads::Item>{a});
+        downloads::Scheduler::Outcome ok1;
+        ok1.ok = true;
+        ok1.learnedPages = 20; // bound 20 learned cleanly
+        CHECK(!sched.onOutcome("e-hentai", "H", 1, ok1), "learning the bound must not touch the manifest");
+        cache.markCached(a, 1);
+        CHECK(sched.lowerBound("e-hentai", "H") == 20, "bound must be 20");
+        downloads::Scheduler::Outcome tf;
+        tf.ok = false;
+        tf.transportOk = false;
+        tf.transportError = "Transfer closed with outstanding read data";
+        tf.learnedPages = 40; // the failed request's resolve saw a higher count
+        CHECK(!sched.onOutcome("e-hentai", "H", 21, tf), "first failure observing 40 must not settle");
+        CHECK(sched.onOutcome("e-hentai", "H", 21, tf), "second failure observing 40 must change the manifest (pause)");
+        downloads::Item *hIt = downloads::findItem(sched.items(), "e-hentai", "H");
+        CHECK(hIt != nullptr && hIt->pages == 0, "a failure observing a higher count must NOT settle at 40 (or 20), got %d",
+              hIt == nullptr ? -1 : hIt->pages);
+        CHECK(hIt != nullptr && hIt->state == "paused", "the higher-count failure must pause the item");
+        CHECK(hIt != nullptr && hIt->note == "network error - connection stalled or lost: Transfer closed with outstanding read data",
+              "the pause must carry the transport note: %s", hIt == nullptr ? "" : hIt->note.c_str());
+        // a resumed run keeps working: the bound still plans its batch (the
+        // 8-job window fills before the probe page is reached)
+        CHECK(sched.resumeItem("e-hentai", "H"), "resume must find H");
+        downloads::Scheduler::Plan plan = sched.plan(cache.probe(), downloads::MAX_PENDING_DOWNLOAD_JOBS, none);
+        CHECK(plan.id == "H" && !plan.pages.empty() && plan.pages[0] == 2 &&
+              plan.pages.size() == downloads::MAX_PENDING_DOWNLOAD_JOBS,
+              "a resumed no-proof failure must keep planning past the high-water mark");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 5c. Unknown 40-page gallery: continuation past the high-water mark and
 // completion ONLY after end-of-gallery is proven (rework card t_5641a061
 // gap 1 - the card's required regression test; the old truncation bug
 // stopped such an item at the first grid batch of 20)
@@ -667,12 +775,14 @@ static void testUnknown40PageGallery() {
           "must probe page 41 beyond the bound of 40, got %zu pages", plan.pages.size());
 
     // phase 3: page 41 does not exist - the double failure beyond the bound
-    // proves the end and settles the total at the proven count of 40
+    // carries the grid chain's explicit end-of-gallery proof (rework card
+    // t_78b5136b) and settles the total at the proven count of 40
     downloads::Scheduler::Outcome f;
     f.ok = false;
     f.transportOk = true;
     f.httpStatus = 404;
     f.learnedPages = 40; // the chain's high-water mark at the proof moment
+    f.endOfGallery = true; // genuine parsed-clamp proof beyond page 40
     CHECK(!sched.onOutcome("e-hentai", "G", 41, f),
           "first beyond-end failure must not change the manifest");
     CHECK(sched.onOutcome("e-hentai", "G", 41, f),
@@ -691,7 +801,7 @@ static void testUnknown40PageGallery() {
 }
 
 // ---------------------------------------------------------------------------
-// 5c. Open-path decision (rework card t_5641a061 gap 2): a COMPLETED
+// 5d. Open-path decision (rework card t_5641a061 gap 2): a COMPLETED
 // gallery (known total, every page on disk) opens cache-only - zero
 // network requests; anything else may use the network
 // ---------------------------------------------------------------------------
@@ -792,6 +902,7 @@ int main() {
     testCacheProbing();
     testSchedulerPlan();
     testSchedulerOutcomes();
+    testFailuresAreNotEndProof();
     testUnknown40PageGallery();
     testOpenModeFor();
     testResumeReplay();

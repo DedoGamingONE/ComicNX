@@ -378,14 +378,16 @@ namespace downloads {
         // second failure of one page ends the run for this item
         int lb = lowerBound(site, id);
         int proven = outcome.learnedPages > lb ? outcome.learnedPages : lb;
-        if(it->pages == 0 && page > lb && proven > 0) {
-            // END-OF-GALLERY proof (rework card t_5641a061 gap 1): the
-            // failed page is beyond the learned bound and no higher count
-            // was learned, so the resolve chain proved the gallery ends at
-            // the bound. Every page up to it already succeeded (single-
-            // flight, in order), so pages := proven leaves the item
-            // complete and active - the total becomes KNOWN for the first
-            // time (this is the only settle path for unknown-total items).
+        if(it->pages == 0 && outcome.endOfGallery && proven > 0 && page > proven) {
+            // END-OF-GALLERY PROOF (rework cards t_5641a061 gap 1 +
+            // t_78b5136b): the outcome carries the adapter's explicit clamp
+            // proof from a successfully parsed grid-chain response, the
+            // requested page is beyond every learned count, and no higher
+            // count was learned, so the gallery truly ends at the proven
+            // count. Every page up to it already succeeded (single-flight,
+            // in order), so pages := proven leaves the item complete and
+            // active - the total becomes KNOWN for the first time (this is
+            // the only settle path for unknown-total items).
             it->pages = proven;
             it->note.clear();
             clearFailures(site, id);
@@ -394,7 +396,13 @@ namespace downloads {
         }
         it->state = "paused";
         it->note = failureNote(outcome.transportOk, outcome.httpStatus, outcome.transportError);
-        if(outcome.learnedPages > it->pages)
+        // G5-rework (t_78b5136b): the higher-learned-count correction applies
+        // to KNOWN-total items only. For an unknown total (pages == 0) a
+        // generic failure - one without clamp proof, or one at a page that
+        // is not beyond every learned count - must NOT convert the learned
+        // lower bound into a final total: the total stays unknown and the
+        // item waits paused until the user resumes it.
+        if(it->pages > 0 && outcome.learnedPages > it->pages)
             it->pages = outcome.learnedPages;
         return true;
     }

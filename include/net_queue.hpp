@@ -86,6 +86,12 @@ namespace netq {
         // pages == 0 (spec section 4: the count is learned from the first
         // resolve pass).
         int learnedPages = 0;
+        // G5-rework (t_78b5136b): DL_PAGE only - the adapter carries
+        // explicit END-OF-GALLERY proof (a parsed grid-chain page proved
+        // the clamp). Carried verbatim from web::pageDownload so the
+        // scheduler can settle an unknown total ONLY on real proof;
+        // transport/HTTP/parse failures leave this false.
+        bool endOfGallery = false;
     };
 
     // Runs ONLY on the worker thread. The device executor performs the real

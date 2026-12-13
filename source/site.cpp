@@ -292,12 +292,30 @@ class EhAdapter : public HttpAdapterBase {
             return 0;
         }
 
+        // G5-rework (t_78b5136b): true once a successfully fetched AND
+        // parsed grid-chain page for this gid proved the gallery end (the
+        // fetch carried tokens but did not advance the high-water mark, so
+        // the chain clamped at `known`). Only real clamps land in
+        // _endProven; transport, HTTP and parse failures never write it.
+        bool endOfGalleryProven(model::comic& comic) override {
+            long long gid = 0;
+            if (!parseGid(comic.id, &gid))
+                return false;
+            return _endProven.count(gid) != 0;
+        }
+
     private:
         // query -> (pageNo -> `next=` cursor that page emitted)
         std::map<std::string, std::map<int, std::string>> _cursors;
         // gid -> per-page show tokens (index page-1), plus highest page covered
         std::map<long long, std::vector<std::string>> _pageTokens;
         std::map<long long, int> _tokenMaxPage;
+        // G5-rework (t_78b5136b): gid -> set ONLY when a parsed grid-chain
+        // response proved the chain clamped at the gallery end (explicit
+        // end-of-gallery evidence; the value is the proven page count).
+        // Fetch/HTTP/parse failures never write here, so a transient error
+        // can never masquerade as the end of the gallery.
+        std::map<long long, int> _endProven;
 
         // lazily collect per-page show tokens from the gallery grid pages
         // (/lofi/g/{gid}/{token}/[k], 20 tokens each). Grid pages clamp at the
@@ -314,11 +332,20 @@ class EhAdapter : public HttpAdapterBase {
                                    std::to_string(gid) + "/" + gtoken + "/";
                 std::string gurl = (k > 1) ? (base + std::to_string(k)) : base;
                 std::string html;
+                // G5-rework (t_78b5136b): failures and proof are DISTINCT.
+                // A transport/HTTP failure breaks WITHOUT recording proof;
+                // so does a parse failure (a 200 body that yields no
+                // tokens). Only a valid grid page that carried tokens but
+                // did not advance the high-water mark proves the clamp.
                 if (!httpGet(gurl, html)) break;
                 std::vector<std::string> toks;
                 int maxSeen = 0;
                 eh::parseGalleryPageTokens(html, gid, toks, &maxSeen);
-                if (toks.empty() || maxSeen <= known) break; // clamped at gallery end
+                if (toks.empty()) break; // parse failure: NOT end proof
+                if (maxSeen <= known) {  // valid chain response clamped: PROOF
+                    _endProven[gid] = known;
+                    break; // clamped at gallery end
+                }
                 tokens.insert(tokens.end(), toks.begin(), toks.end());
                 known = maxSeen;
                 _tokenMaxPage[gid] = maxSeen;

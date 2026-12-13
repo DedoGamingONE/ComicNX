@@ -47,6 +47,12 @@ namespace web {
         bool transportOk = true;     // false = curl-level failure
         long httpStatus = 0;         // HTTP response code (0 = none)
         std::string transportError;  // curl-level failure text (empty = none)
+        // G5-rework (t_78b5136b): the adapter holds explicit END-OF-GALLERY
+        // proof for this comic (a parsed grid-chain page proved the clamp).
+        // Only ever set alongside a resolve failure; a transport/HTTP/parse
+        // failure keeps it false so the scheduler retries instead of
+        // settling an unknown total on a failure that is not proof.
+        bool endOfGallery = false;
     };
     // The download manager's per-page job: cache-first resolve + STREAMING
     // download into <page>.part (the swurl file sink - bounded chunk buffer

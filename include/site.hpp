@@ -56,6 +56,18 @@ namespace site {
         // items added with pages == 0 (spec section 4: the count is learned
         // from the first resolve pass). Runs on the netq worker thread.
         virtual int learnedPageCount(model::comic& comic) { (void)comic; return 0; }
+        // G5-rework (t_78b5136b): explicit END-OF-GALLERY proof. True only
+        // once a successfully fetched AND parsed grid-chain response for
+        // this gallery showed the chain CLAMPED (it carried tokens but no
+        // page beyond the known high-water mark). Transport failures, HTTP
+        // failures and parse failures must NEVER report proof - they are
+        // retryable failures, not the end of the gallery. The download
+        // scheduler settles an unknown total ONLY on this flag (carried
+        // through web::pageDownload / netq::Result / Scheduler::Outcome),
+        // never on a bare failed fetch beyond the learned bound. Adapters
+        // without a learning chain keep the default false. Runs on the
+        // netq worker thread.
+        virtual bool endOfGalleryProven(model::comic& comic) { (void)comic; return false; }
     };
 
     // stable adapter instances; adapterFor never returns null (falls back to e-hentai)

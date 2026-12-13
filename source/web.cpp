@@ -250,10 +250,13 @@ namespace web {
             // Resolve failed: no image request was issued, so there is no
             // transport outcome to report - transportOk stays true and
             // httpStatus stays 0 (the pure module formats that as its
-            // server-error note; the e-hentai end-of-gallery case is
-            // detected by the scheduler from learnedPages, not here).
-            PRINTF("ERROR: %s: downloadPage: could not resolve page %d URL for comic %s\n",
-                   adapter->name(), page, comic.id.c_str());
+            // server-error note). G5-rework (t_78b5136b): the adapter says
+            // whether THIS failure carries explicit end-of-gallery proof
+            // (a parsed grid-chain clamp) or is just a fetch/parse failure
+            // the scheduler must retry, not settle on.
+            out.endOfGallery = adapter->endOfGalleryProven(comic);
+            PRINTF("ERROR: %s: downloadPage: could not resolve page %d URL for comic %s (endProof %d)\n",
+                   adapter->name(), page, comic.id.c_str(), (int)out.endOfGallery);
             return out;
         }
         std::string ext = site::eh::extFromUrl(url);

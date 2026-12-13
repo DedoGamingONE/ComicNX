@@ -118,6 +118,9 @@ namespace {
             outcome.transportOk = res.transportError.empty();
             outcome.httpStatus = res.httpStatus;
             outcome.transportError = res.transportError;
+            // G5-rework (t_78b5136b): carry the adapter's explicit
+            // end-of-gallery proof through to the scheduler.
+            outcome.endOfGallery = res.endOfGallery;
             bool changed = g_sched.onOutcome(oIt->second.site, oIt->second.id,
                                              oIt->second.page, outcome);
             g_outBySeq.erase(oIt);

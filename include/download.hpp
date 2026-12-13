@@ -27,9 +27,11 @@
 //    e-hentai grid chain teaches a session-scoped LOWER bound (its
 //    high-water mark) that is never treated as a final total - planning
 //    continues past it (missing pages 1..bound batched + a probe page
-//    above the bound) until a failure beyond the bound proves
-//    end-of-gallery, the only way such an item's pages settles (it is
-//    then recorded as the proven count).
+//    above the bound) until a failure beyond the bound carries EXPLICIT
+//    END-OF-GALLERY PROOF from a successfully parsed grid-chain clamp
+//    (rework card t_78b5136b), the only way such an item's pages settle
+//    (it is then recorded as the proven count). A transport, HTTP or
+//    parse failure is NOT proof: it retries once, then pauses the item.
 
 #include <functional>
 #include <map>
@@ -172,6 +174,11 @@ namespace downloads {
             bool transportOk = true;  // false = curl-level failure
             long httpStatus = 0;      // HTTP response code (0 = no response)
             std::string transportError;
+            // G5-rework (t_78b5136b): explicit END-OF-GALLERY proof carried
+            // from the adapter (a successfully fetched AND parsed grid-chain
+            // response proved the clamp). Transport, HTTP and parse failures
+            // must leave this false - only proof settles an unknown total.
+            bool endOfGallery = false;
         };
         // Download jobs already enqueued but not reported back. At most one
         // item's worth exists at a time (single-flight), which is what the
@@ -212,11 +219,15 @@ namespace downloads {
         //    pages > 0 items applies learnedPages as the total when it is
         //    higher (an advisory count corrected mid-run);
         //  * failure: consumes the page's retry-once budget (two failures of
-        //    one page end the run for the item). A pages == 0 item whose
-        //    failed page is beyond the learned bound, with no higher count
-        //    learned, proves END-OF-GALLERY: pages := the proven count, the
-        //    item stays active and complete. Any other double failure pauses
-        //    the item with the failure note recorded.
+        //    one page end the run for the item). A pages == 0 item settles
+        //    ONLY on explicit END-OF-GALLERY PROOF (rework card t_78b5136b):
+        //    the outcome must carry the adapter's clamp proof, the failed
+        //    page must be beyond every learned count, and no higher count
+        //    may have been learned - then pages := the proven count and the
+        //    item stays active and complete. Any other double failure
+        //    (transport, HTTP, parse, resolve) pauses the item with the
+        //    failure note recorded: a generic failure NEVER converts a
+        //    learned lower bound into a final total.
         // Outcomes for items no longer in the manifest (removed mid-flight)
         // are ignored (false).
         bool onOutcome(const std::string &site, const std::string &id, int page, const Outcome &outcome);
