@@ -6,6 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Commit references are short SHAs from this repository's `master` history
 (github.com/DedoGamingONE/ComicNX).
 
+## [2.0.0] - 2026-12-12
+
+Library-history and offline-workflow release: merges the five approved G-wave
+branches into `master`: G1 fast-forward `61c10a0`, then G2 `1989faf`, G3
+`fc5c036`, G4 `04578a1` and G5 `c5c3fb6`. Tag `v2.0.0` is cut on the CHANGELOG
+commit that follows. Previous tag: `v1.3.3` (`350b3b6`). Adds persistent read
+history, saved searches, paced E-Hentai listing thumbnails, hide-AI-generated
+controls, and gallery downloads with a My Downloads offline view. The full
+combined host suite passed; this release has not been device-tested.
+
+### Added
+
+- **Persistent read history** (G1) - Record gallery opens in the shared
+  persistence layer and reopen them from a newest-first History view.
+- **Saved searches** (G2) - Save search and tag queries, including picked-tag
+  identity, and restore them from the Saved Searches view.
+- **E-Hentai listing thumbnails** (G3) - Fill listing thumbnails through the
+  existing paced cover-grid path and shared cache slots, with text-only
+  fallback when a thumbnail is unavailable.
+- **Hide AI-generated results** (G4) - Add a persistent user toggle. E-Hentai
+  uses its `-ai_generated` exclusion with a name-based backstop; nhentai uses
+  its pinned AI-generated tag as a client-side filter, which can shorten a
+  results page.
+- **Gallery downloads and My Downloads** (G5) - Queue and resume gallery
+  downloads, then open downloaded content from the local offline view.
+
+### Changed
+
+- **App version 1.3.3 -> 2.0.0** (release cut) - `APP_VERSION` remains the
+  single source of truth for the `.nacp`, User-Agent and parental-controls log.
+
 ## [1.3.3] - 2026-12-11
 
 Device-diagnostics survival release: merges F1 (`t_8ab9a1fa`,
