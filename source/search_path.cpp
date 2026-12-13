@@ -70,6 +70,16 @@ namespace searchpath {
         }
     }
 
+    std::string nhentaiThumbUrl(const std::string& path) {
+        size_t begin = 0;
+        while (begin < path.size() && path[begin] == '/') begin++;
+        if (begin == path.size()) return std::string();
+        std::string relative = path.substr(begin);
+        if (relative.compare(0, 10, "galleries/") != 0)
+            relative = "galleries/" + relative;
+        return FORMAT_THUMB + relative;
+    }
+
     // ----------------------------------------------------------------------
     // Input normalization
     // ----------------------------------------------------------------------

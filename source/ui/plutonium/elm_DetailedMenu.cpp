@@ -1,4 +1,5 @@
 #include "ui/plutonium/elm_DetailedMenu.hpp"
+#include "fs.hpp"
 #include "thumb_policy.hpp"
 
 extern model::theme theme;
@@ -560,7 +561,8 @@ namespace pu::ui::elm
             return; // not ours (stale job or another screen's)
         PendingThumb pt = it->second;
         this->pendingThumbs.erase(it);
-        if(!res.ok || res.path.empty())
+        if(!thumbpolicy::shouldApplyImageResult(true, true, res.ok,
+                                                !res.path.empty() && fs::imageCacheFilePresent(res.path)))
             return; // failed: the slot stays null until the next reload
         // The item must STILL be the same comic (pointer identity: a page
         // change replaces every itms entry) and inside the visible window.

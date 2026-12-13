@@ -174,16 +174,15 @@ class NhentaiAdapter : public HttpAdapterBase {
         bool thumbnailUrl(model::comic& comic, std::string& urlOut) override {
             // callers request the page-1 thumbnail (RichMenu / detail cover)
             if (!comic.thumbnailPath.empty()) {
-                // v2: list items carry a single CDN thumbnail path
-                // ("galleries/<media_id>/thumb.<ext>", sometimes double-
-                // extended like thumb.jpg.webp); use it verbatim (C11 rule).
-                urlOut = searchpath::FORMAT_THUMB + comic.thumbnailPath;
+                // v2 API paths already include "galleries/"; the shared
+                // builder prevents duplicating that segment in the CDN URL.
+                urlOut = searchpath::nhentaiThumbUrl(comic.thumbnailPath);
                 return true;
             }
             // legacy fallback: per-page thumbnail scheme (old API shape)
             if (comic.mediaId.empty() || comic.mediaFType.size() < 3)
                 return false;
-            urlOut = searchpath::FORMAT_THUMB + comic.mediaId + "/1t" + fs::getSuffix(comic.mediaFType[2]);
+            urlOut = searchpath::nhentaiThumbUrl(comic.mediaId + "/1t" + fs::getSuffix(comic.mediaFType[2]));
             return true;
         }
 

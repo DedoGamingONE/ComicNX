@@ -85,4 +85,17 @@ namespace thumbpolicy {
     // cache file exists (the render gate would not draw it anyway). Among
     // eligible rows the cache wins (cache-first, C8-fix rule).
     ListThumbDecision listThumbDecision(const model::comic& comic, bool cacheHit);
+
+    // True when the leading bytes identify a supported cache image: JPEG,
+    // PNG, GIF87a/GIF89a, or WebP. Rejects empty and HTML error bodies.
+    bool hasImageMagic(const std::string& bytes);
+
+    // A download is cacheable only after successful transport, HTTP 200, and
+    // a supported image signature in the response body.
+    bool imageResponseAccepted(bool transportOk, long httpStatus,
+                               const std::string& body);
+
+    // Shared guard for applying an asynchronous image to a UI slot.
+    bool shouldApplyImageResult(bool pending, bool sequenceMatches,
+                                bool resultOk, bool imageFileValid);
 }

@@ -232,6 +232,82 @@ int main(int argc, char** argv) {
     CHECK(thumbpolicy::listThumbDecision(nhBad, false) == thumbpolicy::ListThumbDecision::TEXT_ONLY,
           "nh ineligible must be TEXT_ONLY");
 
+    // ---- image signatures and async application order ---------------------
+    const std::string webp = std::string("RIFF", 4) + "0000" + "WEBP" + "VP8 ";
+    const std::string png("\x89PNG\r\n\x1a\n", 8);
+    const std::string jpg("\xff\xd8\xff", 3);
+    const std::string gif("GIF89a", 6);
+    CHECK(thumbpolicy::hasImageMagic(webp), "WEBP payload has image magic");
+    CHECK(thumbpolicy::hasImageMagic(png), "PNG payload has image magic");
+    CHECK(thumbpolicy::hasImageMagic(jpg), "JPEG payload has image magic");
+    CHECK(thumbpolicy::hasImageMagic(gif), "GIF payload has image magic");
+    CHECK(!thumbpolicy::hasImageMagic(""), "empty payload is not an image");
+    CHECK(!thumbpolicy::hasImageMagic("<html>404</html>"), "HTML error body is not an image");
+    CHECK(!thumbpolicy::imageResponseAccepted(false, 0, ""),
+          "transport failure cannot create an image cache file");
+    CHECK(!thumbpolicy::imageResponseAccepted(true, 404, "<html>404</html>"),
+          "HTTP error body cannot create an image cache file");
+    CHECK(!thumbpolicy::imageResponseAccepted(true, 200, "<html>challenge</html>"),
+          "HTTP 200 HTML challenge cannot create an image cache file");
+    CHECK(thumbpolicy::imageResponseAccepted(true, 200, webp),
+          "HTTP 200 image payload is cacheable");
+
+    // Reproduce the shipping order: listing policy enqueues a v2 thumbnail;
+    // a failed CDN response must leave the cache as a miss and reject its UI
+    // result, while a valid detail-cover response applies on the first open
+    // and becomes a synchronous cache hit on a later open.
+    model::page parsedNh = searchpath::parseGalleryListBody(readFile(dir + "/nh_search_yuri.json"));
+    CHECK(!parsedNh.comics.empty(), "application-order fixture has a listing row");
+    if (!parsedNh.comics.empty()) {
+        const model::comic& row = parsedNh.comics[0];
+        CHECK(thumbpolicy::listThumbDecision(row, false) == thumbpolicy::ListThumbDecision::FETCH,
+              "eligible cold nh row enqueues async thumbnail");
+        CHECK(searchpath::nhentaiThumbUrl(row.thumbnailPath) ==
+                  "https://t.nhentai.net/galleries/4390616/thumb.webp",
+              "async thumbnail uses the API path exactly once");
+
+        std::string thumbCachePayload;
+        bool failedDownloadAccepted = thumbpolicy::imageResponseAccepted(false, 0, "");
+        if (failedDownloadAccepted) thumbCachePayload = "";
+        CHECK(!thumbpolicy::shouldApplyImageResult(true, true, failedDownloadAccepted,
+                                                   thumbpolicy::hasImageMagic(thumbCachePayload)),
+              "failed thumbnail result is not applied");
+        CHECK(thumbpolicy::listThumbDecision(row, thumbpolicy::hasImageMagic(thumbCachePayload)) ==
+                  thumbpolicy::ListThumbDecision::FETCH,
+              "failed download leaves row eligible for a retry, not a poisoned cache hit");
+        bool thumbDownloadAccepted = thumbpolicy::imageResponseAccepted(true, 200, webp);
+        if (thumbDownloadAccepted) thumbCachePayload = webp;
+        CHECK(thumbpolicy::shouldApplyImageResult(true, true, thumbDownloadAccepted,
+                                                  thumbpolicy::hasImageMagic(thumbCachePayload)),
+              "valid async thumbnail result applies to its pending row");
+        CHECK(thumbpolicy::listThumbDecision(row, thumbpolicy::hasImageMagic(thumbCachePayload)) ==
+                  thumbpolicy::ListThumbDecision::SHOW_CACHED,
+              "valid thumbnail cache is a hit after application");
+        CHECK(!thumbpolicy::shouldApplyImageResult(true, false, thumbDownloadAccepted,
+                                                   thumbpolicy::hasImageMagic(thumbCachePayload)),
+              "out-of-sequence thumbnail result is ignored");
+
+        model::comic detail;
+        CHECK(searchpath::parseGalleryDetailBody(readFile(dir + "/nh_detail.json"), detail),
+              "first-open detail response supplies cover path");
+        CHECK(searchpath::nhentaiThumbUrl(detail.coverPath) ==
+                  "https://t.nhentai.net/galleries/4390616/cover.webp.webp",
+              "first-open cover request uses the API path exactly once");
+        bool coverPending = true; // detail result has queued its first cover job
+        bool coverDownloadAccepted = thumbpolicy::imageResponseAccepted(true, 200, webp);
+        std::string coverCachePayload;
+        if (coverDownloadAccepted) coverCachePayload = webp;
+        CHECK(thumbpolicy::shouldApplyImageResult(coverPending, true, coverDownloadAccepted,
+                                                  thumbpolicy::hasImageMagic(coverCachePayload)),
+              "valid first-open cover result applies while its job is pending");
+        coverPending = false;
+        CHECK(!thumbpolicy::shouldApplyImageResult(coverPending, true, coverDownloadAccepted,
+                                                   thumbpolicy::hasImageMagic(coverCachePayload)),
+              "duplicate cover result after completion is ignored");
+        CHECK(thumbpolicy::hasImageMagic(coverCachePayload),
+              "valid cover response is a cache hit on re-entry");
+    }
+
     // ---- fixture parity: real parsed rows ---------------------------------
     // e-hentai: every row the shipping parser emits carries a thumb URL, so
     // the whole listing page becomes eligible for the async fill path.

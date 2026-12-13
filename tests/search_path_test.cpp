@@ -117,6 +117,18 @@ int main(int argc, char** argv) {
               "https://nhentai.net/api/v2/search?query=hot+spring&page=1&sort=popular",
               "nhentai popular search URL");
 
+        // nhentai image paths from the v2 API already include galleries/.
+        CHECK(searchpath::nhentaiThumbUrl("galleries/4390616/thumb.webp") ==
+              "https://t.nhentai.net/galleries/4390616/thumb.webp",
+              "nhentai API thumbnail path must not duplicate galleries/");
+        CHECK(searchpath::nhentaiThumbUrl("/galleries/4390616/cover.webp.webp") ==
+              "https://t.nhentai.net/galleries/4390616/cover.webp.webp",
+              "leading slash on an API cover path must not duplicate galleries/");
+        CHECK(searchpath::nhentaiThumbUrl("4390616/1t.jpg") ==
+              "https://t.nhentai.net/galleries/4390616/1t.jpg",
+              "legacy media path gets one galleries/ prefix");
+        CHECK(searchpath::nhentaiThumbUrl("").empty(), "empty CDN path has no URL");
+
         // e-hentai lo-fi
         r.query = "tag:yuri"; r.pageNo = 1; r.popular = false;
         CHECK(searchpath::ehListingUrl(r, "") ==
