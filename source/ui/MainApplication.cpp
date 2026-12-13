@@ -18,6 +18,8 @@ namespace ui {
         this->imageLayout->SetOnInput(std::bind(&ImageLayout::onInput, this->imageLayout, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
         this->historyLayout = HistoryLayout::New();
         this->historyLayout->SetOnInput(std::bind(&HistoryLayout::onInput, this->historyLayout, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
+        this->savedSearchesLayout = SavedSearchesLayout::New();
+        this->savedSearchesLayout->SetOnInput(std::bind(&SavedSearchesLayout::onInput, this->savedSearchesLayout, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
         this->pctlFailLayout = PCTLFailLayout::New();
         this->pctlFailLayout->SetOnInput(std::bind(&PCTLFailLayout::onInput, this->pctlFailLayout, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4));
 

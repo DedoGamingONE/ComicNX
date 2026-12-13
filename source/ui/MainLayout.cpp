@@ -6,6 +6,8 @@
 #include "net_queue.hpp"
 #include "text_fit.hpp"
 
+#include <time.h>
+
 extern model::theme theme;
 
 // E2 (t_799bba28): real-metric width callback for textfit::fitLineToWidth —
@@ -201,7 +203,23 @@ namespace ui {
         this->comicMenu->ApplyImageResult(res);
     }
     void MainLayout::showOptions() {
-        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search", "site", "history"}, true);
+        // G2 (t_cc2c8dc8): 8 entries. Two wiring decisions:
+        //  * use_last_opt_as_cancel = false: with `true` the LAST entry
+        //    became a cancel option, so selecting it with A returned -2
+        //    (IsOk() rejects the cancel option) and the entry was DEAD -
+        //    that is how G1's "history" entry (and, before it, the
+        //    original "site" entry) never opened. B still closes the
+        //    dialog (-1), so no entry loses its exit path.
+        //  * the prepare callback tightens the content-to-options gap: the
+        //    8-option row wraps to THREE rows under the conservative host
+        //    bounds (tests/test_dialog_layout.cpp pins the geometry), and
+        //    with the default 210px gap the dialog's bottom edge would
+        //    reach into the footer hint-bar zone (y 676..720); 140px
+        //    keeps the 3-row dialog clearing the bar.
+        int opts = mainApp->CreateShowDialog("Category", "what category do you want to see?", {"all", "search", "popular-toggle", "tag-search", "site", "history", "save-search", "saved-searches"}, false, {},
+            [](pu::ui::Dialog::Ref &dialog) {
+                dialog->SetSpaceBetweenContentAndOptions(140);
+            });
         if(opts == -1 || opts == -2) return;
         if(opts == 0) {
             mode = model::searchMode::ALL;
@@ -246,6 +264,41 @@ namespace ui {
             mainApp->historyLayout->loadItems();
             mainApp->LoadLayout(mainApp->historyLayout);
             return;
+        } else if(opts == 6) {
+            // G2 (t_cc2c8dc8): save the CURRENT search/tag query (spec
+            // section 1.3). The pure builder derives the record from the
+            // live state: SEARCH keeps the normalized wire query, TAG
+            // keeps the normalized tag name + picked tag_id (or the
+            // "tag:<name>" manual query); the ALL browse has nothing to
+            // save. Re-saving an existing search moves it to the top
+            // (the store's dedupe) instead of duplicating it. The write
+            // is the commit point (explicit user action, UI thread).
+            searches::entry se;
+            if(!searches::entryFromState(site::siteName(site::activeId()), mode, searchString, searchTag, (long long)time(0), se)) {
+                mainApp->CreateShowDialog("save-search", "nothing to save: the 'all' browse is not a query - run a search or tag search first", {"OK"}, true);
+                return;
+            }
+            // G2 rework (t_fa86478c): recordSave's bool IS the commit
+            // outcome - false means searches.json was NOT committed (SD
+            // I/O failure) and the record stays in memory for this
+            // session only, so the old unconditional "Search saved"
+            // dialog claimed persistence that had not happened. The
+            // dialog now follows the pure, host-tested decision
+            // (searches::saveDialogFor, pinned by tests/searches_test.cpp):
+            // success only after a successful commit, an honest
+            // session-only message otherwise.
+            bool committed = searches::recordSave(se);
+            searches::saveDialog sd = searches::saveDialogFor(committed, se);
+            mainApp->CreateShowDialog(sd.title, sd.body, {"OK"}, true);
+            return;
+        } else if(opts == 7) {
+            // G2 (t_cc2c8dc8): saved-searches view - rebuilds itself on
+            // entry and opens a saved query through the existing search
+            // path; no listing reload happens here, so return before
+            // loadPage()
+            mainApp->savedSearchesLayout->loadItems();
+            mainApp->LoadLayout(mainApp->savedSearchesLayout);
+            return;
         }
         loadPage();
     }
@@ -284,6 +337,21 @@ namespace ui {
     }
     void MainLayout::tagSearch() {
         this->mode = model::searchMode::TAG;
+        this->page = 1;
+        loadPage();
+    }
+    // G2 (t_cc2c8dc8): open a saved query through the EXISTING search path
+    // (spec section 1.3): fill mode/searchString/searchTag exactly as the
+    // interactive path does, reset to page 1 and reload the listing on the
+    // netq worker. The state comes from the pure searches::stateFromEntry
+    // rebuild, whose listingRequestFor round-trip is host-proven
+    // (tests/searches_test.cpp). popular is NOT reset: it is a sort hint
+    // the interactive path keeps across searches too (the record shape
+    // does not carry it - spec section 1.3).
+    void MainLayout::openSearchState(const searches::searchState &st) {
+        this->mode = st.mode;
+        this->searchString = st.searchString;
+        searchTag = st.searchTag; // the ui-namespace global the layouts read
         this->page = 1;
         loadPage();
     }

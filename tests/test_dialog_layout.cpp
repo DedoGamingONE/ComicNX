@@ -156,6 +156,11 @@ struct DialogSpec {
     int icon_max_w = -1, icon_max_h = -1; // SetIconMaxWidth/Height values
     bool check_content = true;            // false = long-content overflow is
                                           // documented pre-existing behavior
+    // G2 (t_cc2c8dc8): the content-to-options gap the dialog ships with.
+    // Default = DefaultSpaceBetweenContentAndOptions (210). The Category
+    // dialog tightens it to 140 via its prepare callback so the 3-row
+    // 8-option button row clears the footer hint bar (see test_e2_modals).
+    int content_gap = 210;
 };
 
 // Mirrors the pu::ui::Dialog constructor defaults (ui_Dialog.hpp Default*
@@ -168,7 +173,7 @@ static layout::Metrics make_metrics(const DialogSpec &s, int surface_w, int surf
     m.space_between_option_rows  = 15;  // DefaultSpaceBetweenOptionRows
     m.title_extra_width   = 135;        // DefaultTitleExtraWidth
     m.content_extra_width = 135;        // DefaultContentExtraWidth
-    m.space_between_content_and_options = 210; // DefaultSpaceBetweenContentAndOptions
+    m.space_between_content_and_options = s.content_gap; // G2: per-dialog gap (210 = the default)
     m.title_top_margin = 30;            // DefaultTitleTopMargin
     m.title_x = 67; m.title_y = 82;     // DefaultTitleX/Y
     m.content_x = 67; m.content_y = 210; // DefaultContentX/Y
@@ -200,11 +205,17 @@ static layout::Metrics make_metrics(const DialogSpec &s, int surface_w, int surf
 static std::vector<DialogSpec> real_dialogs() {
     std::vector<DialogSpec> v;
 
-    DialogSpec category; // MainLayout.cpp:147 ("cancel" appended by Show)
-    category.name = "Category (MainLayout.cpp:147)";
+    DialogSpec category; // MainLayout.cpp showOptions (G2, t_cc2c8dc8):
+                         // 8 entries, NO cancel option (use_last_opt_as_cancel
+                         // = false - the wiring fix that makes the last entry
+                         // selectable with A; see the card comment) and the
+                         // tightened content-to-options gap (140) that keeps
+                         // the 3-row button row clearing the hint bar.
+    category.name = "Category (MainLayout.cpp showOptions)";
     category.title = "Category";
     category.content = "what category do you want to see?";
-    category.options = {"all", "search", "popular-toggle", "tag-search", "site", "history"};
+    category.options = {"all", "search", "popular-toggle", "tag-search", "site", "history", "save-search", "saved-searches"};
+    category.content_gap = 140;
     v.push_back(category);
 
     DialogSpec exitDlg; // MainLayout.cpp:49, icon romfs/shrek.png (IHDR 128x120)
@@ -284,7 +295,7 @@ static void test_root_cause() {
                     o.over.x + o.over.w > SURFACE_W ? "  <- off-screen" : "");
     check(right_off,  "pre-patch: dialog right edge must run past 1280 (root cause)");
     check(bottom_off, "pre-patch: dialog bottom edge must run past 720 (root cause)");
-    check(tag_off,    "pre-patch: an option (tag-search/site) must run past 1280 (root cause)");
+    check(tag_off,    "pre-patch: an option must run past 1280 (root cause)");
     check(!within(dialog, SURFACE_W, SURFACE_H), "pre-patch: dialog must NOT fit 1280x720");
 }
 
@@ -533,13 +544,17 @@ static void test_e2_modals() {
         // 4b: the reported modal - the FULL button row inside the cap,
         // including the longest real button label. G1 (t_0e256f48) added
         // the 6th option ("history"): under the conservative bounds the
-        // row wraps to TWO contained lines (the wrap rule is the shipped
-        // safety net; the comfort-pass shrink still engages). Pin the
+        // row wrapped to TWO contained lines. G2 (t_cc2c8dc8) adds
+        // "save-search" + "saved-searches" (8 options): the row wraps to
+        // THREE contained lines under the conservative bounds, and the
+        // dialog's tightened content-to-options gap (140, set by the
+        // prepare callback - the DialogSpec mirrors it) keeps the 3-row
+        // dialog clearing the footer hint bar (the check below). Pin the
         // shipped geometry so the proof stays honest.
         if (s.name.find("Category") != std::string::npos) {
-            check(r.option_row_count == 2,
-                  "Category(E2): the shipped 6-option button row wraps to two lines");
-            // every option sits on exactly one of the two rows
+            check(r.option_row_count == 3,
+                  "Category(E2): the shipped 8-option button row wraps to three lines");
+            // every option sits on exactly one of the three rows
             std::vector<long long> row_ys;
             for (const auto &o : r.options) {
                 bool seen = false;
@@ -547,8 +562,8 @@ static void test_e2_modals() {
                     if (y == (long long)o.over.y) seen = true;
                 if (!seen) row_ys.push_back(o.over.y);
             }
-            check(row_ys.size() == 2,
-                  "Category(E2): the options must occupy exactly two rows");
+            check(row_ys.size() == 3,
+                  "Category(E2): the options must occupy exactly three rows");
             // The longest real button label = the widest option texture.
             size_t widest = 0;
             for (size_t i = 1; i < m.option_widths.size(); i++)
@@ -560,7 +575,7 @@ static void test_e2_modals() {
                   "Category(E2): the longest button label must stay inside the dialog");
             check(wo.over.x + wo.over.w <= SURFACE_W - MIN_SIDE_MARGIN,
                   "Category(E2): the longest button label must keep the real right margin");
-            std::printf("[E2 @1280x720] %s: dialog=(%d,%d %dx%d) margins L=%d R=%d rows=%d (button row incl. '%s', wrapped to two contained lines)\n",
+            std::printf("[E2 @1280x720] %s: dialog=(%d,%d %dx%d) margins L=%d R=%d rows=%d (button row incl. '%s', wrapped to three contained lines)\n",
                         s.name.c_str(), r.dialog.x, r.dialog.y, r.dialog.w, r.dialog.h,
                         r.dialog.x, SURFACE_W - (r.dialog.x + r.dialog.w),
                         r.option_row_count, s.options[widest].c_str());
