@@ -19,6 +19,10 @@
 #include <string>
 #include "model.hpp"
 #include "site_eh.hpp"
+#include "site.hpp" // SiteId only (host-pure declarations; the adapter impl
+                    // lives in the device-side site.cpp): the sort-toggle
+                    // decision below is site-aware, and site.hpp adds no
+                    // swurl/Plutonium dependency to this pure module.
 
 namespace searchpath {
 
@@ -177,4 +181,47 @@ namespace searchpath {
                               const std::string &searchString,
                               const model::tag &searchTag,
                               bool popular, int page, int maxPage);
+
+    // ---------------------------------------------------------------------
+    // v2.1.0 global sort decision (card t_e6a4c12c)
+    // ---------------------------------------------------------------------
+    // The owner wants sort applied globally, not only inside a search.
+    // Live re-probe 2026-12-13 (anonymous; tools/probe_sort_support.py,
+    // full evidence on-card):
+    //  * nhentai: /api/v2/galleries (the empty-query browse) documents
+    //    only page+per_page (OpenAPI spec /api/v2/openapi.json) and every
+    //    sort variant (date/popular/popular-week/bogus/empty) returned the
+    //    IDENTICAL 25-item sequence; /api/v2/search documents and honors
+    //    the sort enum but rejects an empty query (HTTP 400, "String
+    //    should have at least 1 character"), so it cannot carry the
+    //    browse; /galleries/popular is a fixed 5-item feed that ignores
+    //    the page params.
+    //  * e-hentai: lo-fi ignores orderby/sort (7 variants, identical
+    //    25-gid sequences) and carries no sort UI; the anonymous main site
+    //    has no sort inputs either; api.e-hentai.org/api.php rejects the
+    //    globaledsearch method outright ("Unsupported method provided")
+    //    and is POST-only regardless.
+    // Positive control: nhentai /search and /galleries/tagged DO honor the
+    // documented sort enum (live reorders verified 2026-12-13) - the only
+    // places sort applies, and the shipped URL builders already wire both
+    // (nhentaiListingUrl appends &sort=popular for search and tagged).
+    // So a global sort is not wireable without faking it client-side over
+    // paginated results (forbidden by the card): the ALL-mode toggle stays
+    // blocked and this pure decision builds the honest dialog instead (the
+    // G2 saveDialogFor pattern).
+    struct sortToggleDecision {
+        bool blocked = false; // true: show the dialog, leave the toggle as-is
+        std::string title;    // dialog title when blocked
+        std::string body;     // dialog body when blocked (multi-line,
+                              // ASCII-only, longest line <= 64 chars;
+                              // pinned byte-exact by tests and by the
+                              // dialog-geometry suite)
+    };
+
+    // mode/site -> the popular-toggle decision. Only the ALL browse blocks
+    // (neither site's browse API honors sort there); SEARCH/TAG pass
+    // through (the toggle proceeds exactly as it shipped). An unknown site
+    // id falls back to the e-hentai text, consistent with the
+    // site::adapterFor fallback.
+    sortToggleDecision sortToggleFor(model::searchMode mode, site::SiteId siteId);
 }

@@ -135,9 +135,13 @@ namespace searchpath {
         }
         if(req.popular && !req.query.empty()) {
             // v2 sort enum: date|popular|popular-today|popular-week|
-            // popular-month. /galleries (the empty-query "all" browse) has
-            // no sort parameter and the ALL-mode toggle is blocked in
-            // showOptions, so this only ever fires for search/tagged.
+            // popular-month (OpenAPI spec re-checked 2026-12-13).
+            // /galleries (the empty-query "all" browse) has no sort
+            // parameter - live re-probe 2026-12-13: every sort variant
+            // returns the identical sequence - and the ALL-mode toggle is
+            // blocked in showOptions via searchpath::sortToggleFor, so
+            // this only ever fires for search/tagged (both endpoints
+            // honor the enum, live-verified the same day).
             url += "&sort=popular";
         }
         return url;
@@ -494,5 +498,33 @@ namespace searchpath {
         }
         topStr += ")";
         return topStr;
+    }
+
+    // ----------------------------------------------------------------------
+    // v2.1.0 global sort decision (card t_e6a4c12c). The probe evidence is
+    // recorded on-card; the consolidated, re-runnable probe script is
+    // tools/probe_sort_support.py. Summary: neither site's empty-query
+    // browse honors sort (nhentai /api/v2/galleries ignores every sort
+    // value and its OpenAPI spec lists only page/per_page; /api/v2/search
+    // rejects an empty query; e-hentai lo-fi ignores orderby/sort and the
+    // anonymous main site has no sort UI), while nhentai /search and
+    // /galleries/tagged DO honor the documented sort enum (live reorders
+    // verified 2026-12-13). So the ALL-mode toggle stays blocked with an
+    // honest per-site statement instead of a client-side fake sort over
+    // paginated results, and SEARCH/TAG pass through unchanged.
+    // ----------------------------------------------------------------------
+    sortToggleDecision sortToggleFor(model::searchMode mode, site::SiteId siteId) {
+        sortToggleDecision d;
+        if(mode != model::searchMode::ALL)
+            return d; // SEARCH/TAG: the toggle proceeds exactly as shipped
+        d.blocked = true;
+        d.title = "not possible for all";
+        d.body = (siteId == site::SITE_NHENTAI)
+            ? "the 'all' browse has no sort parameter (re-probed 2026-12-13).\n"
+              "/api/v2/galleries ignores sort; /search needs a query.\n"
+              "sort still works inside searches and tag listings."
+            : "the 'all' browse has no sort parameter (re-probed 2026-12-13).\n"
+              "lo-fi ignores sort and orderby; listings are newest first.";
+        return d;
     }
 }

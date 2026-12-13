@@ -465,6 +465,66 @@ int main(int argc, char** argv) {
               "G4-live: nh tagged fixture -> 0 false drops");
     }
 
+    // ---- global sort toggle decision (v2.1.0, card t_e6a4c12c) -----------
+    {
+        // Live re-probe 2026-12-13 (tools/probe_sort_support.py, evidence
+        // on-card): neither site's empty-query browse honors sort. nhentai
+        // /api/v2/galleries ignores every sort value (its OpenAPI spec
+        // lists only page/per_page) and /api/v2/search rejects an empty
+        // query (HTTP 400); e-hentai lo-fi ignores orderby/sort (7 variants,
+        // identical gid sequences). So there is nothing to wire for the
+        // browse: the ALL-mode toggle stays blocked with an honest per-site
+        // statement, and no client-side fake sort over paginated results.
+        // Positive control: nhentai /search and /galleries/tagged DO honor
+        // the documented sort enum (live reorder verified), so SEARCH/TAG
+        // pass the toggle through.
+        const char *kTitle = "not possible for all";
+        auto nhAll = searchpath::sortToggleFor(model::searchMode::ALL, site::SITE_NHENTAI);
+        CHECK(nhAll.blocked, "sort-toggle: ALL mode blocks on nhentai");
+        CHECK(nhAll.title == kTitle, "sort-toggle: blocked dialog title is stable");
+        CHECK(nhAll.body ==
+              "the 'all' browse has no sort parameter (re-probed 2026-12-13).\n"
+              "/api/v2/galleries ignores sort; /search needs a query.\n"
+              "sort still works inside searches and tag listings.",
+              "sort-toggle: nhentai body is the pinned honest text");
+        auto ehAll = searchpath::sortToggleFor(model::searchMode::ALL, site::SITE_EHENTAI);
+        CHECK(ehAll.blocked, "sort-toggle: ALL mode blocks on e-hentai");
+        CHECK(ehAll.title == kTitle, "sort-toggle: blocked dialog title is stable (eh)");
+        CHECK(ehAll.body ==
+              "the 'all' browse has no sort parameter (re-probed 2026-12-13).\n"
+              "lo-fi ignores sort and orderby; listings are newest first.",
+              "sort-toggle: e-hentai body is the pinned honest text");
+        // The bodies stay ASCII-only (the card rule: no em dashes in
+        // committed content) and inside the line budget the shipping dialog
+        // geometry pins (tests/test_dialog_layout.cpp): longest line <= 64
+        // chars, at most 3 lines (the hide-ai-toggle dialog precedent).
+        const searchpath::sortToggleDecision *bodies[] = {&nhAll, &ehAll};
+        for(size_t i = 0; i < 2; i++) {
+            bool ascii = true;
+            size_t worst = 0, run = 0;
+            int lines = 1;
+            for(char c : bodies[i]->body) {
+                if((unsigned char)c > 127) ascii = false;
+                if(c == '\n') { if(run > worst) worst = run; run = 0; lines++; }
+                else run++;
+            }
+            if(run > worst) worst = run;
+            CHECK(ascii, "sort-toggle: body is ASCII-only (no em dashes)");
+            CHECK(worst <= 64, "sort-toggle: longest body line is <= 64 chars");
+            CHECK(lines <= 3, "sort-toggle: body is at most 3 lines");
+        }
+        // Pass-through modes never block and carry no dialog text (the
+        // toggle proceeds exactly as it shipped).
+        for(int site = 0; site <= 1; site++) {
+            auto s = searchpath::sortToggleFor(model::searchMode::SEARCH, (site::SiteId)site);
+            CHECK(!s.blocked && s.title.empty() && s.body.empty(),
+                  "sort-toggle: SEARCH passes through (site %d)", site);
+            auto t = searchpath::sortToggleFor(model::searchMode::TAG, (site::SiteId)site);
+            CHECK(!t.blocked && t.title.empty() && t.body.empty(),
+                  "sort-toggle: TAG passes through (site %d)", site);
+        }
+    }
+
     printf("%s: %d checks, %d failures\n",
            g_failures == 0 ? "PASSED" : "FAILED", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
