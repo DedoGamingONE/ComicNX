@@ -150,7 +150,8 @@ namespace ui {
         // host-tested module (searchpath::listingRequestFor): TAG mode keeps
         // both the tag_id lookup (picked tags) and the manual "tag:<name>"
         // search syntax (issue #5). `popular` is an optional sort hint
-        // adapters may ignore (blocked for the "all" browse in showOptions).
+        // adapters may ignore (blocked for the "all" browse in showOptions
+        // via searchpath::sortToggleFor, card t_e6a4c12c).
         searchpath::listingRequest req = searchpath::listingRequestFor(mode, searchString, searchTag);
         req.pageNo = page;
         req.popular = popular;
@@ -249,8 +250,20 @@ namespace ui {
             this->page = 1;
             this->mode = model::searchMode::SEARCH;
         } else if(opts == 2) {
-            if(mode == 0){
-                mainApp->CreateShowDialog("not possible for all", "the active site doesn't allow sorting the 'all' view...", {"OK"}, true);
+            // v2.1.0 (t_e6a4c12c): the ALL-mode block is now a pure,
+            // host-tested decision (searchpath::sortToggleFor). Live
+            // re-probe 2026-12-13: neither site's empty-query browse
+            // honors sort (nhentai /api/v2/galleries ignores sort values,
+            // its OpenAPI spec lists only page/per_page, and /search
+            // rejects an empty query; e-hentai lo-fi ignores orderby/sort),
+            // so there is nothing to wire for the browse and no
+            // client-side fake sort over paginated results: the toggle
+            // stays blocked and the dialog now states the probed fact
+            // plainly, per site. SEARCH/TAG pass through unchanged (nhentai
+            // honors sort there: /search + /galleries/tagged, live-verified).
+            searchpath::sortToggleDecision sd = searchpath::sortToggleFor(mode, site::activeId());
+            if(sd.blocked) {
+                mainApp->CreateShowDialog(sd.title, sd.body, {"OK"}, true);
                 return;
             }
             popular = !popular;

@@ -276,15 +276,36 @@ static std::vector<DialogSpec> real_dialogs() {
     exitDlg.icon_h = 120;
     v.push_back(exitDlg);
 
-    DialogSpec notPossible; // MainLayout.cpp:157 - long content line can
-                            // overflow the clamped dialog width (pre-existing
-                            // RenderText behavior); dialog + buttons must fit.
-    notPossible.name = "not-possible-for-all (MainLayout.cpp:157)";
-    notPossible.title = "not possible for all";
-    notPossible.content = "the active site doesn't allow sorting the \"all\" view so the sorting dialog is disabled for it.";
-    notPossible.options = {"OK"};
-    notPossible.check_content = false;
-    v.push_back(notPossible);
+    // v2.1.0 (card t_e6a4c12c): the ALL-mode sort-block dialog, now a pure
+    // host-tested decision (searchpath::sortToggleFor in
+    // source/search_path.cpp) shown through MainLayout.cpp showOptions
+    // opts==2. The two entries are the VERBATIM shipping bodies (one per
+    // site). Content lines are wider than the clamped dialog under the
+    // conservative bounds (the documented pre-existing RenderText overflow
+    // behavior, same treatment as the pre-v2.1.0 not-possible dialog), so
+    // check_content stays false; dialog + buttons must fit. The old
+    // single-line 100-char stress string this replaces is still covered by
+    // the tag-confirm stress and the keyboard-warning entries below.
+    DialogSpec notPossibleNh;
+    notPossibleNh.name = "not-possible-for-all nhentai (searchpath::sortToggleFor)";
+    notPossibleNh.title = "not possible for all";
+    notPossibleNh.content =
+        "the 'all' browse has no sort parameter (re-probed 2026-12-13).\n"
+        "/api/v2/galleries ignores sort; /search needs a query.\n"
+        "sort still works inside searches and tag listings.";
+    notPossibleNh.options = {"OK"};
+    notPossibleNh.check_content = false;
+    v.push_back(notPossibleNh);
+
+    DialogSpec notPossibleEh;
+    notPossibleEh.name = "not-possible-for-all e-hentai (searchpath::sortToggleFor)";
+    notPossibleEh.title = "not possible for all";
+    notPossibleEh.content =
+        "the 'all' browse has no sort parameter (re-probed 2026-12-13).\n"
+        "lo-fi ignores sort and orderby; listings are newest first.";
+    notPossibleEh.options = {"OK"};
+    notPossibleEh.check_content = false;
+    v.push_back(notPossibleEh);
 
     DialogSpec site; // MainLayout.cpp:176
     site.name = "Site (MainLayout.cpp:176)";
