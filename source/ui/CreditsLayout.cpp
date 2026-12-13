@@ -10,6 +10,8 @@
 extern model::theme theme;
 
 namespace ui {
+extern MainApplication *mainApp;
+
 namespace {
     pu::sdl2::Texture loadSlot(const char *slot) {
         return assets_runtime::image(slot);
