@@ -34,7 +34,7 @@ namespace ui {
         this->Add(this->title);
         this->Add(this->errorText);
         // issue #6: show the navigation buttons for easier navigation
-        AddHintBar(*this, "B/+: quit  X: retry");
+        AddHintBar(*this, designui::HintSurface::Recovery);
     }
     
     void PCTLFailLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {

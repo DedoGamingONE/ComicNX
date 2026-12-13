@@ -5,6 +5,7 @@
 #include "net_queue.hpp"
 #include "search_path.hpp"
 #include "searches.hpp"
+#include "credits_chord.hpp"
 #include "ui/plutonium/elm_DetailedMenu.hpp"
 
 using namespace pu::ui::elm;
@@ -62,5 +63,7 @@ namespace ui {
             model::fetchStatus lastStatus = model::fetchStatus::OK;
             long lastHttpStatus = 0;
             std::string lastStatusDetail;
+            credits::ChordTracker creditsChord;
+            int consecutiveTransportErrors = 0;
     };
 }

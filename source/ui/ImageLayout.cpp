@@ -25,7 +25,7 @@ namespace ui {
         this->pageInfo->SetFont(pu::ui::GetDefaultFont(pu::ui::DefaultFontSize::Small));
         this->Add(this->image);
         // issue #6: show the navigation buttons for easier navigation
-        AddHintBar(*this, "Up/Down/L/R: page  X: rotate  B: back");
+        AddHintBar(*this, designui::HintSurface::Reader);
         this->Add(pageInfo);
         this->position = 1;
     }

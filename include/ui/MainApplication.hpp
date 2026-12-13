@@ -11,6 +11,7 @@
 #include "HistoryLayout.hpp"
 #include "SavedSearchesLayout.hpp"
 #include "PCTLFailLayout.hpp"
+#include "CreditsLayout.hpp"
 #include "web.hpp"
 
 namespace ui {
@@ -29,6 +30,7 @@ namespace ui {
             HistoryLayout::Ref historyLayout;
             SavedSearchesLayout::Ref savedSearchesLayout;
             PCTLFailLayout::Ref pctlFailLayout;
+            CreditsLayout::Ref creditsLayout;
         private:
             void allow();
             // D1: per-frame NON-BLOCKING netq completion pump (registered as

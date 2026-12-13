@@ -42,7 +42,7 @@ namespace ui {
         this->Add(this->topBarRect);
         this->Add(this->topText);
         this->Add(this->menu);
-        AddHintBar(*this, "Up/Down: select  A: open  X: resume/pause  Y: remove  B: back");
+        AddHintBar(*this, designui::HintSurface::Downloads);
     }
 
     void MyDownloadsLayout::loadItems() {

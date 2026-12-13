@@ -64,7 +64,7 @@ namespace ui {
         // issue #6: show the navigation buttons for easier navigation
         // G5 (t_41a1cfee): Y starts the full-gallery download (spec section
         // 4); progress + the failure note show in My Downloads.
-        AddHintBar(*this, "R/X: read  L: read from end  A: tag search  Y: download  B: back");
+        AddHintBar(*this, designui::HintSurface::Detail);
     }
     
     void DetailLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {

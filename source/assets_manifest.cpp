@@ -32,6 +32,14 @@ bool isKnownSlot(const std::string &id) {
            id == "badge_anal_filter" || id == "hidden_reveal";
 }
 
+std::string embeddedFallbackPath(const std::string &id) {
+    if(id == "credits_splash") return "romfs:/Studio Shigeki Promotional_Art_01.png";
+    if(id == "credits_splash_explicit") return "romfs:/Zelda_AFK-nude_3840x2160.png";
+    if(id == "credits_watermark") return "romfs:/feature_02.png";
+    if(id == "credits_strip") return "romfs:/Patreon_banner.png";
+    return std::string();
+}
+
 std::string normalizeAssetPath(const std::string &path) {
     if(path.empty() || path.front() == ' ' || path.back() == ' ' ||
        path.front() == '/' || path.back() == '/')

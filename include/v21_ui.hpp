@@ -7,7 +7,7 @@
 namespace designui {
 
 enum class Variant { Dark, Light, Accent };
-enum class HintSurface { Browse, Detail, Reader, Downloads };
+enum class HintSurface { Browse, Detail, Reader, Downloads, Library, Credits, Recovery };
 enum class BadgeRole { TextSecondary, Accent, StatusOk, StatusWarn };
 enum class StatusRole { Primary, Info, Warn, Error, Ok };
 enum class AlertKind { Error, Warn, Ok };
@@ -42,6 +42,7 @@ struct StatusSegment {
 };
 
 std::vector<HintAction> hintActions(HintSurface surface);
+std::vector<std::string> categoryOptions();
 std::vector<HintAction> fitHintActions(
     const std::vector<HintAction> &actions,
     int availableWidth,
@@ -50,6 +51,11 @@ std::vector<HintAction> fitHintActions(
 std::vector<Badge> rowBadges(bool offline, bool ai, bool crossSite,
                              int siteId, Variant variant);
 std::vector<StatusSegment> statusSegments(const StatusInput &input);
+std::vector<StatusSegment> fitStatusSegments(
+    const std::vector<StatusSegment> &segments,
+    int availableWidth,
+    const std::function<int(const StatusSegment &)> &measure,
+    int segmentGap = 16);
 std::string utf8(unsigned int codepoint);
 
 } // namespace designui

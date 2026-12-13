@@ -15,6 +15,17 @@ void check(bool condition, const char *message) {
 }
 
 void testValidManifestAndClosedSlots() {
+    check(assets::embeddedFallbackPath("credits_splash") ==
+          "romfs:/Studio Shigeki Promotional_Art_01.png", "hidden splash uses the owner-brand fallback");
+    check(assets::embeddedFallbackPath("credits_splash_explicit") ==
+          "romfs:/Zelda_AFK-nude_3840x2160.png", "explicit fallback is defined only for opt-in use");
+    check(assets::embeddedFallbackPath("credits_watermark") == "romfs:/feature_02.png",
+          "watermark uses the owner-brand fallback");
+    check(assets::embeddedFallbackPath("credits_strip") == "romfs:/Patreon_banner.png",
+          "credits strip uses the owner-brand fallback");
+    check(assets::embeddedFallbackPath("hidden_reveal").empty() &&
+          assets::embeddedFallbackPath("badge_anal_filter").empty(),
+          "third-party SD-only slots have no embedded fallback");
     const auto parsed = assets::parseManifest(
         "{\"schema_version\":1,\"entries\":["
         "{\"id\":\"credits_splash\",\"path\":\"art/splash-owner.png\",\"note\":\"ok\"},"

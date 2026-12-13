@@ -44,7 +44,7 @@ namespace ui {
         this->Add(this->topBarRect);
         this->Add(this->topText);
         this->Add(this->menu);
-        AddHintBar(*this, "Up/Down: select  A: open  B: back");
+        AddHintBar(*this, designui::HintSurface::Library);
     }
 
     void HistoryLayout::loadItems() {

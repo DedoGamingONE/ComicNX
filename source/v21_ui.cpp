@@ -63,8 +63,30 @@ std::vector<HintAction> hintActions(HintSurface surface) {
                 {{kButtonY}, "remove", 3},
                 {{kButtonB}, "back", 4},
             };
+        case HintSurface::Library:
+            return {
+                {{kUp, kDown}, "select", 0},
+                {{kButtonA}, "open", 1},
+                {{kButtonB}, "back", 2},
+            };
+        case HintSurface::Credits:
+            return {
+                {{kButtonB}, "back", 0},
+                {{kPlus, kMinus}, "quit", 1},
+            };
+        case HintSurface::Recovery:
+            return {
+                {{kButtonX}, "retry", 0},
+                {{kButtonB}, "quit", 1},
+                {{kPlus, kMinus}, "quit", 2},
+            };
     }
     return {};
+}
+
+std::vector<std::string> categoryOptions() {
+    return {"all", "search", "popular-toggle", "hide-ai-toggle", "tag-search",
+            "theme", "site", "downloads", "history", "save-search", "saved-searches"};
 }
 
 std::vector<HintAction> fitHintActions(
@@ -126,6 +148,29 @@ std::vector<StatusSegment> statusSegments(const StatusInput &input) {
         segments.push_back({glyph, alert, role, 5});
     }
     return segments;
+}
+
+std::vector<StatusSegment> fitStatusSegments(
+    const std::vector<StatusSegment> &segments,
+    int availableWidth,
+    const std::function<int(const StatusSegment &)> &measure,
+    int segmentGap) {
+    if(availableWidth < 0) availableWidth = 0;
+    std::vector<StatusSegment> fitted = segments;
+    auto totalWidth = [&]() {
+        int width = fitted.empty() ? 0 : (int)(fitted.size() - 1) * segmentGap;
+        for(const StatusSegment &segment : fitted)
+            width += std::max(0, measure(segment));
+        return width;
+    };
+    while(!fitted.empty() && totalWidth() > availableWidth) {
+        auto drop = std::max_element(fitted.begin(), fitted.end(),
+            [](const StatusSegment &a, const StatusSegment &b) {
+                return a.priority < b.priority;
+            });
+        fitted.erase(drop);
+    }
+    return fitted;
 }
 
 std::string utf8(unsigned int cp) {

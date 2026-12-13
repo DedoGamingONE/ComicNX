@@ -98,6 +98,8 @@ int main(int argc, char **argv) {
     renderer_opts.UseRomfs();
     renderer_opts.SetPlServiceType(PlServiceType_User);
     renderer_opts.AddDefaultAllSharedFonts();
+    renderer_opts.AddDefaultFontPath("romfs:/ComicNX-Button-Font.ttf");
+    renderer_opts.AddDefaultFontPath("romfs:/ComicNX-UI-Icons.otf");
     // ComicNX renders its titles and the rich menu with 40pt text, which is not one of the default Plutonium font sizes
     renderer_opts.AddExtraDefaultFontSize(40);
     renderer_opts.SetInputPlayerCount(1);

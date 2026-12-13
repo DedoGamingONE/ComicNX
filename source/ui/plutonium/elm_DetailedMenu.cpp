@@ -531,7 +531,7 @@ namespace pu::ui::elm
             this->loadedicons.push_back(icontex);
             /* rich name */
             auto rstrname = this->itms[i]->id;
-            auto rtex = render::RenderText(this->richfont, rstrname, theme.textColor);
+            auto rtex = render::RenderText(this->richfont, rstrname, theme.textSecondary);
             this->loadedrichnames.push_back(rtex);
             /* rich icon */
             auto rstricon = fs::getFlagPath(itms[i]->language);
