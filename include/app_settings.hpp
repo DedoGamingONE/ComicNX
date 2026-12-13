@@ -5,7 +5,7 @@
 // The settings item is the v2.0.0 settings payload (G0 design doc section
 // 1.3): a simple KV object with a pinned key set, default off:
 //
-//   { "hide_ai_generated": false }
+//   { "hide_ai_generated": false, "english_only": false }
 //
 // It is the SINGLE item of the shared settings.json envelope (section 1.2:
 // {"schema":1,"items":[...]}, owned end to end by the G1 persist layer);
@@ -32,6 +32,7 @@ namespace appsettings {
 
     // the pinned key set (G0 section 1.3)
     inline const char kHideAiGeneratedKey[] = "hide_ai_generated";
+    inline const char kEnglishOnlyKey[] = "english_only";
 
     class document {
         public:
@@ -61,6 +62,10 @@ namespace appsettings {
             // member was missing/non-bool (normalization). Sticky: once
             // set, dirty stays set until a successful load() resets it.
             void setHideAiGenerated(bool value);
+
+            // v2.1.0: the global English-only browse setting (default off).
+            bool englishOnly() const;
+            void setEnglishOnly(bool value);
             bool dirty() const { return _dirty; }
 
         private:

@@ -38,7 +38,9 @@ namespace site {
         // adapter filters the parsed rows client-side at this seam instead.
         // Default false keeps every pre-G4 caller source-compatible; adapters
         // without a mechanism must ignore it, not fail.
-        virtual model::page search(const std::string& query, int pageNo, bool popular, int tagId = -1, bool aiExclude = false) = 0;
+        // englishOnly (v2.1.0) is server-side where the site supports the
+        // positive language tag; otherwise adapters filter parsed rows.
+        virtual model::page search(const std::string& query, int pageNo, bool popular, int tagId = -1, bool aiExclude = false, bool englishOnly = false) = 0;
         // resolve the download URL for one full page; MAY issue HTTP GETs to
         // resolve it; returned URL must be downloaded immediately (may be a
         // short-TTL signed URL, so never persist it)

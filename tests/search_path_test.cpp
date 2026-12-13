@@ -22,6 +22,17 @@
 //    mapper's tag_ids capture, and the filter predicate in both forms
 //    (e-hentai tag-name backstop, nhentai pinned-id 145703) against the
 //    recorded live fixtures, including 0-false-drop negative controls.
+//  * v2.1.0 (card t_283e6efc): the english-only browse option. The
+//    e-hentai f_search "language:english" builder (alone for the
+//    empty-query browse, combined with a positive query and with the
+//    -ai_generated exclusion; the 2026-12-13 live probes honored every
+//    shape, 25/25 rows english) and the nhentai pinned-id 12227
+//    (verified live via /api/v2/tags/ids: type language, name english;
+//    /galleries/tagged?tag_id=12227 -> 25/25 page-1 items carry it),
+//    the type-aware name predicate and the id predicate in both forms,
+//    against the recorded live fixtures (the all-english capture is the
+//    0-drop negative control, the mixed yuri capture the 13-drop
+//    positive one).
 //
 // Build & run (host toolchain, from the repo root):
 //   g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub
@@ -475,6 +486,228 @@ int main(int argc, char** argv) {
         p = searchpath::parseGalleryListBody(nhTagged);
         CHECK(searchpath::filterAiGeneratedById(p.comics) == 0,
               "G4-live: nh tagged fixture -> 0 false drops");
+    }
+
+    // ---- v2.1.0 (t_283e6efc): english-only f_search builder ---------------
+    {
+        searchpath::listingRequest r;
+        // toggle OFF must stay byte-identical to the pre-toggle wire format
+        // (both the pre-v2.1.0 browse and the G4 aiExclude shapes)
+        r.query = ""; r.pageNo = 1; r.aiExclude = false; r.englishOnly = false;
+        CHECK(searchpath::ehListingUrl(r, "") == "https://e-hentai.org/lofi/",
+              "v2.1.0: englishOnly off -> browse-all URL unchanged");
+        r.query = "yuri"; r.pageNo = 2;
+        CHECK(searchpath::ehListingUrl(r, "4391940") ==
+                  "https://e-hentai.org/lofi/?f_search=yuri&next=4391940",
+              "v2.1.0: englishOnly off -> cursor replay URL unchanged");
+        r.aiExclude = true; r.query = ""; r.pageNo = 1;
+        CHECK(searchpath::ehListingUrl(r, "") ==
+                  "https://e-hentai.org/lofi/?f_search=-ai_generated",
+              "v2.1.0: G4 aiExclude-only shape stays byte-identical");
+        // the term's wire form: the shipping encoder percent-encodes the
+        // ':' (not in its pass-through set), exactly the form the
+        // 2026-12-13 probes used (language%3Aenglish)
+        CHECK(site::eh::encodeQuery("language:english") == "language%3Aenglish",
+              "v2.1.0: encoder wire form of the language term");
+        // toggle ON: empty-query browse gets the language term alone
+        // (2026-12-13 probe: ?f_search=language%3Aenglish -> 25/25 rows
+        // carry language:english; G0 appendix B mechanism class)
+        r.aiExclude = false; r.query = ""; r.pageNo = 1; r.englishOnly = true;
+        CHECK(searchpath::ehListingUrl(r, "") ==
+                  "https://e-hentai.org/lofi/?f_search=language%3Aenglish",
+              "v2.1.0: englishOnly on -> f_search=language:english alone");
+        // combined with a positive query (2026-12-13 probe: yuri+language:english
+        // -> 25/25 rows english; the positive term keeps its normal fuzzy semantics)
+        r.query = "yuri";
+        CHECK(searchpath::ehListingUrl(r, "") ==
+                  "https://e-hentai.org/lofi/?f_search=yuri+language%3Aenglish",
+              "v2.1.0: englishOnly on -> query+language term combined");
+        // the three-term composition with the hide-AI exclusion
+        // (2026-12-13 probe: yuri+language:english+-ai_generated -> 25/25
+        // english, 0 ai rows; the exclusion stays LAST, G4 order preserved)
+        r.aiExclude = true;
+        CHECK(searchpath::ehListingUrl(r, "") ==
+                  "https://e-hentai.org/lofi/?f_search=yuri+language%3Aenglish+-ai_generated",
+              "v2.1.0: english + ai exclusion -> query+language+exclusion");
+        r.query = "";
+        CHECK(searchpath::ehListingUrl(r, "") ==
+                  "https://e-hentai.org/lofi/?f_search=language%3Aenglish+-ai_generated",
+              "v2.1.0: english + ai exclusion, empty query -> language+exclusion");
+        // cursor replay: '&' joins the SAME query string (G4 rule, both shapes)
+        r.aiExclude = false; r.pageNo = 2;
+        CHECK(searchpath::ehListingUrl(r, "4391940") ==
+                  "https://e-hentai.org/lofi/?f_search=language%3Aenglish&next=4391940",
+              "v2.1.0: english-only + &next cursor");
+        r.aiExclude = true;
+        CHECK(searchpath::ehListingUrl(r, "4391940") ==
+                  "https://e-hentai.org/lofi/?f_search=language%3Aenglish+-ai_generated&next=4391940",
+              "v2.1.0: english+exclusion + &next cursor");
+    }
+
+    // ---- v2.1.0: nhentai english-only URL routing -------------------------
+    {
+        searchpath::listingRequest r;
+        // browse-all + englishOnly -> the tagged endpoint with the pinned
+        // english tag id (2026-12-13 probe: 25/25 page-1 items carry 12227;
+        // a POSITIVE tag IS honored server-side, unlike G4's negative term)
+        r.query = ""; r.tagId = -1; r.pageNo = 1; r.popular = false; r.aiExclude = false;
+        r.englishOnly = true;
+        CHECK(searchpath::nhentaiListingUrl(r) ==
+                  "https://nhentai.net/api/v2/galleries/tagged?tag_id=12227&page=1&per_page=25",
+              "v2.1.0: nh english-only browse -> tagged endpoint, pinned id");
+        r.pageNo = 3;
+        CHECK(searchpath::nhentaiListingUrl(r) ==
+                  "https://nhentai.net/api/v2/galleries/tagged?tag_id=12227&page=3&per_page=25",
+              "v2.1.0: nh english-only browse pages through the tagged endpoint");
+        // toggle OFF -> the pre-toggle browse-all URL, byte-identical
+        r.englishOnly = false;
+        CHECK(searchpath::nhentaiListingUrl(r) ==
+                  "https://nhentai.net/api/v2/galleries?page=3&per_page=25",
+              "v2.1.0: nh englishOnly off -> browse-all URL unchanged");
+        // a picked tag keeps ITS tag_id (the endpoint carries one tag; the
+        // english filter for this mode is the client-side seam mechanism)
+        r.tagId = 35766; r.pageNo = 1; r.englishOnly = true;
+        CHECK(searchpath::nhentaiListingUrl(r) ==
+                  "https://nhentai.net/api/v2/galleries/tagged?tag_id=35766&page=1&per_page=25",
+              "v2.1.0: picked tag wins the tag_id slot (english filters client-side)");
+        // a search keeps the /search endpoint (english filters client-side);
+        // the popular sort still rides along
+        r.tagId = -1; r.query = "hot+spring"; r.englishOnly = true;
+        CHECK(searchpath::nhentaiListingUrl(r) ==
+                  "https://nhentai.net/api/v2/search?query=hot+spring&page=1",
+              "v2.1.0: nh search URL unchanged with englishOnly on");
+        r.popular = true;
+        CHECK(searchpath::nhentaiListingUrl(r) ==
+                  "https://nhentai.net/api/v2/search?query=hot+spring&page=1&sort=popular",
+              "v2.1.0: nh search + popular still composes");
+        // manual tag search is a query (tag:<name>), so it keeps /search too
+        r.popular = false; r.query = "tag:yuri";
+        CHECK(searchpath::nhentaiListingUrl(r) ==
+                  "https://nhentai.net/api/v2/search?query=tag:yuri&page=1",
+              "v2.1.0: nh manual-tag search URL unchanged with englishOnly on");
+    }
+
+    // ---- v2.1.0: the english filter predicate, both forms -----------------
+    {
+        using searchpath::kEnglishTagId;
+        CHECK(kEnglishTagId == 12227,
+              "v2.1.0: pinned nhentai english tag id is 12227 (2026-12-13 /api/v2/tags/ids probe)");
+        CHECK(std::string(searchpath::kEnglishTagName) == "english",
+              "v2.1.0: the e-hentai backstop tag name is 'english'");
+
+        // name form: the language NAMESPACE + the exact name (trimmed,
+        // case-insensitive). A tag named "english" in another namespace does
+        // NOT qualify (the server term is namespace-precise).
+        model::comic c;
+        CHECK(!searchpath::hasEnglishTagByName(c), "v2.1.0-name: no tags -> false");
+        model::tag eng; eng.name = "english"; eng.type = "language";
+        c.tags.push_back(eng);
+        CHECK(searchpath::hasEnglishTagByName(c), "v2.1.0-name: language:english -> true");
+        c.tags[0].name = "English";
+        CHECK(searchpath::hasEnglishTagByName(c), "v2.1.0-name: case variant -> true (backstop fold)");
+        c.tags[0].name = " english ";
+        CHECK(searchpath::hasEnglishTagByName(c), "v2.1.0-name: padded variant -> true (trim)");
+        c.tags[0].name = "english"; c.tags[0].type = "tag";
+        CHECK(!searchpath::hasEnglishTagByName(c), "v2.1.0-name: wrong namespace -> false");
+        c.tags[0].type = "language"; c.tags[0].name = "english x";
+        CHECK(!searchpath::hasEnglishTagByName(c), "v2.1.0-name: near-miss longer name -> false");
+        // "translated" alone does NOT qualify (only english qualifies; the
+        // probe rows carrying "english, translated" qualify via the english value)
+        model::comic t;
+        model::tag tr; tr.name = "translated"; tr.type = "language";
+        t.tags.push_back(tr);
+        CHECK(!searchpath::hasEnglishTagByName(t), "v2.1.0-name: translated-only -> false");
+        // the multi-value language row shape (fixture row: "english, translated")
+        model::comic m;
+        model::tag me; me.name = "english"; me.type = "language";
+        m.tags.push_back(me); m.tags.push_back(tr);
+        CHECK(searchpath::hasEnglishTagByName(m), "v2.1.0-name: english + translated -> true");
+
+        // id form: list tag_ids OR enriched named tags carrying the pinned id
+        model::comic n;
+        CHECK(!searchpath::hasEnglishTagById(n), "v2.1.0-id: empty item -> false");
+        n.tagIds = {683, 1643};
+        CHECK(!searchpath::hasEnglishTagById(n), "v2.1.0-id: unrelated tag_ids -> false");
+        n.tagIds.push_back(kEnglishTagId);
+        CHECK(searchpath::hasEnglishTagById(n), "v2.1.0-id: tag_ids contains 12227 -> true");
+        model::comic e; // enriched detail shape: id on a NAMED tag
+        model::tag engTag; engTag.name = "english"; engTag.type = "language"; engTag.id = kEnglishTagId;
+        e.tags.push_back(engTag);
+        CHECK(searchpath::hasEnglishTagById(e), "v2.1.0-id: enriched tag id 12227 -> true");
+        // uniform predicate: either form fires
+        CHECK(searchpath::isEnglish(n) && searchpath::isEnglish(e),
+              "v2.1.0-uni: isEnglish fires on either form");
+        CHECK(!searchpath::isEnglish(t), "v2.1.0-uni: translated-only comic -> false");
+        CHECK(!searchpath::isEnglish(model::comic()), "v2.1.0-uni: bare comic -> false");
+
+        // in-place filters: stable order, honest drop counts
+        std::vector<model::comic> v;
+        auto mk = [](const char* id, bool engByName, int extraTagId) {
+            model::comic x; x.id = id;
+            if (engByName) { model::tag tg; tg.name = "english"; tg.type = "language"; x.tags.push_back(tg); }
+            if (extraTagId > 0) x.tagIds.push_back(extraTagId);
+            return x;
+        };
+        v.push_back(mk("a", false, 0));
+        v.push_back(mk("b", true, 0));
+        v.push_back(mk("c", false, kEnglishTagId));
+        v.push_back(mk("d", true, kEnglishTagId));
+        v.push_back(mk("e", false, 0));
+        std::vector<model::comic> byName = v;
+        CHECK(searchpath::filterEnglishByName(byName) == 3, "v2.1.0-filter: name form drops 3 non-English rows");
+        CHECK(byName.size() == 2 && byName[0].id == "b" && byName[1].id == "d",
+              "v2.1.0-filter: name form keeps English survivors in order");
+        std::vector<model::comic> byId = v;
+        CHECK(searchpath::filterEnglishById(byId) == 3, "v2.1.0-filter: id form drops 3 rows without tag_ids 12227");
+        CHECK(byId.size() == 2 && byId[0].id == "c" && byId[1].id == "d",
+              "v2.1.0-filter: id form keeps English survivors in order");
+        std::vector<model::comic> empty;
+        CHECK(searchpath::filterEnglishByName(empty) == 0 && empty.empty(),
+              "v2.1.0-filter: empty vector is safe");
+    }
+
+    // ---- v2.1.0: predicate against the RECORDED LIVE pages ----------------
+    {
+        // lofi_search.html: the all-english capture -> the name backstop is
+        // a verified NO-OP on it (0 drops: the negative control)
+        std::vector<model::comic> comics;
+        int rows = site::eh::parseSearchPage(lofiSearch, comics);
+        CHECK(rows == 25 && (int)comics.size() == 25, "v2.1.0-live: lofi_search parses 25 rows");
+        CHECK(searchpath::filterEnglishByName(comics) == 0,
+              "v2.1.0-live: all-english capture drops 0 (negative control)");
+        bool allEng = true;
+        for (size_t i = 0; i < comics.size(); i++)
+            if (!searchpath::hasEnglishTagByName(comics[i])) allEng = false;
+        CHECK(allEng, "v2.1.0-live: every lofi_search row carries language:english");
+        // eh_lofi_tag_yuri.html: the mixed-language capture -> 12 of 25 rows
+        // carry language:english, the other 13 are dropped (positive control;
+        // counts computed from the fixture's tag tables, 2026-12-13)
+        std::vector<model::comic> yuriComics;
+        rows = site::eh::parseSearchPage(ehTagYuri, yuriComics);
+        CHECK(rows == 25, "v2.1.0-live: eh_lofi_tag_yuri parses 25 rows");
+        int dropped = searchpath::filterEnglishByName(yuriComics);
+        CHECK(dropped == 13, "v2.1.0-live: yuri page drops the 13 non-english rows (got %d)", dropped);
+        CHECK((int)yuriComics.size() == 12, "v2.1.0-live: 12 english rows survive");
+        bool survivorsEng = true;
+        for (size_t i = 0; i < yuriComics.size(); i++)
+            if (!searchpath::hasEnglishTagByName(yuriComics[i])) survivorsEng = false;
+        CHECK(survivorsEng, "v2.1.0-live: every survivor carries language:english");
+        // the nh fixtures through the id filter: the recorded yuri search
+        // capture carries 12227 on 11 of 25 items (14 dropped), the recorded
+        // tagged capture on 21 of 25 (4 dropped) - both counts computed from
+        // the fixtures' tag_ids, 2026-12-13
+        model::page p = searchpath::parseGalleryListBody(nhSearch);
+        int nhDropped = searchpath::filterEnglishById(p.comics);
+        CHECK(nhDropped == 14, "v2.1.0-live: nh search fixture drops exactly 14 (got %d)", nhDropped);
+        CHECK((int)p.comics.size() == 11, "v2.1.0-live: nh search fixture keeps 11");
+        bool nhSurvivors = true;
+        for (size_t i = 0; i < p.comics.size(); i++)
+            if (!searchpath::hasEnglishTagById(p.comics[i])) nhSurvivors = false;
+        CHECK(nhSurvivors, "v2.1.0-live: every nh survivor carries tag 12227");
+        p = searchpath::parseGalleryListBody(nhTagged);
+        nhDropped = searchpath::filterEnglishById(p.comics);
+        CHECK(nhDropped == 4, "v2.1.0-live: nh tagged fixture drops exactly 4 (got %d)", nhDropped);
+        CHECK((int)p.comics.size() == 21, "v2.1.0-live: nh tagged fixture keeps 21");
     }
 
     printf("%s: %d checks, %d failures\n",

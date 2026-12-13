@@ -52,6 +52,10 @@ bool hideAiGenerated() {
     return g_doc.hideAiGenerated();
 }
 
+bool englishOnly() {
+    return g_doc.englishOnly();
+}
+
 void setHideAiGenerated(bool value) {
     g_doc.setHideAiGenerated(value);
     if(!g_doc.dirty())
@@ -61,6 +65,18 @@ void setHideAiGenerated(bool value) {
     // drains any pending .bad backup first, and commits atomically. A
     // failed commit is logged, never fatal: the prior target stays
     // byte-intact and the in-memory value still applies for this session.
+    std::vector<std::string> items;
+    items.push_back(g_doc.serialize());
+    if(persist::commitStore(persist::STORE_SETTINGS, items))
+        PRINTF("INFO: settings committed\n");
+    else
+        PRINTF("WARN: settings commit FAILED; value applies for this session only\n");
+}
+
+void setEnglishOnly(bool value) {
+    g_doc.setEnglishOnly(value);
+    if(!g_doc.dirty())
+        return;
     std::vector<std::string> items;
     items.push_back(g_doc.serialize());
     if(persist::commitStore(persist::STORE_SETTINGS, items))

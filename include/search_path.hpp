@@ -79,6 +79,9 @@ namespace searchpath {
         // adapter filters client-side at the seam instead - the flag rides
         // along so both adapters receive the uniform request shape.
         bool aiExclude = false;
+        // v2.1.0: e-hentai uses a server-side language term plus backstop;
+        // nhentai uses the pinned id for browse-all and filters other modes.
+        bool englishOnly = false;
     };
 
     // mode/searchString/searchTag -> listingRequest (MainLayout's old
@@ -136,6 +139,16 @@ namespace searchpath {
     // the id form (client-side IS the mechanism there).
     int filterAiGeneratedByName(std::vector<model::comic> &comics);
     int filterAiGeneratedById(std::vector<model::comic> &comics);
+
+    // v2.1.0 English-only browse filter. E-hentai rows have tag names but
+    // not server ids; nhentai v2 list items carry tag_ids.
+    inline constexpr int kEnglishTagId = 12227;
+    inline const char kEnglishTagName[] = "english";
+    bool hasEnglishTagByName(const model::comic &c);
+    bool hasEnglishTagById(const model::comic &c);
+    bool isEnglish(const model::comic &c);
+    int filterEnglishByName(std::vector<model::comic> &comics);
+    int filterEnglishById(std::vector<model::comic> &comics);
 
     // ---------------------------------------------------------------------
     // Response classification (RC-2: no more silent empty pages)
