@@ -1,5 +1,6 @@
 #include "MainLayout.hpp"
 #include "MainApplication.hpp"
+#include "ui/theme.hpp"
 #include "utl.hpp"
 #include "HintBar.hpp"
 #include "site.hpp"
@@ -76,7 +77,7 @@ namespace ui {
         }
         if(Down & HidNpadButton_B) {
             // Dialog icons are texture handles now, not paths
-            int opt = mainApp->CreateShowDialog("Exit?", "Do you really want to quit?", {"yes", "no"}, true, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/shrek.png")));
+            int opt = mainApp->CreateShowDialog("Exit?", "Do you really want to quit?", {"yes", "no"}, true, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/shrek.png")), ui::prepareThemedDialog);
             if(opt == 0){
                 mainApp->Close();
             }
@@ -279,35 +280,43 @@ namespace ui {
         this->comicMenu->ApplyImageResult(res);
     }
     void MainLayout::showOptions() {
-        // G2 (t_cc2c8dc8): wiring decisions kept for the merged menu:
-        //  * use_last_opt_as_cancel = false: with `true` the LAST entry
-        //    became a cancel option, so selecting it with A returned -2
-        //    (IsOk() rejects the cancel option) and the entry was DEAD -
-        //    that is how G1's "history" entry (and, before it, the
-        //    original "site" entry) never opened. B still closes the
-        //    dialog (-1), so no entry loses its exit path.
-        //  * the prepare callback tightens the content-to-options gap:
-        //    the wrapped option rows under the conservative host bounds
-        //    (tests/test_dialog_layout.cpp pins the geometry) reach
-        //    toward the footer hint-bar zone (y 676..720); 140px keeps
-        //    the dialog clearing the bar.
-        // G4 (t_509ca024): the hide-ai-toggle entry is the options-dialog
-        // surface for the persisted hide_ai_generated setting (G0 section 3).
-        // G5 (t_41a1cfee) + G1 (t_0e256f48): the "downloads" and "history"
-        // entries open offline views (My Downloads spec section 4; read
-        // history) - they are NOT browse categories, so their branches
-        // return before the trailing loadPage().
-        // Integration: the design options plus the v2.1.0 English-only
-        // toggle form the 12-entry menu.
-        int opts = mainApp->CreateShowDialog("Options", "choose an option.", designui::categoryOptions(), false, {},
-            [](pu::ui::Dialog::Ref &dialog) {
-                dialog->SetSpaceBetweenContentAndOptions(140);
-                dialog->SetDialogColor(theme.surfacePanel);
-                dialog->SetOverColor(theme.fillRowSelected);
-                dialog->SetTitleColor(theme.textPrimary);
-                dialog->SetContentColor(theme.textSecondary);
-                dialog->SetOptionColor(theme.textPrimary);
-            });
+        if(this->optionsLayout == nullptr)
+            this->optionsLayout = OptionsLayout::New();
+        this->optionsLayout->open();
+        this->optionsLayout->setPopular(this->popular);
+        this->optionsLayout->refreshTheme();
+        this->optionsLayout->setOnSelect([this](designv22::Item item) {
+            this->activateOption(item);
+        });
+        this->optionsLayout->setOnClose([this]() {
+            mainApp->LoadLayout(mainApp->mainLayout);
+        });
+        mainApp->LoadLayout(this->optionsLayout);
+    }
+
+    void MainLayout::activateOption(const designv22::Item item) {
+        int optionIndex = -1;
+        switch(item) {
+            case designv22::Item::All: optionIndex = 0; break;
+            case designv22::Item::Search: optionIndex = 1; break;
+            case designv22::Item::PopularToggle: optionIndex = 2; break;
+            case designv22::Item::HideAiToggle: optionIndex = 3; break;
+            case designv22::Item::EnglishToggle: optionIndex = 4; break;
+            case designv22::Item::TagSearch: optionIndex = 5; break;
+            case designv22::Item::Theme: optionIndex = 6; break;
+            case designv22::Item::Site: optionIndex = 7; break;
+            case designv22::Item::Downloads: optionIndex = 8; break;
+            case designv22::Item::History: optionIndex = 9; break;
+            case designv22::Item::SaveSearch: optionIndex = 10; break;
+            case designv22::Item::SavedSearches: optionIndex = 11; break;
+        }
+        if(optionIndex != 6)
+            mainApp->LoadLayout(mainApp->mainLayout);
+        this->dispatchOption(optionIndex);
+    }
+
+    void MainLayout::dispatchOption(const int optionIndex) {
+        const int opts = optionIndex;
         if(opts == -1 || opts == -2) return;
         if(opts == 0) {
             mode = model::searchMode::ALL;
@@ -329,7 +338,7 @@ namespace ui {
             // honors sort there: /search + /galleries/tagged, live-verified).
             searchpath::sortToggleDecision sd = searchpath::sortToggleFor(mode, site::activeId());
             if(sd.blocked) {
-                mainApp->CreateShowDialog(sd.title, sd.body, {"OK"}, true);
+                mainApp->CreateShowDialog(sd.title, sd.body, {"OK"}, true, {}, ui::prepareThemedDialog);
                 return;
             }
             popular = !popular;
@@ -359,7 +368,7 @@ namespace ui {
                 next
                     ? "AI-generated comics are hidden.\ne-hentai: filtered server-side (-ai_generated).\nnhentai: filtered client-side (tag 145703); its pages can be shorter after filtering."
                     : "AI-generated comics are shown again.",
-                {"OK"}, true);
+                {"OK"}, true, {}, ui::prepareThemedDialog);
             page = 1;
         } else if(opts == 4) {
             // v2.1.0: persist the global language filter and report the
@@ -372,7 +381,7 @@ namespace ui {
                 next
                     ? "English-only browsing is on.\ne-hentai: server-side language:english plus a tag backstop.\nnhentai: browse-all uses tag 12227; search/tag results are filtered client-side and pages may be shorter."
                     : "English-only browsing is off.",
-                {"OK"}, true);
+                {"OK"}, true, {}, ui::prepareThemedDialog);
             page = 1;
         } else if(opts == 5) {
             // Manual tag search (issue #5): the user types a tag name instead of
@@ -388,42 +397,28 @@ namespace ui {
         } else if(opts == 6) {
             int selected = mainApp->CreateShowDialog(
                 "Theme",
-                "Choose dark, light or accent. Theme changes apply after restart.",
-                {"dark", "light", "accent", "cancel"}, true, {},
-                [](pu::ui::Dialog::Ref &dialog) {
-                    dialog->SetDialogColor(theme.surfacePanel);
-                    dialog->SetOverColor(theme.fillRowSelected);
-                    dialog->SetTitleColor(theme.textPrimary);
-                    dialog->SetContentColor(theme.textSecondary);
-                    dialog->SetOptionColor(theme.textPrimary);
-                });
+                "Choose dark, light or accent.",
+                {"dark", "light", "accent", "cancel"}, true, {}, ui::prepareThemedDialog);
             if(selected >= 0 && selected <= 2) {
                 const char *name = selected == 0 ? "dark" : (selected == 1 ? "light" : "accent");
-                settingsstore::setTheme(name);
-                mainApp->CreateShowDialog(
-                    "Theme selected",
-                    std::string(name) + " is stored and applies the next time ComicNX starts.",
-                    {"OK"}, true, {},
-                    [](pu::ui::Dialog::Ref &dialog) {
-                        dialog->SetDialogColor(theme.surfacePanel);
-                        dialog->SetOverColor(theme.fillRowSelected);
-                        dialog->SetTitleColor(theme.textPrimary);
-                        dialog->SetContentColor(theme.textSecondary);
-                        dialog->SetOptionColor(theme.textPrimary);
-                    });
+                if(!settingsstore::setTheme(name)) {
+                    mainApp->CreateShowDialog("Theme not saved",
+                        "Theme settings could not be saved. The current theme is unchanged.",
+                        {"OK"}, true, {}, ui::prepareThemedDialog);
+                    return;
+                }
+                theming::Variant selectedTheme = theming::Variant::Dark;
+                if(theming::parseVariant(name, selectedTheme))
+                    ui::applyThemePalette(selectedTheme);
+                this->optionsLayout->refreshTheme();
+                mainApp->CreateShowDialog("Theme selected", designv22::themeDialogCopy(),
+                    {"OK"}, true, {}, ui::prepareThemedDialog);
             }
             return;
         } else if(opts == 7) {
             // site selection (C8 seam): the nested Site dialog's own cancel is
             // its last entry
-            int st = mainApp->CreateShowDialog("Site", "which site should ComicNX browse?", {"e-hentai", "nhentai", "cancel"}, true, {},
-                [](pu::ui::Dialog::Ref &dialog) {
-                    dialog->SetDialogColor(theme.surfacePanel);
-                    dialog->SetOverColor(theme.fillRowSelected);
-                    dialog->SetTitleColor(theme.textPrimary);
-                    dialog->SetContentColor(theme.textSecondary);
-                    dialog->SetOptionColor(theme.textPrimary);
-                });
+            int st = mainApp->CreateShowDialog("Site", "which site should ComicNX browse?", {"e-hentai", "nhentai", "cancel"}, true, {}, ui::prepareThemedDialog);
             if(st == 0) {
                 site::setActive(site::SITE_EHENTAI);
             } else if(st == 1) {
@@ -455,7 +450,7 @@ namespace ui {
             // is the commit point (explicit user action, UI thread).
             searches::entry se;
             if(!searches::entryFromState(site::siteName(site::activeId()), mode, searchString, searchTag, (long long)time(0), se)) {
-                mainApp->CreateShowDialog("save-search", "nothing to save: the 'all' browse is not a query - run a search or tag search first", {"OK"}, true);
+                mainApp->CreateShowDialog("save-search", "nothing to save: the 'all' browse is not a query - run a search or tag search first", {"OK"}, true, {}, ui::prepareThemedDialog);
                 return;
             }
             // G2 rework (t_fa86478c): recordSave's bool IS the commit
@@ -469,7 +464,7 @@ namespace ui {
             // session-only message otherwise.
             bool committed = searches::recordSave(se);
             searches::saveDialog sd = searches::saveDialogFor(committed, se);
-            mainApp->CreateShowDialog(sd.title, sd.body, {"OK"}, true);
+            mainApp->CreateShowDialog(sd.title, sd.body, {"OK"}, true, {}, ui::prepareThemedDialog);
             return;
         } else if(opts == 11) {
             // G2 (t_cc2c8dc8): saved-searches view - rebuilds itself on
@@ -485,7 +480,7 @@ namespace ui {
     bool MainLayout::getInput(std::string &out) {
         if(!utl::canSwkbd()) {
             PRINTF("ERROR: Can't launch swkbd because applet mempool is depleted...\n");
-            mainApp->CreateShowDialog("Not possible in this session","You can't access the softwarekeyboard because your CFW doesn't reserve enough memory for it.\n\nIf you use Atmosphère update to at least 0.9.3 or use titleoverride.\n\nIf you use any other CFW use titleoverride (hold down R while starting a game) or switch to Atmosphère.", {"OK"}, true);
+            mainApp->CreateShowDialog("Not possible in this session","You can't access the softwarekeyboard because your CFW doesn't reserve enough memory for it.\n\nIf you use Atmosphère update to at least 0.9.3 or use titleoverride.\n\nIf you use any other CFW use titleoverride (hold down R while starting a game) or switch to Atmosphère.", {"OK"}, true, {}, ui::prepareThemedDialog);
             return false;
         }
         Result rc = 0;

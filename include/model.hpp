@@ -75,7 +75,7 @@ namespace model{
         // v2.1 semantic palette tokens.
         pu::ui::Color surfaceBg, surfacePanel, surfacePanelDim;
         pu::ui::Color fillRow, fillRowSelected;
-        pu::ui::Color textPrimary, textSecondary, accent;
+        pu::ui::Color textPrimary, textSecondary, accent, focusRing;
         pu::ui::Color statusOk, statusWarn, statusInfo, statusError;
         bool accentVariant = false;
         // Legacy aliases kept during the visual migration.

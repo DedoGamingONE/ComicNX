@@ -84,12 +84,16 @@ void setHideAiGenerated(bool value) {
     commitIfDirty();
 }
 
-void setTheme(const std::string &name) {
+bool setTheme(const std::string &name) {
+    const std::string previous = g_doc.themeName();
     if(!g_doc.setTheme(name)) {
         PRINTF("WARN: ignored unknown theme name\n");
-        return;
+        return false;
     }
-    commitIfDirty();
+    if(commitIfDirty())
+        return true;
+    g_doc.setTheme(previous);
+    return false;
 }
 
 void setVerbosePhaseTiming(bool value) {
