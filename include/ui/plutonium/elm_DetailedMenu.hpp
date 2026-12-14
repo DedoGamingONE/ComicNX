@@ -50,6 +50,7 @@ namespace pu::ui::elm
             void SetScrollbarColor(Color Color);
             void SetCallback(std::function<void()> Callback);
             void SetOnSelectionChanged(std::function<void()> Callback);
+            void SetOnPastEndPull(std::function<void(int)> Callback);
             void SetCrossSiteRows(bool enabled);
             void AddItem(model::comic *);
             void ClearItems();
@@ -97,6 +98,8 @@ namespace pu::ui::elm
             menu_repeat::Gate dpadUpRepeat;
             std::function<void()> onclick;
             std::function<void()> onselch;
+            std::function<void(int)> onPastEndPull;
+            int pastEndPullPixels = 0;
             std::vector<model::comic *> itms;
             // Current Plutonium identifies fonts by name and textures by raw SDL2 handle
             std::string basefont;

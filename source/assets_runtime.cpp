@@ -1,6 +1,7 @@
 #include "assets_runtime.hpp"
 
 #include "assets_manifest.hpp"
+#include "assets_resolution.hpp"
 #include "comicnx.hpp"
 #include "fs.hpp"
 
@@ -78,29 +79,24 @@ pu::sdl2::Texture image(const std::string &slot) {
     attempted.insert(slot);
 
     loadManifest();
-    auto entry = manifest.entries.find(slot);
-    if(entry != manifest.entries.end()) {
-        const std::string path = std::string(kAssetsRoot) + entry->second;
-        if(!fs::fileExists(path)) {
-            PRINTF("WARN: asset slot %s file missing for this session\n", slot.c_str());
-        } else {
-            pu::sdl2::Texture texture = tryImage(path);
-            if(texture != nullptr) {
-                imageCache.emplace(slot, texture);
-                return texture;
-            }
-            PRINTF("WARN: asset slot %s failed to decode; using fallback\n", slot.c_str());
-        }
-    }
-
-    const std::string fallback = assets::embeddedFallbackPath(slot);
-    if(!fallback.empty()) {
-        pu::sdl2::Texture texture = tryImage(fallback);
+    std::string resolvedPath;
+    const bool sdEntryPresent = manifest.entries.count(slot) != 0;
+    const assets::ResolutionState state = assets::resolveImage(
+        manifest, slot, kAssetsRoot,
+        [](const std::string &path) { return fs::fileExists(path); },
+        [](const std::string &path) { return pu::ui::render::LoadImageFromFile(path) != nullptr; },
+        resolvedPath);
+    if(state == assets::ResolutionState::Decoded) {
+        pu::sdl2::Texture texture = tryImage(resolvedPath);
         if(texture != nullptr) {
             imageCache.emplace(slot, texture);
             return texture;
         }
     }
+    if(sdEntryPresent && state == assets::ResolutionState::Missing)
+        PRINTF("WARN: asset slot %s file missing for this session\n", slot.c_str());
+    else if(sdEntryPresent && state == assets::ResolutionState::Undecodable)
+        PRINTF("WARN: asset slot %s failed to decode; using fallback\n", slot.c_str());
     imageCache.emplace(slot, nullptr);
     return nullptr;
 }

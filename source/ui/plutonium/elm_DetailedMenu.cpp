@@ -169,6 +169,11 @@ namespace pu::ui::elm
         this->onselch = Callback;
     }
 
+    void RichMenu::SetOnPastEndPull(std::function<void(int)> Callback)
+    {
+        this->onPastEndPull = Callback;
+    }
+
     void RichMenu::SetCrossSiteRows(bool enabled)
     {
         this->crossSiteRows = enabled;
@@ -432,6 +437,7 @@ namespace pu::ui::elm
                     if(hit >= 0 && Pos.IsPressed())
                     {
                         this->touchDrag.Begin(Pos.y);
+                        this->pastEndPullPixels = 0;
                         this->touchPressedItem = hit;
                         this->touchLastItem = hit;
                         if(hit != this->isel)
@@ -453,6 +459,19 @@ namespace pu::ui::elm
                     {
                         const s32 first = touch::ScrollFirstItem(this->fisel, rowDelta,
                             this->itms.size(), visible);
+                        if(first == this->fisel && rowDelta > 0 &&
+                           this->fisel + visible >= (s32)this->itms.size())
+                        {
+                            if(this->pastEndPullPixels >= 0)
+                            {
+                                this->pastEndPullPixels += rowDelta * this->isize;
+                                if(this->pastEndPullPixels >= 32)
+                                {
+                                    if(this->onPastEndPull) this->onPastEndPull(this->pastEndPullPixels);
+                                    this->pastEndPullPixels = -1;
+                                }
+                            }
+                        }
                         if(first != this->fisel)
                         {
                             this->fisel = first;
@@ -479,6 +498,7 @@ namespace pu::ui::elm
             if(this->touchDrag.IsActive())
             {
                 const bool isTap = this->touchDrag.End();
+                this->pastEndPullPixels = 0;
                 if(isTap && this->touchPressedItem >= 0 &&
                    this->touchLastItem == this->touchPressedItem)
                 {

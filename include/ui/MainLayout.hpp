@@ -6,6 +6,7 @@
 #include "search_path.hpp"
 #include "searches.hpp"
 #include "credits_chord.hpp"
+#include "easter_egg_triggers.hpp"
 #include "ui/plutonium/elm_DetailedMenu.hpp"
 #include "OptionsLayout.hpp"
 
@@ -71,6 +72,7 @@ namespace ui {
             long lastHttpStatus = 0;
             std::string lastStatusDetail;
             credits::ChordTracker creditsChord;
+            easteregg::OverscrollReveal overscrollReveal;
             int consecutiveTransportErrors = 0;
             std::string headerLine;
     };

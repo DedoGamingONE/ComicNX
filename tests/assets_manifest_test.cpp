@@ -39,6 +39,29 @@ void testValidManifestAndClosedSlots() {
     check(!parsed.warnings.empty(), "unknown slot emits a warning");
 }
 
+void testEasterSlotsAreClosedAllowlistEntries() {
+    const auto parsed = assets::parseManifest(
+        "{\"schema_version\":1,\"entries\":["
+        "{\"id\":\"easter_studio_shigeki\",\"path\":\"art/studio.png\"},"
+        "{\"id\":\"easter_photo_1\",\"path\":\"private/one.jpeg\"},"
+        "{\"id\":\"easter_photo_2\",\"path\":\"private/two.jpeg\"},"
+        "{\"id\":\"easter_unapproved\",\"path\":\"art/unknown.png\"}]}"
+    );
+    check(parsed.valid, "schema v1 easter slots parse");
+    check(parsed.entries.size() == 3, "only the three approved easter slots are retained");
+    check(parsed.entries.at("easter_studio_shigeki") == "art/studio.png",
+          "Studio Shigeki SD path is retained");
+    check(parsed.entries.at("easter_photo_1") == "private/one.jpeg",
+          "first photo SD path is retained");
+    check(parsed.entries.at("easter_photo_2") == "private/two.jpeg",
+          "second photo SD path is retained");
+    check(assets::embeddedFallbackPath("easter_studio_shigeki").empty() &&
+          assets::embeddedFallbackPath("easter_photo_1").empty() &&
+          assets::embeddedFallbackPath("easter_photo_2").empty(),
+          "easter slots have no embedded fallback");
+    check(parsed.warnings.size() == 1, "unapproved easter slot is rejected with a warning");
+}
+
 void testOptionalEntriesAndUnknownMembers() {
     const auto parsed = assets::parseManifest("{\"schema_version\":1,\"future\":true}");
     check(parsed.valid, "entries is optional");
@@ -95,6 +118,7 @@ void testFirstDuplicateWinsEvenWhenInvalid() {
 
 int main() {
     testValidManifestAndClosedSlots();
+    testEasterSlotsAreClosedAllowlistEntries();
     testOptionalEntriesAndUnknownMembers();
     testWholeManifestFailures();
     testPathValidationAndNormalization();

@@ -6,6 +6,7 @@
 #include "model.hpp"
 
 #include <algorithm>
+#include <chrono>
 
 extern model::theme theme;
 
@@ -79,6 +80,13 @@ CreditsLayout::CreditsLayout() : pu::ui::Layout() {
     this->fallbackTitle->SetHorizontalAlign(pu::ui::elm::HorizontalAlign::Center);
     this->Add(this->fallbackTitle);
 
+    this->captionText = pu::ui::elm::TextBlock::New(500, 545, "");
+    this->captionText->SetFont(pu::ui::MakeDefaultFontName(27));
+    this->captionText->SetColor(theme.textSecondary);
+    this->captionText->SetHorizontalAlign(pu::ui::elm::HorizontalAlign::Center);
+    this->captionText->SetVisible(false);
+    this->Add(this->captionText);
+
     this->splash = pu::ui::elm::Image::New(500, 95, nullptr);
     this->Add(this->splash);
     this->watermark = pu::ui::elm::Image::New(0, 0, nullptr);
@@ -98,38 +106,114 @@ void CreditsLayout::applyTheme() {
     this->awesome->SetColor(theme.textPrimary);
     this->awesomeUrl->SetColor(theme.textSecondary);
     this->fallbackTitle->SetColor(theme.textPrimary);
+    this->captionText->SetColor(theme.textSecondary);
 }
 
 void CreditsLayout::enter() {
+    this->easterChord.reset();
     this->explicitVariant = false;
     this->revealVariant = false;
+    this->easterReveal = easteregg::Reveal::None;
+    this->photoChoice = 0;
+    this->applyRevealState();
     this->showArt();
 }
 
+void CreditsLayout::applyRevealState() {
+    const bool revealing = this->easterReveal != easteregg::Reveal::None;
+    this->title->SetVisible(!revealing);
+    this->creator->SetVisible(!revealing);
+    this->prompt->SetVisible(!revealing);
+    this->promptUrl->SetVisible(!revealing);
+    this->awesome->SetVisible(!revealing);
+    this->awesomeUrl->SetVisible(!revealing);
+    this->strip->SetVisible(!revealing);
+    this->captionText->SetText(revealing ? easteregg::revealCaption(this->easterReveal) : "");
+    this->captionText->SetVisible(revealing && easteregg::revealCaption(this->easterReveal)[0] != '\0');
+}
+
 void CreditsLayout::showArt() {
-    const char *slot = this->revealVariant ? "hidden_reveal" :
-        (this->explicitVariant ? "credits_splash_explicit" : "credits_splash");
-    pu::sdl2::Texture texture = loadSlot(slot);
+    const char *slot = this->easterReveal != easteregg::Reveal::None
+        ? easteregg::revealSlot(this->easterReveal, this->photoChoice)
+        : (this->revealVariant ? "hidden_reveal" :
+        (this->explicitVariant ? "credits_splash_explicit" : "credits_splash"));
+    pu::sdl2::Texture texture = slot != nullptr ? loadSlot(slot) : nullptr;
     fitImage(this->splash, texture, 500, 95, 720, 430);
-    this->fallbackTitle->SetText(texture == nullptr ? "ComicNX" : "");
+    this->fallbackTitle->SetText(this->easterReveal != easteregg::Reveal::None
+        ? easteregg::revealTitle(this->easterReveal)
+        : (texture == nullptr ? "ComicNX" : ""));
 
     pu::sdl2::Texture stripTexture = loadSlot("credits_strip");
     fitImage(this->strip, stripTexture, 40, 548, 1200, 96);
     pu::sdl2::Texture watermarkTexture = nullptr;
-    if(!this->explicitVariant && !this->revealVariant)
+    if(this->easterReveal == easteregg::Reveal::None && !this->explicitVariant && !this->revealVariant)
         watermarkTexture = loadSlot("credits_watermark");
     fitImage(this->watermark, watermarkTexture, 1060, 70, 160, 160);
+}
+
+bool CreditsLayout::confirmPhotoWarning() {
+    constexpr bool kOwnerApprovedSensitivePhotos = true;
+    if(!kOwnerApprovedSensitivePhotos) {
+        mainApp->CreateShowDialog("Unavailable",
+            "Sensitive photo reveals are disabled pending owner approval.", {"OK"}, true);
+        return false;
+    }
+    const s32 consent = mainApp->CreateShowDialog("Sensitive content",
+        "Sensitive owner-provided imagery. Continue?", {"Continue", "Cancel"}, true);
+    if(consent != 0) return false;
+    const s32 selected = mainApp->CreateShowDialog("Choose photo", "Select an image to load.", {"1", "2", "Cancel"}, true);
+    if(selected < 0 || selected > 1) return false;
+    this->photoChoice = selected + 1;
+    const char *selectedSlot = easteregg::revealSlot(easteregg::Reveal::Photo, this->photoChoice);
+    if(selectedSlot == nullptr || assets_runtime::image(selectedSlot) == nullptr) {
+        this->photoChoice = 0;
+        mainApp->CreateShowDialog("Photo unavailable", "The selected image is not available on the SD card.", {"OK"}, true);
+        return false;
+    }
+    this->easterReveal = easteregg::Reveal::Photo;
+    this->applyRevealState();
+    this->showArt();
+    return true;
+}
+
+void CreditsLayout::showOverscrollReveal() {
+    this->enter();
+    this->revealVariant = true;
+    this->showArt();
 }
 
 void CreditsLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {
     (void)Up;
     (void)Held;
     (void)Pos;
+    const easteregg::CreditsTrigger egg = this->easterChord.update(
+        easteregg::CreditsChordTracker::Clock::now(), true,
+        (Held & HidNpadButton_ZL) != 0, (Held & HidNpadButton_ZR) != 0,
+        (Held & HidNpadButton_StickL) != 0, (Held & HidNpadButton_StickR) != 0,
+        (Down & ~(HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_StickL | HidNpadButton_StickR)) != 0);
+    if(egg == easteregg::CreditsTrigger::Studio) {
+        this->easterReveal = easteregg::Reveal::Studio;
+        this->photoChoice = 0;
+        this->applyRevealState();
+        this->showArt();
+        return;
+    }
+    if(egg == easteregg::CreditsTrigger::PhotoWarning) {
+        this->confirmPhotoWarning();
+        return;
+    }
     if((Down & HidNpadButton_Plus) || (Down & HidNpadButton_Minus)) {
         mainApp->Close();
         return;
     }
     if(Down & HidNpadButton_B) {
+        if(easteregg::bReturnsToCredits(this->easterReveal)) {
+            this->easterReveal = easteregg::Reveal::None;
+            this->photoChoice = 0;
+            this->applyRevealState();
+            this->showArt();
+            return;
+        }
         mainApp->LoadLayout(mainApp->mainLayout);
         return;
     }

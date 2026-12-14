@@ -55,6 +55,12 @@ namespace ui {
         this->comicMenu->SetFocusRingColor(theme.focusRing);
         this->comicMenu->SetScrollbarColor(theme.textSecondary);
         this->comicMenu->SetCallback(std::bind(&MainLayout::onItemClick, this));
+        this->comicMenu->SetOnPastEndPull([this](int pixels) {
+            if(this->overscrollReveal.update(true, true, pixels)) {
+                mainApp->creditsLayout->showOverscrollReveal();
+                mainApp->LoadLayout(mainApp->creditsLayout);
+            }
+        });
         this->Add(this->topBarRect);    
         this->Add(this->logo);
         for(auto &segment : this->topSegments) this->Add(segment);
@@ -515,7 +521,13 @@ namespace ui {
         return searchpath::normalizeInput(tmpstring, out);
     }
     bool MainLayout::search() {
-        return getInput(searchString);
+        if(!getInput(searchString)) return false;
+        if(easteregg::routeExactPhotoSearch(searchString,
+                [this]() { return mainApp->creditsLayout->confirmPhotoWarning(); },
+                [this]() {
+                mainApp->LoadLayout(mainApp->creditsLayout);
+                })) return false;
+        return true;
     }
     void MainLayout::onItemClick() {
         comic = this->comics[this->comicMenu->GetSelectedIndex()];

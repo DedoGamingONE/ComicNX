@@ -113,6 +113,14 @@ echo "== v2.1 D-pad hold repeat =="
 echo "== v2.1 SD asset manifest =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/assets_manifest_test.cpp source/assets_manifest.cpp -o "$bindir/assets_manifest_test"
 "$bindir/assets_manifest_test" || rc=$?
+echo "== easter-egg trigger and touch overscroll contracts =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/easter_egg_triggers_test.cpp source/easter_egg_triggers.cpp source/assets_manifest.cpp -o "$bindir/easter_egg_triggers_test"
+"$bindir/easter_egg_triggers_test" || rc=$?
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/easter_egg_route_test.cpp source/easter_egg_triggers.cpp -o "$bindir/easter_egg_route_test"
+"$bindir/easter_egg_route_test" || rc=$?
+echo "== easter asset fixture and reveal presentation contracts =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/easter_asset_behavior_test.cpp source/assets_manifest.cpp source/easter_egg_triggers.cpp -o "$bindir/easter_asset_behavior_test"
+"$bindir/easter_asset_behavior_test" || rc=$?
 echo "== v2.1 theme palette and contrast =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/theme_palette_test.cpp source/theme_palette.cpp -o "$bindir/theme_palette_test"
 "$bindir/theme_palette_test" || rc=$?

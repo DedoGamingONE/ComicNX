@@ -29,7 +29,9 @@ std::string stringMember(const rapidjson::Value &object, const char *name) {
 bool isKnownSlot(const std::string &id) {
     return id == "credits_splash" || id == "credits_splash_explicit" ||
            id == "credits_watermark" || id == "credits_strip" ||
-           id == "badge_anal_filter" || id == "hidden_reveal";
+           id == "badge_anal_filter" || id == "hidden_reveal" ||
+           id == "easter_studio_shigeki" || id == "easter_photo_1" ||
+           id == "easter_photo_2";
 }
 
 std::string embeddedFallbackPath(const std::string &id) {
