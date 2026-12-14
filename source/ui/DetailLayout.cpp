@@ -1,5 +1,6 @@
 #include "DetailLayout.hpp"
 #include "MainApplication.hpp"
+#include "ui/theme.hpp"
 #include "utl.hpp"
 #include "HintBar.hpp"
 #include "download_manager.hpp"
@@ -89,7 +90,7 @@ namespace ui {
                                                    : std::string("pages unknown");
             int opts = mainApp->CreateShowDialog("download gallery?",
                 "download \"" + name + "\" (" + pageText + ") in full? resumes across launches.",
-                {"download", "cancel"}, true);
+                {"download", "cancel"}, true, {}, ui::prepareThemedDialog);
             if(opts == 0) {
                 // Desired-state insert: the manager replays it across
                 // launches and plans the page jobs under the queue-depth
@@ -316,7 +317,7 @@ namespace ui {
     void DetailLayout::onItemClick() {
         model::tag tag = comic.tags[this->tagMenu->GetSelectedIndex()];
         PRINTF("INFO: clicked on %s\n", tag.name.c_str());
-        int opts = mainApp->CreateShowDialog("search Tag?" , "do you really want to search for: " + tag.name, {"OK", "Cancel"}, true);
+        int opts = mainApp->CreateShowDialog("search Tag?" , "do you really want to search for: " + tag.name, {"OK", "Cancel"}, true, {}, ui::prepareThemedDialog);
         if(opts == 0) {
             PRINTF("INFO: searching for tag: %s: %d\n", tag.name.c_str(), tag.id);
             mainApp->LoadLayout(mainApp->mainLayout);

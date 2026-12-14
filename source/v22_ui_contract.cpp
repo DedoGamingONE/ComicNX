@@ -71,6 +71,35 @@ const std::vector<Item> &items(Tab tab) {
     }
 }
 
+const char *itemLabel(Item item) {
+    switch(item) {
+        case Item::All: return "All";
+        case Item::Search: return "Search";
+        case Item::PopularToggle: return "Popular";
+        case Item::TagSearch: return "Tag search";
+        case Item::Site: return "Site";
+        case Item::HideAiToggle: return "Hide AI-generated";
+        case Item::EnglishToggle: return "English-only";
+        case Item::Theme: return "Theme";
+        case Item::Downloads: return "Downloads";
+        case Item::History: return "History";
+        case Item::SaveSearch: return "Save current search";
+        case Item::SavedSearches: return "Saved searches";
+    }
+    return "";
+}
+
+std::string itemValue(Item item, bool popular, bool hideAi, bool englishOnly,
+                      const std::string &themeName) {
+    switch(item) {
+        case Item::PopularToggle: return popular ? "On" : "Off";
+        case Item::HideAiToggle: return hideAi ? "On" : "Off";
+        case Item::EnglishToggle: return englishOnly ? "On" : "Off";
+        case Item::Theme: return themeName;
+        default: return "";
+    }
+}
+
 Cursor initialCursor() {
     return {Tab::Browse, 0};
 }
@@ -117,12 +146,8 @@ Token tokenFor(Surface surface, Role role) {
 }
 
 theming::Rgb focusRingColor(Theme theme) {
-    switch(theme) {
-        case Theme::Light: return {24, 90, 188};
-        case Theme::Accent: return {255, 209, 102};
-        case Theme::Dark:
-        default: return {168, 208, 240};
-    }
+    const auto variant = static_cast<theming::Variant>(theme);
+    return theming::palette(variant).focusRing;
 }
 
 ApplyMode themeApplyMode() {

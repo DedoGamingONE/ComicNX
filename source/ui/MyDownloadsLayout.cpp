@@ -4,6 +4,7 @@
 // existing detail open path with the manifest replay fields.
 #include "MyDownloadsLayout.hpp"
 #include "MainApplication.hpp"
+#include "ui/theme.hpp"
 #include "HintBar.hpp"
 #include "DetailLayout.hpp"
 #include "model.hpp"
@@ -155,7 +156,7 @@ namespace ui {
         const downloads::Item &item = items[idx];
         int opts = mainApp->CreateShowDialog("remove download?",
             "remove \"" + fitTitle(item.title, 60) + "\" from My Downloads? cached image files are kept.",
-            {"remove", "cancel"}, true);
+            {"remove", "cancel"}, true, {}, ui::prepareThemedDialog);
         if(opts == 0) {
             dlmgr::removeItem(item.site, item.id);
             this->loadItems();

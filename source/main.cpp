@@ -12,6 +12,7 @@
 #include "history.hpp"
 #include "searches.hpp"
 #include "theme_palette.hpp"
+#include "ui/theme.hpp"
 
 using namespace swurl;
 model::theme theme;
@@ -30,6 +31,7 @@ static void setThemePalette(theming::Variant variant) {
     theme.textPrimary = themeColor(p.textPrimary);
     theme.textSecondary = themeColor(p.textSecondary);
     theme.accent = themeColor(p.accent);
+    theme.focusRing = themeColor(p.focusRing);
     theme.statusOk = themeColor(p.statusOk);
     theme.statusWarn = themeColor(p.statusWarn);
     theme.statusInfo = themeColor(p.statusInfo);
@@ -39,6 +41,20 @@ static void setThemePalette(theming::Variant variant) {
     theme.textColor = theme.textPrimary;
     theme.hoverColor = theme.surfacePanel;
     theme.tagBg = theme.surfacePanelDim;
+}
+
+namespace ui {
+void applyThemePalette(const theming::Variant variant) {
+    setThemePalette(variant);
+}
+
+void prepareThemedDialog(pu::ui::Dialog::Ref &dialog) {
+    dialog->SetDialogColor(theme.surfacePanel);
+    dialog->SetOverColor(theme.fillRowSelected);
+    dialog->SetTitleColor(theme.textPrimary);
+    dialog->SetContentColor(theme.textSecondary);
+    dialog->SetOptionColor(theme.textPrimary);
+}
 }
 
 void init(){
@@ -64,7 +80,7 @@ void init(){
     theming::Variant selectedTheme = theming::Variant::Dark;
     if(!theming::parseVariant(settingsstore::themeName(), selectedTheme))
         selectedTheme = theming::Variant::Dark;
-    setThemePalette(selectedTheme);
+    ui::applyThemePalette(selectedTheme);
 
     PRINTF("INFO: preparing swurl\n");
     SessionManager::initialize();

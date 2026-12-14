@@ -3,6 +3,7 @@
 #include "theme_palette.hpp"
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 namespace designv22 {
@@ -100,6 +101,9 @@ inline constexpr int kNoTarget = -1;
 inline constexpr int kTouchScrollThreshold = 8;
 
 const std::vector<Item> &items(Tab tab);
+const char *itemLabel(Item item);
+std::string itemValue(Item item, bool popular, bool hideAi, bool englishOnly,
+                      const std::string &themeName);
 Cursor initialCursor();
 Cursor moveCursor(Cursor cursor, Direction direction);
 Item itemAt(Cursor cursor);

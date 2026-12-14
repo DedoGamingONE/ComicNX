@@ -7,6 +7,7 @@
 #include "searches.hpp"
 #include "credits_chord.hpp"
 #include "ui/plutonium/elm_DetailedMenu.hpp"
+#include "OptionsLayout.hpp"
 
 #include <vector>
 
@@ -47,12 +48,15 @@ namespace ui {
             // screen edges or run behind the logo.
             void setHeaderText(const std::string &line);
             void showOptions();
+            void activateOption(designv22::Item item);
+            void dispatchOption(int optionIndex);
             bool search();
             bool getInput(std::string &out);
             void onItemClick();
             Rectangle::Ref topBarRect;
             Image::Ref logo;
             std::vector<TextBlock::Ref> topSegments;
+            OptionsLayout::Ref optionsLayout;
             RichMenu::Ref comicMenu;
             std::vector<model::comic> comics;
             std::string searchString;

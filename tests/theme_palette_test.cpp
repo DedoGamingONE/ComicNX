@@ -49,6 +49,7 @@ void testPaletteTokens() {
     checkRgb(dark.textPrimary, 217, 217, 217, "dark primary text token");
     checkRgb(dark.textSecondary, 154, 154, 154, "dark secondary text token");
     checkRgb(dark.accent, 127, 178, 229, "dark accent token");
+    checkRgb(dark.focusRing, 168, 208, 240, "dark focus ring token");
     checkRgb(dark.statusOk, 125, 201, 127, "dark success token");
     checkRgb(dark.statusWarn, 224, 179, 65, "dark warning token");
     checkRgb(dark.statusInfo, 127, 178, 229, "dark info token");
@@ -63,6 +64,7 @@ void testPaletteTokens() {
     checkRgb(light.textPrimary, 20, 20, 20, "light primary text token");
     checkRgb(light.textSecondary, 74, 77, 82, "light secondary text token");
     checkRgb(light.accent, 24, 90, 188, "light accent token");
+    checkRgb(light.focusRing, 24, 90, 188, "light focus ring token");
     checkRgb(light.statusOk, 15, 92, 34, "light success token");
     checkRgb(light.statusWarn, 110, 74, 0, "light warning token");
     checkRgb(light.statusInfo, 20, 78, 148, "light info token");
@@ -77,6 +79,7 @@ void testPaletteTokens() {
     checkRgb(accent.textPrimary, 217, 217, 217, "accent primary text token");
     checkRgb(accent.textSecondary, 182, 198, 216, "accent secondary text token");
     checkRgb(accent.accent, 127, 178, 229, "accent color token");
+    checkRgb(accent.focusRing, 255, 209, 102, "accent focus ring token");
     checkRgb(accent.statusOk, 125, 201, 127, "accent success token");
     checkRgb(accent.statusWarn, 224, 179, 65, "accent warning token");
     checkRgb(accent.statusInfo, 127, 178, 229, "accent info token");
@@ -127,6 +130,11 @@ void testWcagContrastTargets() {
 
         check(worstContrast(p.accent, textFills) >= 3.0,
               "accent role meets 3:1 across every fill");
+        const std::vector<theming::Rgb> focusFills = {
+            p.surfaceBg, p.surfacePanel, p.surfacePanelDim, p.fillRow, p.fillRowSelected
+        };
+        check(worstContrast(p.focusRing, focusFills) >= 3.0,
+              "focus ring meets 3:1 across every interactive fill");
     }
 }
 }

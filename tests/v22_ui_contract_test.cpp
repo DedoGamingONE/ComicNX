@@ -32,6 +32,25 @@ int main() {
         Item::EnglishToggle, Item::Theme}, "Preferences tab order is fixed");
     expect(items(Tab::Library) == std::vector<Item>{Item::Downloads, Item::History,
         Item::SaveSearch, Item::SavedSearches}, "Library tab order is fixed");
+    const Item displayedItems[] = {Item::All, Item::Search, Item::PopularToggle,
+        Item::TagSearch, Item::Site, Item::HideAiToggle, Item::EnglishToggle,
+        Item::Theme, Item::Downloads, Item::History, Item::SaveSearch,
+        Item::SavedSearches};
+    const char *displayLabels[] = {"All", "Search", "Popular", "Tag search", "Site",
+        "Hide AI-generated", "English-only", "Theme", "Downloads", "History",
+        "Save current search", "Saved searches"};
+    for(std::size_t i = 0; i < 12; ++i)
+        expect(std::string(itemLabel(displayedItems[i])) == displayLabels[i],
+            "options display label matches the committed category spec");
+    expect(std::string(itemLabel(Item::All)) != "an option.",
+        "the placeholder copy is not used as an action label");
+    expect(itemValue(Item::PopularToggle, true, false, false, "dark") == "On" &&
+           itemValue(Item::HideAiToggle, false, true, false, "dark") == "On" &&
+           itemValue(Item::EnglishToggle, false, false, true, "dark") == "On" &&
+           itemValue(Item::Theme, false, false, false, "accent") == "accent",
+        "toggle state and current theme value are trailing row values");
+    expect(itemValue(Item::Search, false, false, false, "dark").empty(),
+        "actions without persistent state have no trailing value");
 
     const auto geometry = panelGeometry();
     expect(geometry.surfaceWidth == 1280 && geometry.surfaceHeight == 720 &&
