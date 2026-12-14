@@ -2,6 +2,7 @@
 
 #include <pu/Plutonium>
 #include "net_queue.hpp"
+#include "reader_prefetch.hpp"
 
 using namespace pu::ui::elm;
 namespace ui {
@@ -31,7 +32,11 @@ namespace ui {
             // D1 async page state
             int pageSeq = 0;
             bool pagePending = false;
+            bool readerActive = false;
+            readerprefetch::Session prefetchSession;
             void requestPage();
+            void retargetPrefetch();
+            void leaveReader();
             void setImage(std::string path);
             void fixLayout();
             // Card t_036c9bb4: blank the page slot when a new gallery's

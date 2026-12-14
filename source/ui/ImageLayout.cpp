@@ -2,6 +2,8 @@
 #include "MainApplication.hpp"
 #include "HintBar.hpp"
 #include "net_queue.hpp"
+#include "reader_prefetch.hpp"
+#include "web.hpp"
 #include "image_slot.hpp"
 
 extern model::theme theme;
@@ -42,14 +44,37 @@ namespace ui {
     void ImageLayout::requestPage() {
         this->pagePending = true;
         this->pageInfo->SetText(std::to_string(this->position) + "/" + std::to_string(comic.pages) + "  loading...");
-        this->pageSeq = netq::enqueueImageResolve(comic, this->position, false);
+        const std::vector<int> prefetchPages = this->prefetchSession.pagesAhead(
+            this->position, comic.pages,
+            [](int page) { return !web::findCachedPage(comic, page).empty(); });
+        this->pageSeq = netq::enqueueReaderPage(comic, this->position, prefetchPages);
+    }
+    void ImageLayout::retargetPrefetch() {
+        if(!this->readerActive || !this->prefetchSession.ready())
+            return;
+        const std::vector<int> pages = this->prefetchSession.pagesAhead(
+            this->position, comic.pages,
+            [](int page) { return !web::findCachedPage(comic, page).empty(); });
+        netq::retargetReaderPrefetch(comic, pages);
+    }
+    void ImageLayout::leaveReader() {
+        this->readerActive = false;
+        this->pagePending = false;
+        this->prefetchSession.begin();
+        netq::cancelReaderPrefetch();
     }
     void ImageLayout::loadComic() {
+        this->readerActive = true;
+        this->prefetchSession.begin();
+        netq::cancelReaderPrefetch();
         this->position = 1;
         this->blankPageSlot();
         this->requestPage();
     }
     void ImageLayout::loadComicEnd() {
+        this->readerActive = true;
+        this->prefetchSession.begin();
+        netq::cancelReaderPrefetch();
         this->position = comic.pages;
         this->blankPageSlot();
         this->requestPage();
@@ -65,11 +90,15 @@ namespace ui {
     void ImageLayout::onNetResult(const netq::Result &res) {
         if(res.kind != netq::JobKind::IMG_RESOLVE)
             return;
-        if(!this->pagePending || res.seq != this->pageSeq)
+        if(!this->readerActive || !this->pagePending || res.seq != this->pageSeq)
             return; // stale page turn (user already moved on)
         this->pagePending = false;
         if(res.ok && !res.path.empty()) {
             this->setImage(res.path);
+            if(!this->prefetchSession.ready()) {
+                this->prefetchSession.markFirstPageLoaded();
+                this->retargetPrefetch();
+            }
         } else {
             // explicit failure (RC-2): visible retry hint, never a silent stall
             this->pageInfo->SetText(std::to_string(this->position) + "/" + std::to_string(comic.pages) + "  failed - page again to retry");
@@ -116,24 +145,32 @@ namespace ui {
             this->image->SetImage(nullptr);
     }
     void ImageLayout::next(){
+        if(!this->readerActive)
+            return;
         if(this->position < comic.pages){
             this->position++;
             this->requestPage();
         } else {
+            this->leaveReader();
             mainApp->LoadLayout(mainApp->detailLayout);
         }
     }
     void ImageLayout::prev(){
+        if(!this->readerActive)
+            return;
         if(this->position > 1){
             this->position--;
             this->requestPage();
         } else {
+            this->leaveReader();
             mainApp->LoadLayout(mainApp->detailLayout);
         }
     }
     void ImageLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {
         if(Down & HidNpadButton_B) {
+            this->leaveReader();
             mainApp->LoadLayout(mainApp->detailLayout);
+            return;
         }
         if(Down & HidNpadButton_X) {
             if(isFlipped) {

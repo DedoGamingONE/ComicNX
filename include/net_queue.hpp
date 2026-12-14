@@ -42,6 +42,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "model.hpp"
 #include "search_path.hpp"
@@ -67,6 +68,7 @@ namespace netq {
         model::comic comic;                // DETAIL / IMG_*
         int page = 1;                      // IMG_RESOLVE
         bool thumb = false;                // IMG_RESOLVE
+        bool prefetch = false;             // background reader IMG_RESOLVE
         std::string url;                   // IMG_DOWNLOAD
         std::string localPath;             // IMG_DOWNLOAD
     };
@@ -119,6 +121,16 @@ namespace netq {
     int enqueueDetail(model::comic comic);
     int enqueueImageDownload(const std::string& url, const std::string& localPath, site::SiteId siteId);
     int enqueueImageResolve(model::comic comic, int page, bool thumb);
+    // Atomically replace the speculative window and enqueue the visible
+    // reader page so the current page is never stuck behind new prefetches.
+    int enqueueReaderPage(model::comic comic, int page,
+                          const std::vector<int>& prefetchPages);
+    // Replace the pending reader-prefetch window. At most five unique pages
+    // are accepted, and speculative work never evicts other queued jobs.
+    std::vector<int> retargetReaderPrefetch(const model::comic& comic,
+                                            const std::vector<int>& pages);
+    // Remove queued reader-prefetch work when leaving or reopening the reader.
+    void cancelReaderPrefetch();
     // G5 (t_41a1cfee): full-gallery download manager page job (cache-first
     // resolve + streaming download; only dlmgr::Manager enqueues/polls it).
     int enqueueDownloadPage(model::comic comic, int page);
