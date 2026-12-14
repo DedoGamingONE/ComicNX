@@ -82,11 +82,13 @@ int main() {
     status.cacheCount = 2;
     status.queueCount = 1;
     status.downloadCount = 3;
+    status.galleryProgress = "gallery 4/12 (#2)";
     status.networkDown = true;
     status.alert = "[network error]";
     status.verbose = true;
     const auto segments = statusSegments(status);
-    expect(segments.size() == 6, "status includes context, cache, queue, downloads, network and alert");
+    expect(segments.size() == 7, "status includes context, cache, queue, downloads, gallery progress, network and alert");
+    expect(segments[4].text == "gallery 4/12 (#2)", "gallery status renders image progress and queue position");
     expect(segments.front().text == "search: test" && segments.front().glyph == 0, "status context is first and has no glyph");
     expect(segments.back().text == "[network error]" && segments.back().glyph == 0xF057, "alert segment is last with error glyph");
     const auto fittedStatus = fitStatusSegments(segments, 180, [](const StatusSegment &segment) {
@@ -107,6 +109,17 @@ int main() {
     status.verbose = false;
     const auto quietSegments = statusSegments(status);
     expect(quietSegments.back().text == "fetch failed", "non-verbose status omits the phase timing bracket");
+    status.galleryProgress.clear();
+    const auto noGallerySegments = statusSegments(status);
+    expect(noGallerySegments.size() == 6, "single-file progress stays absent when gallery progress is empty");
+
+    expect(galleryProgressText(4, 12, 2) == "gallery 4/12 (#2)", "gallery event formats live counts and queue position");
+    expect(galleryProgressText(1, 1, 1).empty(), "single-file event is filtered before status rendering");
+    StatusInput liveStatus;
+    liveStatus.galleryProgress = galleryProgressText(2, 9, 1);
+    expect(statusSegments(liveStatus).back().text == "gallery 2/9", "first gallery snapshot appears in status");
+    liveStatus.galleryProgress = galleryProgressText(3, 9, 1);
+    expect(statusSegments(liveStatus).back().text == "gallery 3/9", "subsequent gallery snapshot updates status");
 
     std::cout << "v21_ui_test: " << checks << " checks, " << failures << " failures\n";
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

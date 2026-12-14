@@ -1,6 +1,7 @@
 #pragma once
 
 #include <pu/Plutonium>
+#include <map>
 #include "download_manager.hpp"
 
 using namespace pu::ui::elm;
@@ -20,6 +21,8 @@ namespace ui {
             // every action; keeps the selection index across rebuilds)
             void loadItems();
             void applyTheme();
+            void updateProgress();
+            const std::map<std::pair<std::string, std::string>, dlmgr::ProgressEvent> &getProgress() const { return progress; }
         private:
             void openSelected();
             void toggleSelected();
@@ -27,5 +30,6 @@ namespace ui {
             Rectangle::Ref topBarRect;
             TextBlock::Ref topText;
             Menu::Ref menu;
+            std::map<std::pair<std::string, std::string>, dlmgr::ProgressEvent> progress;
     };
 }

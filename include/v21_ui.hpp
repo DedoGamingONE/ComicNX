@@ -33,6 +33,7 @@ struct StatusInput {
     int cacheCount = 0;
     int queueCount = 0;
     int downloadCount = 0;
+    std::string galleryProgress;
     bool networkDown = false;
     std::string alert;
     AlertKind alertKind = AlertKind::Error;
@@ -63,6 +64,7 @@ RowMetadataFit fitRowMetadata(
     const std::function<int(const Badge &)> &measureBadge,
     int languageIdGap = 10,
     int badgeGap = 8);
+std::string galleryProgressText(unsigned int imagesDone, unsigned int imagesTotal, unsigned int queuePosition);
 std::vector<StatusSegment> statusSegments(const StatusInput &input);
 std::vector<StatusSegment> fitStatusSegments(
     const std::vector<StatusSegment> &segments,

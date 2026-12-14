@@ -23,6 +23,7 @@ namespace {
 
     downloads::Scheduler g_sched;
     bool g_inited = false;
+    ProgressMailbox g_progress;
 
     // Outstanding DL_PAGE jobs: seq -> (item key, page). The plan() call
     // gets a per-item view (single-flight: at most one item's jobs exist at
@@ -37,6 +38,23 @@ namespace {
     std::map<std::string, model::comic> g_enriched;
 
     bool fileExistsFn(const std::string &path) { return fs::imageCacheFilePresent(path); }
+
+    void emitAllProgress() {
+        int position = 0;
+        const std::vector<downloads::Item> &all = g_sched.items();
+        for(size_t i = 0; i < all.size(); ++i) {
+            if(all[i].state != "active") continue;
+            ++position;
+            ProgressEvent event;
+            event.site = all[i].site;
+            event.id = all[i].id;
+            event.title = all[i].title;
+            event.imagesTotal = all[i].pages > 0 ? all[i].pages : g_sched.lowerBound(all[i].site, all[i].id);
+            event.imagesDone = event.imagesTotal > 0 ? donePages(all[i]) : 0;
+            event.queuePosition = position;
+            g_progress.publish(event);
+        }
+    }
 
     long long nowTs() { return (long long)time(nullptr); }
 
@@ -158,7 +176,10 @@ namespace {
         }
         downloads::Scheduler::Plan plan = g_sched.plan(
             fileExistsFn, downloads::MAX_PENDING_DOWNLOAD_JOBS, outstanding);
-        if(plan.pages.empty()) return;
+        if(plan.pages.empty()) {
+            emitAllProgress();
+            return;
+        }
         if(!outstanding.site.empty() &&
            (plan.site != outstanding.site || plan.id != outstanding.id))
             return; // the next item waits for this one to drain
@@ -174,6 +195,7 @@ namespace {
             oj.page = page;
             g_outBySeq[seq] = oj;
         }
+        emitAllProgress();
         PRINTF("INFO: download manager: enqueued %d page job(s) for %s %s\n",
                (int)plan.pages.size(), plan.site.c_str(), plan.id.c_str());
     }
@@ -218,6 +240,8 @@ namespace {
         // longer in the manifest); the tracker drains them normally.
         return true;
     }
+
+    bool pollProgress(ProgressEvent &event) { return g_progress.poll(event); }
 
     const std::vector<downloads::Item> &items() { return g_sched.items(); }
 

@@ -5,6 +5,7 @@
 #include "settings_store.hpp"
 #include "theme_runtime.hpp"
 #include "HintBar.hpp"
+#include "image_decode.hpp"
 
 extern model::theme theme;
 namespace ui {
@@ -72,6 +73,7 @@ namespace ui {
         // (render callbacks fire before element rendering, UI thread). It
         // only ENQUEUES nothing and POLLS non-blocking - all network I/O
         // happens on the netq worker thread.
+        imageworker::init();
         this->AddRenderCallback(std::bind(&MainApplication::pumpNet, this));
 
         checkPermission();
@@ -103,11 +105,19 @@ namespace ui {
     // consumer seq-matches (and pointer-validates), so routing a result to
     // more layouts than enqueued it is safe - non-owners drop it.
     void MainApplication::pumpNet() {
+        // CPU image decode is worker-side; the result pump below performs
+        // texture upload on the Plutonium render thread.
+        this->imageLayout->pumpDecoded();
         // G5 (t_41a1cfee): the download manager is the SOLE consumer of
         // DL_PAGE results - it applies outcomes, reconciles vanished jobs
         // and plans + enqueues the next page jobs itself (non-blocking,
         // like everything below).
         dlmgr::pump();
+        // Drain the mailbox on the render/UI thread; this is bounded by the
+        // queue capacity and never waits on the producer. The downloads view
+        // only updates its in-memory snapshot, leaving input handlers intact.
+        this->myDownloadsLayout->updateProgress();
+        this->mainLayout->updateDownloadProgress();
         netq::Result res;
         while (netq::poll(netq::JobKind::LISTING, res))
             this->mainLayout->onNetResult(res);

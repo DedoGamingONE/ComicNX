@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "download.hpp"
+#include "download_progress.hpp"
 #include "model.hpp"
 
 namespace dlmgr {
@@ -36,6 +37,10 @@ namespace dlmgr {
     // one item in flight at a time; a planned item that is not the one
     // already in flight defers until the current one drains.
     void pump();
+
+    // Non-blocking UI-agnostic event consumption. Updates may be dropped if
+    // the bounded mailbox is full; poll until false each frame.
+    bool pollProgress(ProgressEvent &event);
 
     // ---- user actions (UI thread; each commits the manifest) -------------
     // Detail-screen Y action: insert/replace an active item for this comic

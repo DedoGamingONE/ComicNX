@@ -167,6 +167,12 @@ RowMetadataFit fitRowMetadata(
     return result;
 }
 
+std::string galleryProgressText(unsigned int imagesDone, unsigned int imagesTotal, unsigned int queuePosition) {
+    if(imagesTotal <= 1) return {};
+    return "gallery " + std::to_string(imagesDone) + "/" + std::to_string(imagesTotal) +
+        (queuePosition > 1 ? " (#" + std::to_string(queuePosition) + ")" : "");
+}
+
 std::vector<StatusSegment> statusSegments(const StatusInput &input) {
     std::vector<StatusSegment> segments;
     if(!input.context.empty()) segments.push_back({0, input.context, StatusRole::Primary, 0});
@@ -176,8 +182,10 @@ std::vector<StatusSegment> statusSegments(const StatusInput &input) {
         segments.push_back({0xF252, "queue " + std::to_string(input.queueCount), StatusRole::Info, 2});
     if(input.downloadCount > 0)
         segments.push_back({0xF0ED, "dl " + std::to_string(input.downloadCount), StatusRole::Info, 3});
+    if(!input.galleryProgress.empty())
+        segments.push_back({0xF0ED, input.galleryProgress, StatusRole::Info, 4});
     if(input.networkDown)
-        segments.push_back({0xE069, "net down", StatusRole::Warn, 4});
+        segments.push_back({0xE069, "net down", StatusRole::Warn, 5});
     if(!input.alert.empty()) {
         std::string alert = input.verbose ? input.alert : withoutPhaseTiming(input.alert);
         unsigned int glyph = 0xF057;
@@ -189,7 +197,7 @@ std::vector<StatusSegment> statusSegments(const StatusInput &input) {
             glyph = 0xF058;
             role = StatusRole::Ok;
         }
-        segments.push_back({glyph, alert, role, 5});
+        segments.push_back({glyph, alert, role, 6});
     }
     return segments;
 }

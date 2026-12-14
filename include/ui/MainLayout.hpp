@@ -19,6 +19,7 @@ namespace ui {
             PU_SMART_CTOR(MainLayout)
             void onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos);
             void applyTheme();
+            void updateDownloadProgress();
             // D1 (RC-1): the listing fetch is ENQUEUED on the netq worker —
             // this returns immediately and renders a LOADING state; the
             // result arrives via onNetResult() (never a blocked UI thread).
@@ -73,5 +74,6 @@ namespace ui {
             credits::ChordTracker creditsChord;
             int consecutiveTransportErrors = 0;
             std::string headerLine;
+            std::string galleryProgress;
     };
 }

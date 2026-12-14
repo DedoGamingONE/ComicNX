@@ -5,6 +5,7 @@
 #include "HintBar.hpp"
 #include "site.hpp"
 #include "net_queue.hpp"
+#include "download_manager.hpp"
 #include "text_fit.hpp"
 #include "settings_store.hpp"
 #include "image_slot.hpp"
@@ -61,6 +62,22 @@ namespace ui {
         this->Add(this->comicMenu);
         // issue #6: show the navigation buttons for easier navigation
         AddHintBar(*this, designui::HintSurface::Browse);
+    }
+
+    void MainLayout::updateDownloadProgress() {
+        dlmgr::ProgressEvent progress;
+        bool changed = false;
+        while(dlmgr::pollProgress(progress)) {
+            // Single-file downloads have no useful gallery counter and remain
+            // silent in this width-constrained status row.
+            const std::string next = designui::galleryProgressText(
+                progress.imagesDone, progress.imagesTotal, progress.queuePosition);
+            if(next != this->galleryProgress) {
+                this->galleryProgress = next;
+                changed = true;
+            }
+        }
+        if(changed) this->setHeaderText(this->headerLine);
     }
 
     void MainLayout::applyTheme() {
@@ -165,6 +182,7 @@ namespace ui {
         designui::StatusInput input;
         input.context = line;
         input.queueCount = (int)netq::pendingCount();
+        input.galleryProgress = this->galleryProgress;
         input.networkDown = this->consecutiveTransportErrors >= 3;
         input.verbose = settingsstore::verbosePhaseTiming();
         if(this->state == ListState::ERROR) {

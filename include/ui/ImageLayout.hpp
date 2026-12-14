@@ -18,6 +18,7 @@ namespace ui {
             // D1: netq completion entry (MainApplication::pumpNet calls this
             // once per frame). Seq-matched: stale page turns are dropped.
             void onNetResult(const netq::Result &res);
+            void pumpDecoded();
             void applyTheme();
         private:
             const s32 wSpace = 1280;
@@ -31,6 +32,7 @@ namespace ui {
             bool isFlipped = false;
             // D1 async page state
             int pageSeq = 0;
+            int decodeToken = 0;
             bool pagePending = false;
             bool readerActive = false;
             readerprefetch::Session prefetchSession;

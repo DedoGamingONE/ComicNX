@@ -5,6 +5,9 @@
 #include "reader_prefetch.hpp"
 #include "web.hpp"
 #include "image_slot.hpp"
+#include "image_decode.hpp"
+#include <pu/ui/render/render_SDL2.hpp>
+#include <SDL2/SDL.h>
 
 extern model::theme theme;
 namespace ui {
@@ -42,6 +45,7 @@ namespace ui {
     // block the input/render thread for MINUTES on a slow network. The job
     // is cache-first: a previously cached page comes back with zero network.
     void ImageLayout::requestPage() {
+        ++this->decodeToken; // invalidate any prior page's pending decode
         this->pagePending = true;
         this->pageInfo->SetText(std::to_string(this->position) + "/" + std::to_string(comic.pages) + "  loading...");
         const std::vector<int> prefetchPages = this->prefetchSession.pagesAhead(
@@ -58,6 +62,7 @@ namespace ui {
         netq::retargetReaderPrefetch(comic, pages);
     }
     void ImageLayout::leaveReader() {
+        ++this->decodeToken;
         this->readerActive = false;
         this->pagePending = false;
         this->prefetchSession.begin();
@@ -105,12 +110,29 @@ namespace ui {
         }
     }
     void ImageLayout::setImage(std::string path) {
-        // SetImage takes a texture handle now, not a path (it resets w/h to the texture's natural size)
-        this->image->SetImage(pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile(path)));
-        this->imgHeight = this->image->GetHeight();
-        this->imgWidth = this->image->GetWidth();
-        fixLayout();
-        this->pageInfo->SetText(std::to_string(position) + "/" + std::to_string(comic.pages));
+        // Decode on the bounded worker; texture creation remains on the
+        // render thread. A newer page turn invalidates older completions.
+        ++this->decodeToken;
+        if(!imageworker::request(path, this->decodeToken))
+            this->pageInfo->SetText(std::to_string(position) + "/" + std::to_string(comic.pages) + "  decode queue full");
+    }
+    void ImageLayout::pumpDecoded() {
+        imageworker::Decoded decoded;
+        while(imageworker::poll(decoded)) {
+            if(decoded.token != this->decodeToken || !this->readerActive) {
+                if(decoded.surface) SDL_FreeSurface(decoded.surface);
+                continue;
+            }
+            // ConvertToTexture consumes/frees the SDL_Surface and invokes
+            // SDL_CreateTextureFromSurface only on this render-thread pump.
+            pu::sdl2::Texture texture = pu::ui::render::ConvertToTexture(decoded.surface);
+            if(texture == nullptr) continue;
+            this->image->SetImage(pu::sdl2::TextureHandle::New(texture));
+            this->imgHeight = this->image->GetHeight();
+            this->imgWidth = this->image->GetWidth();
+            fixLayout();
+            this->pageInfo->SetText(std::to_string(position) + "/" + std::to_string(comic.pages));
+        }
     }
     void ImageLayout::fixLayout() {
         this->image->SetWidth(imgWidth);

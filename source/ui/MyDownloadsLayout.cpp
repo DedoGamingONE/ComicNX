@@ -60,6 +60,23 @@ namespace ui {
         this->menu->ForceReloadItems();
     }
 
+    void MyDownloadsLayout::updateProgress() {
+        dlmgr::ProgressEvent event;
+        bool changed = false;
+        while(dlmgr::pollProgress(event)) {
+            // The producer can emit single-file updates too; this view's
+            // progress contract is gallery-only and requires an identity.
+            if(event.id.empty() || event.imagesTotal <= 0) continue;
+            const std::pair<std::string, std::string> key(event.site, event.id);
+            this->progress[key] = event;
+            changed = true;
+        }
+        // Rebuild only when the bounded mailbox delivered an update. This
+        // keeps idle frames and input handling cheap while making visible
+        // rows reflect the newest snapshot on the next render pump.
+        if(changed) this->loadItems();
+    }
+
     void MyDownloadsLayout::loadItems() {
         const std::vector<downloads::Item> &items = dlmgr::items();
         int keep = (int)this->menu->GetSelectedIndex();
@@ -88,6 +105,13 @@ namespace ui {
             std::string row = fitTitle(item.title, 48)
                 + " (" + item.site + " " + std::to_string(done) + "/" + total + ")"
                 + (item.state == "paused" ? " [paused]" : " [active]");
+            const auto live = this->progress.find(std::make_pair(item.site, item.id));
+            if(live != this->progress.end()) {
+                row += "  " + std::to_string(live->second.imagesDone) + "/"
+                    + std::to_string(live->second.imagesTotal) + " images";
+                if(live->second.queuePosition > 0)
+                    row += "  queue #" + std::to_string(live->second.queuePosition);
+            }
             if(!item.note.empty()) {
                 std::string note = item.note;
                 if(note.size() > 40) note = note.substr(0, 40) + "...";

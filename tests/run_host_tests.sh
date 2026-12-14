@@ -83,6 +83,16 @@ echo "== download manager pure logic (t_41a1cfee + rework t_5641a061) =="
     tests/download_test.cpp source/download.cpp source/site_eh.cpp source/persist.cpp -o "$bindir/download_test"
 "$bindir/download_test" || rc=$?
 
+echo "== non-blocking download progress mailbox =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/download_progress_test.cpp source/v21_ui.cpp -o "$bindir/download_progress_test"
+"$bindir/download_progress_test" || rc=$?
+echo "== bounded image worker handoff =="
+"$CXX" -std=c++17 -Wall -Wextra -pthread -Iinclude tests/image_worker_pool_test.cpp -o "$bindir/image_worker_pool_test"
+"$bindir/image_worker_pool_test" || rc=$?
+echo "== live downloads view update contracts =="
+"$CXX" -std=c++17 -Wall -Wextra tests/download_view_contract_test.cpp -o "$bindir/download_view_contract_test"
+"$bindir/download_view_contract_test" || rc=$?
+
 echo "== shared persistence layer (t_0e256f48) =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude \
     tests/persist_test.cpp source/persist.cpp -o "$bindir/persist_test"
