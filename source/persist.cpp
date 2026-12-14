@@ -213,10 +213,27 @@ namespace persist {
         }
     }
 
+    bool recoverStoreWithOps(StoreId id, const commitOps& ops) {
+        const std::string target = storePath(id);
+        if (target.empty()) return false;
+        const std::string recovery = target + ".replace-old";
+        if (!ops.fileExists(recovery)) return true;
+        if (ops.fileExists(target)) {
+            // The new target was installed before interruption. The old
+            // copy is stale and can be discarded.
+            ops.removeFile(recovery);
+            return !ops.fileExists(recovery);
+        }
+        // The target was moved aside but the new file was not installed.
+        return ops.renameFile(recovery, target) == 0;
+    }
+
     commitOutcome commitStoreWithOps(StoreId id,
                                      const std::vector<std::string>& items,
                                      corruptState& state,
                                      const commitOps& ops) {
+        if (!recoverStoreWithOps(id, ops))
+            return commitOutcome::RENAME_FAILED;
         // 1) the corruption-event backup goes FIRST: the original bytes
         //    are kept BEFORE the rewrite (spec section 1.2). A failed
         //    backup write aborts the commit with the event STILL pending:
@@ -228,23 +245,30 @@ namespace persist {
             state.pending = false;
             state.originalBytes.clear();
         }
-        // 2) the atomic commit: write <file>.tmp, then rename() it over
-        //    <file> (same directory, so the rename is the atomic exchange
-        //    point on sdmc).
+        // 2) write the complete next file before moving the current target.
         ops.mkpath(storeRootDir());
         std::string payload = serializeEnvelope(items);
         std::string tmp = storePath(id) + ".tmp";
         if (!ops.writeFile(tmp, payload))
             return commitOutcome::TMP_WRITE_FAILED;
-        // 3) a rename failure NEVER falls back to a direct write on the
-        //    target: writing the target in place deletes/truncates it
-        //    first, breaking the atomic-commit contract exactly when the
-        //    rename failed. Instead the tmp is cleaned up, the prior
-        //    target stays byte-intact and the commit reports failure.
-        if (ops.renameFile(tmp, storePath(id)) == 0)
-            return commitOutcome::OK;
-        ops.removeFile(tmp);
-        return commitOutcome::RENAME_FAILED;
+        const std::string target = storePath(id);
+        const std::string recovery = target + ".replace-old";
+        const bool hadTarget = ops.fileExists(target);
+        // Horizon's SD rename refuses an existing destination. Move the
+        // complete old target to a recovery path, then install the tmp.
+        if (hadTarget && ops.renameFile(target, recovery) != 0) {
+            ops.removeFile(tmp);
+            return commitOutcome::RENAME_FAILED;
+        }
+        if (ops.renameFile(tmp, target) != 0) {
+            ops.removeFile(tmp);
+            if (hadTarget)
+                recoverStoreWithOps(id, ops);
+            return commitOutcome::RENAME_FAILED;
+        }
+        if (hadTarget)
+            ops.removeFile(recovery);
+        return commitOutcome::OK;
     }
 
 } // namespace persist
@@ -306,6 +330,8 @@ namespace persist {
 
     loadState loadStore(StoreId id, std::vector<std::string>& itemsOut) {
         itemsOut.clear();
+        if (!recoverStoreWithOps(id, kCommitOps))
+            PRINTF("ERROR: %s: previous replacement recovery failed\n", storeFileName(id));
         std::string bytes;
         bool fileOk = readStoreFile(id, bytes);
         document doc;
@@ -339,14 +365,13 @@ namespace persist {
         // The whole decision flow lives in the pure, host-tested
         // commitStoreWithOps (persist_io.hpp, rework card t_6dfad69f); the
         // device side only binds the fs:: edge and maps the outcome to log
-        // lines. Failure semantics (both contract-proven on the host):
+        // Failure semantics (host-proven through the injected I/O seam):
         //  * a failed .bad backup write aborts the commit with the event
         //    STILL pending: the corrupt original is preserved until a
         //    backup succeeds (the next commit retries it);
-        //  * a failed tmp-to-target rename aborts the commit too: there is
-        //    NO direct-write fallback (writing the target in place would
-        //    delete/truncate it and break the atomic-commit contract), the
-        //    tmp is removed and the prior target stays byte-intact.
+        //  * SD rename cannot replace a target, so it is moved to
+        //    .replace-old first; a failed install restores it or leaves it
+        //    recoverable under that name for the next load.
         // In every failure the in-memory state still applies for the
         // session (the caller keeps its items); only persistence failed.
         commitOutcome oc = commitStoreWithOps(id, items, g_corruptEvents[id], kCommitOps);
@@ -362,7 +387,7 @@ namespace persist {
                        storeFileName(id));
                 return false;
             case commitOutcome::RENAME_FAILED:
-                PRINTF("ERROR: %s: commit: rename failed: prior target left intact (no direct-write fallback)\n",
+                PRINTF("ERROR: %s: commit rename failed: old bytes restored or retained under recovery name\n",
                        storeFileName(id));
                 return false;
         }

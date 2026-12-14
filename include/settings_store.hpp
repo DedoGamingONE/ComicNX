@@ -12,7 +12,7 @@
 // single item. This module is the adapter between the two: it adopts
 // envelope items into the document at load time and hands the document
 // back as the single item at commit time. The corruption policy (the .bad
-// backup of a corrupt original, the atomic tmp+rename commit, the failure
+// backup of a corrupt original, the recoverable tmp+rename replacement, the failure
 // semantics) is the SHARED one - proven on the host by tests/persist_test
 // .cpp and composed with the document by tests/app_settings_test.cpp.
 //
@@ -50,9 +50,10 @@ namespace settingsstore {
 
     // Sets hide_ai_generated and commits write-through when the document
     // is dirty (value changed or a non-bool member normalized). The commit
-    // is the shared atomic tmp+rename path (persist::commitStore); a
-    // failed commit is logged, never fatal - persist keeps the prior target
-    // byte-intact and the in-memory value still applies for this session.
+    // is the shared recoverable tmp+rename path (persist::commitStore); a
+    // failed commit is logged, never fatal - persist preserves the previous
+    // bytes at the target or under its recovery name, while the in-memory
+    // value still applies for this session.
     void setHideAiGenerated(bool value);
 
     // Sets english_only and commits write-through through the shared store.

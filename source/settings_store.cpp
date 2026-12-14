@@ -3,8 +3,8 @@
 // persistence). settings.json is the shared {"schema":1,"items":[...]}
 // envelope and is owned end to end by the single G1 persist implementation
 // (persist::loadStore/commitStore, G0 design doc sections 1.1-1.3): the
-// file read, the .bad backup of a corrupt original, the atomic tmp+rename
-// commit and their failure semantics all live in source/persist.cpp. The
+// file read, the .bad backup of a corrupt original, the recoverable tmp+rename
+// replacement and its failure semantics all live in source/persist.cpp.
 // settings KV object (the four pinned values, unknown keys preserved) is
 // that store's single item, and this module is the thin adapter between
 // the envelope items and the pure document - no file mechanics of its own.

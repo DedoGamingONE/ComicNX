@@ -9,12 +9,11 @@
 //
 // The seam changes no public API and no on-disk schema: persist.hpp and the
 // G0 envelope stay as they are for every consumer (G2/G4/G5). It exists to
-// prove the two failure-path contracts of the atomic-commit design:
+// prove the failure-path contracts of recoverable file replacement:
 //
-//  1) a failed tmp-to-target rename NEVER falls back to a direct write on
-//     the existing target (that would delete/truncate the old file and
-//     break the G0 atomic-commit contract): the commit aborts, the tmp is
-//     removed and the prior target stays byte-intact;
+//  1) SD rename does not replace an existing target, so the old target is
+//     moved to a recovery name before install; a failed install restores it
+//     or retains it under that name for recovery on the next load;
 //  2) a failed .bad backup write of a corrupt original NEVER clears the
 //     pending event and continues with the rewrite: the commit aborts and
 //     the original bytes stay pending until a backup succeeds (the next
@@ -51,10 +50,10 @@ namespace persist {
     //  * writeFile: write the WHOLE file (create or truncate); false on
     //    failure;
     //  * fileExists: true when the path exists;
-    //  * renameFile: same-directory atomic exchange; 0 on success,
-    //    nonzero on failure (libc/libnx convention);
-    //  * removeFile: delete the path; the return value is informational
-    //    (used only to clean up a failed commit's tmp file).
+    //  * renameFile: same-directory rename to a path that does not exist; 0 on
+    //    success, nonzero on failure (libc/libnx convention);
+    //  * removeFile: delete a path; used for tmp cleanup and stale rollback
+    //    removal after a replacement or recovery.
     struct commitOps {
         bool (*mkpath)(const std::string& path);
         bool (*writeFile)(const std::string& path, const std::string& bytes);
@@ -63,34 +62,33 @@ namespace persist {
         void (*removeFile)(const std::string& path);
     };
 
-    // Why a commitStoreWithOps call ended. Every non-OK outcome leaves the
-    // prior target file EXACTLY as it was (no partial overwrite, no direct
-    // write) and, when the backup step failed, leaves the corruption event
-    // pending with its original bytes intact.
+    // Why a commitStoreWithOps call ended. A failed install restores the
+    // previous file or retains it under .replace-old for load recovery. A
+    // failed .bad backup leaves its corruption event and original bytes
+    // intact.
     enum class commitOutcome {
         OK,                // backup (when pending) + tmp write + rename all succeeded
         BACKUP_FAILED,     // .bad backup write failed: event untouched, commit aborted
         TMP_WRITE_FAILED,  // tmp write failed: target untouched, commit aborted
-        RENAME_FAILED      // rename failed: tmp removed, target untouched,
-                           // no direct-write fallback (contract 1 above)
+        RENAME_FAILED      // rename failed: tmp removed, old file restored
+                           // or retained under .replace-old for recovery
     };
+
+    // Recover a previous replacement interrupted between moving the target
+    // to <file>.replace-old and installing the new target. If the target is
+    // absent, restore the old file; if the target exists, the new install
+    // completed and the rollback copy can be removed. The device loader runs
+    // this before reading each store, and host tests run the same logic.
+    bool recoverStoreWithOps(StoreId id, const commitOps& ops);
 
     // The exact commit flow the device commitStore runs, parameterized by
     // ops (host-tested failure-path suite in tests/persist_test.cpp):
-    //  1) when state.pending, write the retained original bytes to the
-    //     first free <file>.bad.<n> slot FIRST (never overwriting an
-    //     existing backup). On failure return BACKUP_FAILED with the state
-    //     untouched: the original is preserved until a backup succeeds
-    //     (contract 2) and the next commit retries it. On success clear
-    //     pending + originalBytes.
-    //  2) mkpath the store root, serialize the envelope, write
-    //     <file>.tmp. On failure return TMP_WRITE_FAILED.
-    //  3) rename <file>.tmp over <file>. On failure remove the tmp and
-    //     return RENAME_FAILED: the prior target is never overwritten
-    //     (contract 1). On success return OK.
-    // The function touches no global state and no platform file API: all
-    // I/O goes through ops, so every failure above can be injected and
-    // asserted on the host.
+    //  1) recover a prior interrupted replacement and back up corrupt bytes;
+    //  2) write <file>.tmp; if a target exists, move it to
+    //     <file>.replace-old because SD rename does not overwrite files;
+    //  3) rename the tmp into place; on failure restore the old target, or
+    //     retain it under the recovery name if restoration also fails.
+    // This replacement is recoverable, not atomic across process interruption.
     commitOutcome commitStoreWithOps(StoreId id,
                                      const std::vector<std::string>& items,
                                      corruptState& state,
