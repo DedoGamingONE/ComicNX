@@ -32,7 +32,9 @@ namespace pu::ui::elm
         }
 
         designui::Variant activeVariant() {
-            return theme.accentVariant ? designui::Variant::Accent : designui::Variant::Dark;
+            if(theme.accentVariant) return designui::Variant::Accent;
+            if(theme.lightVariant) return designui::Variant::Light;
+            return designui::Variant::Dark;
         }
     }
 
@@ -55,6 +57,7 @@ namespace pu::ui::elm
         this->dtouch = false;
         this->crossSiteRows = false;
         this->fcs = { 40, 40, 40, 255 };
+        this->focusRingColor = { 0, 0, 0, 0 };
         this->basestatus = 0;
         // Current Plutonium identifies fonts by name. The derived sizes must be
         // registered default fonts: with ComicNX's ItemSize=111 these are 111/3=37
@@ -137,6 +140,11 @@ namespace pu::ui::elm
     void RichMenu::SetOnFocusColor(Color Color)
     {
         this->fcs = Color;
+    }
+
+    void RichMenu::SetFocusRingColor(Color Color)
+    {
+        this->focusRingColor = Color;
     }
 
     Color RichMenu::GetScrollbarColor()
@@ -265,6 +273,13 @@ namespace pu::ui::elm
                         this->selfact += 48;
                     }
                     else Drawer->RenderRectangleFill(this->fcs, cx, cy, cw, ch);
+                    for(s32 ring = 0; ring < 3; ring++)
+                    {
+                        Drawer->RenderRoundedRectangle(this->focusRingColor,
+                            cx + 4 + ring, cy + 4 + ring,
+                            cw - 8 - (ring * 2), ch - 8 - (ring * 2),
+                            std::max(0, 12 - ring));
+                    }
                 }
                 else if(this->previsel == i)
                 {

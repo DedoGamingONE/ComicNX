@@ -1,0 +1,72 @@
+diff --git a/Plutonium/include/pu/ui/elm/elm_Menu.hpp b/Plutonium/include/pu/ui/elm/elm_Menu.hpp
+--- a/Plutonium/include/pu/ui/elm/elm_Menu.hpp
++++ b/Plutonium/include/pu/ui/elm/elm_Menu.hpp
+@@ -178,4 +178,5 @@ namespace pu::ui::elm {
+             Color scrollbar_clr;
+             Color items_clr;
+             Color items_focus_clr;
++            Color focus_ring_clr;
+             bool cooldown_enabled;
+@@ -311,4 +312,5 @@ namespace pu::ui::elm {
+             PU_CLASS_POD_GETSET(NumberOfItemsToShow, items_to_show, s32)
+             PU_CLASS_POD_GETSET(ItemsFocusColor, items_focus_clr, Color)
++            PU_CLASS_POD_GETSET(FocusRingColor, focus_ring_clr, Color)
+             PU_CLASS_POD_GETSET(ItemsColor, items_clr, Color)
+             PU_CLASS_POD_GETSET(ScrollbarColor, scrollbar_clr, Color)
+diff --git a/Plutonium/source/pu/ui/elm/elm_Menu.cpp b/Plutonium/source/pu/ui/elm/elm_Menu.cpp
+--- a/Plutonium/source/pu/ui/elm/elm_Menu.cpp
++++ b/Plutonium/source/pu/ui/elm/elm_Menu.cpp
+@@ -102,4 +102,5 @@ namespace pu::ui::elm {
+         this->cooldown_enabled = false;
+         this->item_touched = false;
+         this->items_focus_clr = items_focus_clr;
++        this->focus_ring_clr = { 0, 0, 0, 0 };
+         this->move_status = MoveStatus::None;
+@@ -170,5 +171,11 @@ namespace pu::ui::elm {
+                     else {
+                         drawer->RenderRectangleFill(this->items_focus_clr, x, cur_item_y, this->w, this->items_h);
+                     }
++                    for(s32 ring = 0; ring < 3; ring++) {
++                        drawer->RenderRoundedRectangle(this->focus_ring_clr,
++                            x + 4 + ring, cur_item_y + 4 + ring,
++                            this->w - 8 - (ring * 2), this->items_h - 8 - (ring * 2),
++                            12 - ring);
++                    }
+                 }
+                 else if(this->prev_selected_item_idx == static_cast<s32>(i)) {
+diff --git a/Plutonium/include/pu/ui/ui_Dialog.hpp b/Plutonium/include/pu/ui/ui_Dialog.hpp
+--- a/Plutonium/include/pu/ui/ui_Dialog.hpp
++++ b/Plutonium/include/pu/ui/ui_Dialog.hpp
+@@ -119,4 +119,5 @@ namespace pu::ui {
+             s32 hint_bar_reserve; // comicnx-g4rework-patch: centered-dialog clearance to the hint bar band
+             Color dialog_clr;
+             Color over_clr;
++            Color focus_ring_clr;
+             u8 over_alpha_incr_steps;
+@@ -226,3 +227,4 @@ namespace pu::ui {
+             PU_CLASS_POD_GETSET(DialogColor, dialog_clr, Color)
+             PU_CLASS_POD_GETSET(OverColor, over_clr, Color)
++            PU_CLASS_POD_GETSET(FocusRingColor, focus_ring_clr, Color)
+             PU_CLASS_POD_GETSET(OverAlphaIncrementSteps, over_alpha_incr_steps, u8)
+diff --git a/Plutonium/source/pu/ui/ui_Dialog.cpp b/Plutonium/source/pu/ui/ui_Dialog.cpp
+--- a/Plutonium/source/pu/ui/ui_Dialog.cpp
++++ b/Plutonium/source/pu/ui/ui_Dialog.cpp
+@@ -61,4 +61,6 @@ namespace pu::ui {
+         this->hint_bar_reserve = DefaultHintBarReserve; // comicnx-g4rework-patch
+         this->dialog_clr = DefaultDialogColor;
+         this->over_clr = DefaultOverColor;
++        // comicnx-theme-focus-ring-patch
++        this->focus_ring_clr = { 0, 0, 0, 0 };
+         this->over_alpha_incr_steps = DefaultOverAlphaIncrementSteps;
+@@ -273,5 +275,11 @@ namespace pu::ui {
+                             over_clr = MakeOverColor(static_cast<u8>(this->selected_opt_over_alpha));
+                         }
+                         drawer->RenderRoundedRectangleFill(over_clr, opt_rect.over.x, opt_rect.over.y, opt_rect.over.w, opt_rect.over.h, this->opt_border_radius);
++                        for(s32 ring = 0; ring < 3; ring++) {
++                            drawer->RenderRoundedRectangle(this->focus_ring_clr,
++                                opt_rect.over.x + 4 + ring, opt_rect.over.y + 4 + ring,
++                                opt_rect.over.w - 8 - (ring * 2), opt_rect.over.h - 8 - (ring * 2),
++                                static_cast<s32>(this->opt_border_radius) - 4 - ring);
++                        }
+                     }
+                     else if(this->prev_selected_opt_idx == static_cast<s32>(i)) {

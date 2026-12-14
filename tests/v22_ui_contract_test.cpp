@@ -115,6 +115,40 @@ int main() {
         }
     }
 
+    const theming::Rgb tokenColors[3][9] = {
+        {{13,13,13}, {31,31,31}, {102,102,102}, {0,0,0}, {31,31,31},
+         {217,217,217}, {154,154,154}, {168,208,240}, {127,178,229}},
+        {{245,245,245}, {217,217,217}, {184,184,184}, {255,255,255}, {195,195,195},
+         {20,20,20}, {74,77,82}, {24,90,188}, {24,90,188}},
+        {{13,13,13}, {31,31,31}, {102,102,102}, {0,0,0}, {23,58,88},
+         {217,217,217}, {182,198,216}, {255,209,102}, {127,178,229}}
+    };
+    const Token colorTokens[] = {Token::SurfaceBg, Token::SurfacePanel,
+        Token::SurfacePanelDim, Token::FillRow, Token::FillRowSelected,
+        Token::TextPrimary, Token::TextSecondary, Token::FocusRing, Token::Accent};
+    const Theme themes[] = {Theme::Dark, Theme::Light, Theme::Accent};
+    for(int t = 0; t < 3; ++t) {
+        for(int token = 0; token < 9; ++token) {
+            expect(sameColor(colorForToken(themes[t], colorTokens[token]),
+                             tokenColors[t][token].r, tokenColors[t][token].g,
+                             tokenColors[t][token].b),
+                "theme token resolves to its matrix RGB value " + std::to_string(t) + "/" + std::to_string(token));
+        }
+        for(int s = 0; s < 6; ++s) {
+            for(int r = 0; r < 11; ++r) {
+                const Token token = expected[s][r];
+                if(token == Token::NotApplicable) continue;
+                int tokenIndex = 0;
+                while(colorTokens[tokenIndex] != token) ++tokenIndex;
+                const auto actual = colorForToken(themes[t], token);
+                expect(sameColor(actual, tokenColors[t][tokenIndex].r,
+                                 tokenColors[t][tokenIndex].g, tokenColors[t][tokenIndex].b),
+                    "surface matrix cell resolves to selected theme color " +
+                    std::to_string(t) + "/" + std::to_string(s) + "/" + std::to_string(r));
+            }
+        }
+    }
+
     const auto dark = focusRingColor(Theme::Dark);
     const auto light = focusRingColor(Theme::Light);
     const auto accent = focusRingColor(Theme::Accent);

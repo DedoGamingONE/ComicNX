@@ -43,6 +43,7 @@ namespace pu::ui::elm
             void SetColor(Color Color);
             Color GetOnFocusColor();
             void SetOnFocusColor(Color Color);
+            void SetFocusRingColor(Color Color);
             Color GetScrollbarColor();
             void SetScrollbarColor(Color Color);
             void SetCallback(std::function<void()> Callback);
@@ -82,6 +83,7 @@ namespace pu::ui::elm
             Color scb;
             Color clr;
             Color fcs;
+            Color focusRingColor;
             bool icdown;
             bool crossSiteRows;
             int basestatus;

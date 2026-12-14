@@ -116,13 +116,25 @@ Token tokenFor(Surface surface, Role role) {
     return kSurfaceTokens[surfaceIndex][roleIndex];
 }
 
-theming::Rgb focusRingColor(Theme theme) {
-    switch(theme) {
-        case Theme::Light: return {24, 90, 188};
-        case Theme::Accent: return {255, 209, 102};
-        case Theme::Dark:
-        default: return {168, 208, 240};
+theming::Rgb colorForToken(Theme theme, Token token) {
+    const auto &palette = theming::palette(static_cast<theming::Variant>(theme));
+    switch(token) {
+        case Token::SurfaceBg: return palette.surfaceBg;
+        case Token::SurfacePanel: return palette.surfacePanel;
+        case Token::SurfacePanelDim: return palette.surfacePanelDim;
+        case Token::FillRow: return palette.fillRow;
+        case Token::FillRowSelected: return palette.fillRowSelected;
+        case Token::TextPrimary: return palette.textPrimary;
+        case Token::TextSecondary: return palette.textSecondary;
+        case Token::FocusRing: return palette.focusRing;
+        case Token::Accent: return palette.accent;
+        case Token::NotApplicable:
+        default: return {0, 0, 0};
     }
+}
+
+theming::Rgb focusRingColor(Theme theme) {
+    return colorForToken(theme, Token::FocusRing);
 }
 
 ApplyMode themeApplyMode() {

@@ -19,6 +19,7 @@ namespace ui {
             // (re)build the list from the manifest (call on entry + after
             // every action; keeps the selection index across rebuilds)
             void loadItems();
+            void applyTheme();
         private:
             void openSelected();
             void toggleSelected();

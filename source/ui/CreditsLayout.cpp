@@ -44,34 +44,34 @@ CreditsLayout::CreditsLayout() : pu::ui::Layout() {
     this->SetWidth(pu::ui::render::BaseScreenWidth);
     this->SetHeight(pu::ui::render::BaseScreenHeight);
 
-    auto panel = pu::ui::elm::Rectangle::New(24, 24, 1232, 628, theme.surfacePanel);
-    this->Add(panel);
-    auto title = pu::ui::elm::TextBlock::New(48, 52, "ComicNX credits");
-    title->SetFont(pu::ui::MakeDefaultFontName(40));
-    title->SetColor(theme.textPrimary);
-    this->Add(title);
+    this->panel = pu::ui::elm::Rectangle::New(24, 24, 1232, 628, theme.surfacePanel);
+    this->Add(this->panel);
+    this->title = pu::ui::elm::TextBlock::New(48, 52, "ComicNX credits");
+    this->title->SetFont(pu::ui::MakeDefaultFontName(40));
+    this->title->SetColor(theme.textPrimary);
+    this->Add(this->title);
 
-    auto creator = pu::ui::elm::TextBlock::New(48, 112, "Created by DedoGamingONE");
-    creator->SetFont(pu::ui::MakeDefaultFontName(27));
-    creator->SetColor(theme.textSecondary);
-    this->Add(creator);
+    this->creator = pu::ui::elm::TextBlock::New(48, 112, "Created by DedoGamingONE");
+    this->creator->SetFont(pu::ui::MakeDefaultFontName(27));
+    this->creator->SetColor(theme.textSecondary);
+    this->Add(this->creator);
 
-    auto prompt = pu::ui::elm::TextBlock::New(48, 200, "PromptFont by Yukari \"Shinmera\" Hafner");
-    prompt->SetFont(pu::ui::MakeDefaultFontName(27));
-    prompt->SetColor(theme.textPrimary);
-    this->Add(prompt);
-    auto promptUrl = pu::ui::elm::TextBlock::New(48, 236, "https://shinmera.com/promptfont");
-    promptUrl->SetFont(pu::ui::MakeDefaultFontName(27));
-    promptUrl->SetColor(theme.textSecondary);
-    this->Add(promptUrl);
-    auto awesome = pu::ui::elm::TextBlock::New(48, 300, "Font Awesome attribution:");
-    awesome->SetFont(pu::ui::MakeDefaultFontName(27));
-    awesome->SetColor(theme.textPrimary);
-    this->Add(awesome);
-    auto awesomeUrl = pu::ui::elm::TextBlock::New(48, 336, "https://fontawesome.com/license/free");
-    awesomeUrl->SetFont(pu::ui::MakeDefaultFontName(27));
-    awesomeUrl->SetColor(theme.textSecondary);
-    this->Add(awesomeUrl);
+    this->prompt = pu::ui::elm::TextBlock::New(48, 200, "PromptFont by Yukari \"Shinmera\" Hafner");
+    this->prompt->SetFont(pu::ui::MakeDefaultFontName(27));
+    this->prompt->SetColor(theme.textPrimary);
+    this->Add(this->prompt);
+    this->promptUrl = pu::ui::elm::TextBlock::New(48, 236, "https://shinmera.com/promptfont");
+    this->promptUrl->SetFont(pu::ui::MakeDefaultFontName(27));
+    this->promptUrl->SetColor(theme.textSecondary);
+    this->Add(this->promptUrl);
+    this->awesome = pu::ui::elm::TextBlock::New(48, 300, "Font Awesome attribution:");
+    this->awesome->SetFont(pu::ui::MakeDefaultFontName(27));
+    this->awesome->SetColor(theme.textPrimary);
+    this->Add(this->awesome);
+    this->awesomeUrl = pu::ui::elm::TextBlock::New(48, 336, "https://fontawesome.com/license/free");
+    this->awesomeUrl->SetFont(pu::ui::MakeDefaultFontName(27));
+    this->awesomeUrl->SetColor(theme.textSecondary);
+    this->Add(this->awesomeUrl);
 
     this->fallbackTitle = pu::ui::elm::TextBlock::New(500, 280, "ComicNX");
     this->fallbackTitle->SetFont(pu::ui::MakeDefaultFontName(40));
@@ -86,6 +86,18 @@ CreditsLayout::CreditsLayout() : pu::ui::Layout() {
     this->strip = pu::ui::elm::Image::New(40, 550, nullptr);
     this->Add(this->strip);
     AddHintBar(*this, designui::HintSurface::Credits);
+}
+
+void CreditsLayout::applyTheme() {
+    this->SetBackgroundColor(theme.surfaceBg);
+    this->panel->SetColor(theme.surfacePanel);
+    this->title->SetColor(theme.textPrimary);
+    this->creator->SetColor(theme.textSecondary);
+    this->prompt->SetColor(theme.textPrimary);
+    this->promptUrl->SetColor(theme.textSecondary);
+    this->awesome->SetColor(theme.textPrimary);
+    this->awesomeUrl->SetColor(theme.textSecondary);
+    this->fallbackTitle->SetColor(theme.textPrimary);
 }
 
 void CreditsLayout::enter() {

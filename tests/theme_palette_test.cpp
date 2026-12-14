@@ -81,6 +81,10 @@ void testPaletteTokens() {
     checkRgb(accent.statusWarn, 224, 179, 65, "accent warning token");
     checkRgb(accent.statusInfo, 127, 178, 229, "accent info token");
     checkRgb(accent.statusError, 224, 108, 92, "accent error token");
+
+    checkRgb(dark.focusRing, 168, 208, 240, "dark focus ring token");
+    checkRgb(light.focusRing, 24, 90, 188, "light focus ring token");
+    checkRgb(accent.focusRing, 255, 209, 102, "accent focus ring token");
 }
 
 double worstContrast(theming::Rgb fg, const std::vector<theming::Rgb> &fills) {

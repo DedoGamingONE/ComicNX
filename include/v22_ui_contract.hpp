@@ -104,6 +104,7 @@ Cursor initialCursor();
 Cursor moveCursor(Cursor cursor, Direction direction);
 Item itemAt(Cursor cursor);
 Token tokenFor(Surface surface, Role role);
+theming::Rgb colorForToken(Theme theme, Token token);
 theming::Rgb focusRingColor(Theme theme);
 ApplyMode themeApplyMode();
 const char *themeDialogCopy();

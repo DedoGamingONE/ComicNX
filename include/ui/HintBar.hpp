@@ -13,4 +13,5 @@ namespace ui {
     // the user can press on the current screen. Call it last so the bar (and
     // anything placed over it, like the reader's page counter) renders on top.
     void AddHintBar(pu::ui::Layout &layout, designui::HintSurface surface);
+    void ApplyHintBarTheme();
 }

@@ -2,10 +2,46 @@
 #include "model.hpp"
 #include "pctl.hpp"
 #include "net_queue.hpp"
+#include "settings_store.hpp"
+#include "theme_runtime.hpp"
+#include "HintBar.hpp"
 
 extern model::theme theme;
 namespace ui {
     MainApplication *mainApp;
+
+    s32 MainApplication::CreateShowDialog(const std::string &title,
+        const std::string &content, const std::vector<std::string> &opts,
+        const bool use_last_opt_as_cancel, pu::sdl2::TextureHandle::Ref icon,
+        pu::ui::Application::DialogPrepareCallback prepare_cb) {
+        auto themedPrepare = [prepare_cb](pu::ui::Dialog::Ref &dialog) {
+            dialog->SetDialogColor(theme.surfacePanel);
+            dialog->SetOverColor(theme.fillRowSelected);
+            dialog->SetTitleColor(theme.textPrimary);
+            dialog->SetContentColor(theme.textSecondary);
+            dialog->SetOptionColor(theme.textPrimary);
+            dialog->SetFocusRingColor(theme.focusRing);
+            if(prepare_cb) prepare_cb(dialog);
+        };
+        return pu::ui::Application::CreateShowDialog(title, content, opts,
+            use_last_opt_as_cancel, icon, themedPrepare);
+    }
+
+    bool MainApplication::applyTheme(theming::Variant variant) {
+        if(!settingsstore::setTheme(theming::variantName(variant)))
+            return false;
+        theming::applyUiPalette(variant);
+        if(mainLayout) mainLayout->applyTheme();
+        if(detailLayout) detailLayout->applyTheme();
+        if(imageLayout) imageLayout->applyTheme();
+        if(historyLayout) historyLayout->applyTheme();
+        if(savedSearchesLayout) savedSearchesLayout->applyTheme();
+        if(myDownloadsLayout) myDownloadsLayout->applyTheme();
+        if(pctlFailLayout) pctlFailLayout->applyTheme();
+        if(creditsLayout) creditsLayout->applyTheme();
+        ApplyHintBarTheme();
+        return true;
+    }
 
     void MainApplication::OnLoad() {
         mainApp = this;

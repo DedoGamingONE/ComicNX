@@ -17,6 +17,7 @@ namespace ui {
             // D1: netq completion entry (MainApplication::pumpNet calls this
             // once per frame). Seq-matched: stale page turns are dropped.
             void onNetResult(const netq::Result &res);
+            void applyTheme();
         private:
             const s32 wSpace = 1280;
             // 720 minus the 44px hint bar: an image scaled within this space and

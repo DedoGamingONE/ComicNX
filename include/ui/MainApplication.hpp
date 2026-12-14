@@ -13,6 +13,7 @@
 #include "PCTLFailLayout.hpp"
 #include "CreditsLayout.hpp"
 #include "web.hpp"
+#include "theme_palette.hpp"
 
 namespace ui {
     class MainApplication : public pu::ui::Application {
@@ -21,6 +22,11 @@ namespace ui {
             PU_SMART_CTOR(MainApplication)
 
             void OnLoad() override;
+            bool applyTheme(theming::Variant variant);
+            s32 CreateShowDialog(const std::string &title, const std::string &content,
+                const std::vector<std::string> &opts, const bool use_last_opt_as_cancel,
+                pu::sdl2::TextureHandle::Ref icon = {},
+                pu::ui::Application::DialogPrepareCallback prepare_cb = nullptr);
 
             void checkPermission();
             MainLayout::Ref mainLayout;

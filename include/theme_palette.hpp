@@ -21,6 +21,7 @@ struct Palette {
     Rgb textPrimary;
     Rgb textSecondary;
     Rgb accent;
+    Rgb focusRing;
     Rgb statusOk;
     Rgb statusWarn;
     Rgb statusInfo;
