@@ -26,6 +26,9 @@ int main() {
     CHECK(IsTouchPressed(false, true), true);
     CHECK(IsTouchPressed(true, true), false);
     CHECK(IsTouchPressed(false, false), false);
+    CHECK(ObserveHardwareTouch(false, 1), true);
+    CHECK(ObserveHardwareTouch(true, 1), false);
+    CHECK(ObserveHardwareTouch(true, 0), false);
 
     // The pressed coordinate chooses the row, regardless of current selection.
     CHECK(HitTestRow(700, 151, 640, 130, 590, 44, 5, 10, 30), 5);

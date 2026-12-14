@@ -1,8 +1,1152 @@
+diff --git a/Plutonium/include/pu/ui/elm/elm_Button.hpp b/Plutonium/include/pu/ui/elm/elm_Button.hpp
+index 71cd999..2123183 100644
+--- a/Plutonium/include/pu/ui/elm/elm_Button.hpp
++++ b/Plutonium/include/pu/ui/elm/elm_Button.hpp
+@@ -1,177 +1,179 @@
+-/**
+- * Plutonium library
+- * @file elm_Button.hpp
+- * @brief Represents a simple button that can be clicked and interacted with.
+- * @author XorTroll
+- * @copyright XorTroll
+- */
+-
+-#pragma once
+-#include <functional>
+-#include <pu/ui/elm/elm_Element.hpp>
+-
+-namespace pu::ui::elm {
+-
+-    /**
+-     * @brief Represents a simple button that can be clicked and interacted with.
+-     */
+-    class Button : public Element {
+-        public:
+-            /**
+-             * @brief Callback that is called when the Button is clicked.
+-             */
+-            using OnClickCallback = std::function<void()>;
+-
+-            // Self-explanatory constants
+-
+-            static constexpr u8 DefaultDarkerColorFactor = 70;
+-
+-            static constexpr u8 DefaultHoverAlphaIncrementSteps = 48;
+-
+-            static constexpr DefaultFontSize DefaultContentFontSize = DefaultFontSize::MediumLarge;
+-
+-        private:
+-            s32 x;
+-            s32 y;
+-            s32 w;
+-            s32 h;
+-            std::string fnt_name;
+-            Color bg_clr;
+-            Color cnt_clr;
+-            std::string cnt;
+-            sdl2::Texture cnt_tex;
+-            OnClickCallback on_click_cb;
+-            bool hover;
+-            s32 hover_alpha;
+-            SigmoidIncrementer<s32> hover_alpha_incr;
+-            u8 darker_color_factor;
+-            u8 hover_alpha_incr_steps;
+-
+-            inline Color MakeHoverBackgroundColor(const s32 alpha) {
+-                s32 base_r = this->bg_clr.r - this->darker_color_factor;
+-                if(base_r < 0) {
+-                    base_r = 0;
+-                }
+-                s32 base_g = this->bg_clr.g - this->darker_color_factor;
+-                if(base_g < 0) {
+-                    base_g = 0;
+-                }
+-                s32 base_b = this->bg_clr.b - this->darker_color_factor;
+-                if(base_b < 0) {
+-                    base_b = 0;
+-                }
+-
+-                auto base_a = this->bg_clr.a;
+-                if(alpha >= 0) {
+-                    base_a = static_cast<u8>(alpha);
+-                }
+-
+-                return { static_cast<u8>(base_r), static_cast<u8>(base_g), static_cast<u8>(base_b), base_a };
+-            }
+-
+-        public:
+-            /**
+-             * @brief Creates a new instance of a Button.
+-             * @param x X position of the Button.
+-             * @param y Y position of the Button.
+-             * @param width Width of the Button.
+-             * @param height Height of the Button.
+-             * @param content Content of the Button.
+-             * @param content_clr Color of the content of the Button.
+-             * @param bg_clr Background color of the Button.
+-             */
+-            Button(const s32 x, const s32 y, const s32 width, const s32 height, const std::string &content, const Color content_clr, const Color bg_clr);
+-            PU_SMART_CTOR(Button)
+-            ~Button();
+-
+-            inline s32 GetX() override {
+-                return this->x;
+-            }
+-
+-            /**
+-             * @brief Sets the X position of the Button.
+-             * @param x New X position to set.
+-             */
+-            inline void SetX(const s32 x) {
+-                this->x = x;
+-            }
+-
+-            inline s32 GetY() override {
+-                return this->y;
+-            }
+-
+-            /**
+-             * @brief Sets the Y position of the Button.
+-             * @param y New Y position to set.
+-             */
+-            inline void SetY(const s32 y) {
+-                this->y = y;
+-            }
+-
+-            inline s32 GetWidth() override {
+-                return this->w;
+-            }
+-
+-            /**
+-             * @brief Sets the width of the Button.
+-             * @param width New width to set.
+-             */
+-            inline void SetWidth(const s32 width) {
+-                this->w = width;
+-            }
+-
+-            inline s32 GetHeight() override {
+-                return this->h;
+-            }
+-
+-            /**
+-             * @brief Sets the height of the Button.
+-             * @param height New height to set.
+-             */
+-            inline void SetHeight(const s32 height) {
+-                this->h = height;
+-            }
+-
+-            /**
+-             * @brief Gets the content of the Button.
+-             * @return Content of the Button.
+-             */
+-            inline std::string GetContent() {
+-                return this->cnt;
+-            }
+-
+-            /**
+-             * @brief Sets the content of the Button.
+-             * @param content New content to set.
+-             */
+-            void SetContent(const std::string &content);
+-
+-            PU_CLASS_POD_GET(ContentColor, cnt_clr, Color)
+-
+-            /**
+-             * @brief Sets the color of the content of the Button.
+-             * @param content_clr New color to set.
+-             */
+-            void SetContentColor(const Color content_clr);
+-
+-            PU_CLASS_POD_GETSET(BackgroundColor, bg_clr, Color)
+-
+-            /**
+-             * @brief Sets the background color of the Button.
+-             * @param bg_clr New background color to set.
+-             */
+-            void SetContentFont(const std::string &font_name);
+-
+-            /**
+-             * @brief Sets the font of the content of the Button.
+-             * @param font_name New font to set.
+-             */
+-            inline void SetOnClick(OnClickCallback on_click_cb) {
+-                this->on_click_cb = on_click_cb;
+-            }
+-            
+-            void OnRender(render::Renderer::Ref &drawer, const s32 x, const s32 y) override;
+-            void OnInput(const u64 keys_down, const u64 keys_up, const u64 keys_held, const TouchPoint touch_pos) override;
+-    };
+-
+-}
++/**
++ * Plutonium library
++ * @file elm_Button.hpp
++ * @brief Represents a simple button that can be clicked and interacted with.
++ * @author XorTroll
++ * @copyright XorTroll
++ */
++
++#pragma once
++#include <functional>
++#include <pu/ui/elm/elm_Element.hpp>
++
++namespace pu::ui::elm {
++
++    /**
++     * @brief Represents a simple button that can be clicked and interacted with.
++     */
++    class Button : public Element {
++        public:
++            /**
++             * @brief Callback that is called when the Button is clicked.
++             */
++            using OnClickCallback = std::function<void()>;
++
++            // Self-explanatory constants
++
++            static constexpr u8 DefaultDarkerColorFactor = 70;
++
++            static constexpr u8 DefaultHoverAlphaIncrementSteps = 48;
++
++            static constexpr DefaultFontSize DefaultContentFontSize = DefaultFontSize::MediumLarge;
++
++        private:
++            s32 x;
++            s32 y;
++            s32 w;
++            s32 h;
++            std::string fnt_name;
++            Color bg_clr;
++            Color cnt_clr;
++            std::string cnt;
++            sdl2::Texture cnt_tex;
++            OnClickCallback on_click_cb;
++            bool hover;
++            bool touch_pressed;
++            bool touch_release_inside;
++            s32 hover_alpha;
++            SigmoidIncrementer<s32> hover_alpha_incr;
++            u8 darker_color_factor;
++            u8 hover_alpha_incr_steps;
++
++            inline Color MakeHoverBackgroundColor(const s32 alpha) {
++                s32 base_r = this->bg_clr.r - this->darker_color_factor;
++                if(base_r < 0) {
++                    base_r = 0;
++                }
++                s32 base_g = this->bg_clr.g - this->darker_color_factor;
++                if(base_g < 0) {
++                    base_g = 0;
++                }
++                s32 base_b = this->bg_clr.b - this->darker_color_factor;
++                if(base_b < 0) {
++                    base_b = 0;
++                }
++
++                auto base_a = this->bg_clr.a;
++                if(alpha >= 0) {
++                    base_a = static_cast<u8>(alpha);
++                }
++
++                return { static_cast<u8>(base_r), static_cast<u8>(base_g), static_cast<u8>(base_b), base_a };
++            }
++
++        public:
++            /**
++             * @brief Creates a new instance of a Button.
++             * @param x X position of the Button.
++             * @param y Y position of the Button.
++             * @param width Width of the Button.
++             * @param height Height of the Button.
++             * @param content Content of the Button.
++             * @param content_clr Color of the content of the Button.
++             * @param bg_clr Background color of the Button.
++             */
++            Button(const s32 x, const s32 y, const s32 width, const s32 height, const std::string &content, const Color content_clr, const Color bg_clr);
++            PU_SMART_CTOR(Button)
++            ~Button();
++
++            inline s32 GetX() override {
++                return this->x;
++            }
++
++            /**
++             * @brief Sets the X position of the Button.
++             * @param x New X position to set.
++             */
++            inline void SetX(const s32 x) {
++                this->x = x;
++            }
++
++            inline s32 GetY() override {
++                return this->y;
++            }
++
++            /**
++             * @brief Sets the Y position of the Button.
++             * @param y New Y position to set.
++             */
++            inline void SetY(const s32 y) {
++                this->y = y;
++            }
++
++            inline s32 GetWidth() override {
++                return this->w;
++            }
++
++            /**
++             * @brief Sets the width of the Button.
++             * @param width New width to set.
++             */
++            inline void SetWidth(const s32 width) {
++                this->w = width;
++            }
++
++            inline s32 GetHeight() override {
++                return this->h;
++            }
++
++            /**
++             * @brief Sets the height of the Button.
++             * @param height New height to set.
++             */
++            inline void SetHeight(const s32 height) {
++                this->h = height;
++            }
++
++            /**
++             * @brief Gets the content of the Button.
++             * @return Content of the Button.
++             */
++            inline std::string GetContent() {
++                return this->cnt;
++            }
++
++            /**
++             * @brief Sets the content of the Button.
++             * @param content New content to set.
++             */
++            void SetContent(const std::string &content);
++
++            PU_CLASS_POD_GET(ContentColor, cnt_clr, Color)
++
++            /**
++             * @brief Sets the color of the content of the Button.
++             * @param content_clr New color to set.
++             */
++            void SetContentColor(const Color content_clr);
++
++            PU_CLASS_POD_GETSET(BackgroundColor, bg_clr, Color)
++
++            /**
++             * @brief Sets the background color of the Button.
++             * @param bg_clr New background color to set.
++             */
++            void SetContentFont(const std::string &font_name);
++
++            /**
++             * @brief Sets the font of the content of the Button.
++             * @param font_name New font to set.
++             */
++            inline void SetOnClick(OnClickCallback on_click_cb) {
++                this->on_click_cb = on_click_cb;
++            }
++            
++            void OnRender(render::Renderer::Ref &drawer, const s32 x, const s32 y) override;
++            void OnInput(const u64 keys_down, const u64 keys_up, const u64 keys_held, const TouchPoint touch_pos) override;
++    };
++
++}
+diff --git a/Plutonium/include/pu/ui/elm/elm_Menu.hpp b/Plutonium/include/pu/ui/elm/elm_Menu.hpp
+index b510543..1091c01 100644
+--- a/Plutonium/include/pu/ui/elm/elm_Menu.hpp
++++ b/Plutonium/include/pu/ui/elm/elm_Menu.hpp
+@@ -8,6 +8,7 @@
+ 
+ #pragma once
+ #include <pu/ui/elm/elm_Element.hpp>
++#include <pu/ui/ui_TouchInput.hpp>
+ #include <chrono>
+ #include <functional>
+ 
+@@ -180,7 +181,9 @@ namespace pu::ui::elm {
+             Color items_focus_clr;
+             Color focus_ring_clr;
+             bool cooldown_enabled;
+-            bool item_touched;
++            touch::VerticalDrag touch_drag;
++            s32 touch_pressed_item_idx;
++            s32 touch_last_item_idx;
+             MoveStatus move_status;
+             std::chrono::time_point<std::chrono::steady_clock> move_start_time;
+             OnSelectionChangedCallback on_selection_changed_cb;
+@@ -232,7 +235,7 @@ namespace pu::ui::elm {
+                 auto item = this->items.at(this->selected_item_idx);
+                 const auto cb_count = item->GetOnKeyCallbackCount();
+                 for(u32 i = 0; i < cb_count; i++) {
+-                    if(keys & item->GetOnKeyCallbackKey(i)) {
++                    if(touch::CallbackMatches(keys, item->GetOnKeyCallbackKey(i), TouchPseudoKey, static_cast<u64>(HidNpadButton_A))) {
+                         if(!this->cooldown_enabled) {
+                             auto cb = item->GetOnKeyCallback(i);
+                             if(cb) {
+diff --git a/Plutonium/include/pu/ui/ui_Application.hpp b/Plutonium/include/pu/ui/ui_Application.hpp
+index b8702ff..cbff879 100644
+--- a/Plutonium/include/pu/ui/ui_Application.hpp
++++ b/Plutonium/include/pu/ui/ui_Application.hpp
+@@ -1,372 +1,373 @@
+-/**
+- * Plutonium library
+- * @file ui_Application.hpp
+- * @brief Contains pu::ui::Application class
+- * @author XorTroll
+- * @copyright XorTroll
+- */
+-
+-#pragma once
+-#include <pu/ui/ui_Dialog.hpp>
+-#include <pu/ui/ui_Layout.hpp>
+-#include <pu/ui/ui_Overlay.hpp>
+-#include <chrono>
+-
+-namespace pu::ui {
+-
+-    /**
+-     * @brief Type that represents the basic object in this library, the general context for UI and rendering.
+-     */
+-    class Application {
+-        public:
+-            /**
+-             * @brief Function type used to further customize a Dialog (setting fields) when using Application::CreateShowDialog.
+-             */
+-            using DialogPrepareCallback = std::function<void(Dialog::Ref&)>;
+-
+-            /**
+-             * @brief Function type used to handle input events.
+-             * @param keys_down The keys that were pressed in this frame.
+-             * @param keys_up The keys that were released in this frame.
+-             * @param keys_held The keys that are being held in this frame.
+-             * @param touch_pos The position of the touch on the screen.
+-             */
+-            using OnInputCallback = std::function<void(const u64 keys_down, const u64 keys_up, const u64 keys_held, const TouchPoint touch_pos)>;
+-
+-            /**
+-             * @brief Function type to be called every rendering loop/frame.
+-             */
+-            using RenderCallback = std::function<void()>;
+-
+-            /**
+-             * @brief Function type to be called when rendering over the main rendering loop/frame.
+-             * @param renderer The Renderer instance to render over.
+-             * @return Whether the rendering loop/frame should continue.
+-             */
+-            using RenderOverFunction = std::function<bool(render::Renderer::Ref&)>;
+-            
+-            // Self-explanatory constant(s)
+-
+-            static constexpr u8 DefaultFadeAlphaIncrementSteps = 20;
+-
+-        private:
+-            void OnRender();
+-
+-        protected:
+-            bool loaded;
+-            bool in_render_over;
+-            RenderOverFunction render_over_fn;
+-            bool is_shown;
+-            u8 fade_alpha_increment_steps;
+-            SigmoidIncrementer<s32> fade_alpha_incr;
+-            s32 fade_alpha;
+-            sdl2::TextureHandle::Ref fade_bg_tex;
+-            Color fade_bg_clr;
+-            Layout::Ref lyt;
+-            Overlay::Ref ovl;
+-            u64 ovl_timeout_ms;
+-            std::chrono::steady_clock::time_point ovl_start_time;
+-            std::vector<RenderCallback> render_cbs;
+-            OnInputCallback on_ipt_cb;
+-            render::Renderer::Ref renderer;
+-            RMutex render_lock;
+-        
+-        public:
+-            /**
+-             * @brief Creates a new Application with the specified Renderer.
+-             * @param renderer The Renderer to use for rendering.
+-             */
+-            Application(render::Renderer::Ref renderer);
+-            PU_SMART_CTOR(Application)
+-            virtual ~Application();
+-
+-            /**
+-             * @brief Loads the Layout to be used by the Application.
+-             * @param lyt The Layout to load.
+-             */
+-            inline void LoadLayout(Layout::Ref lyt) {
+-                this->lyt = lyt;
+-            }
+-
+-            /**
+-             * @brief Gets the current Layout (of the specified type).
+-             * @tparam L The type of Layout to get.
+-             * @return The Layout of the specified type.
+-             */
+-            template<typename L>
+-            inline std::shared_ptr<L> GetLayout() {
+-                static_assert(std::is_base_of_v<ui::Layout, L>);
+-                return std::static_pointer_cast<L>(this->lyt);
+-            }
+-
+-            /**
+-             * @brief Loads the Application.
+-             * @note This function must be called before calling Application::Show or similar.
+-             * @return Whether the Application was loaded successfully.
+-             */
+-            Result Load();
+-
+-            /**
+-             * @brief Function to be implemented by child classes, called when the Application is loaded.
+-             * @note This function must be implemented by the user.
+-             */
+-            virtual void OnLoad() = 0;
+-
+-            /**
+-             * @brief Adds a RenderCallback to the Application.
+-             * @param render_cb The RenderCallback to add.
+-             */
+-            inline void AddRenderCallback(RenderCallback render_cb) {
+-                this->render_cbs.push_back(render_cb);
+-            }
+-
+-            /**
+-             * @brief Sets the OnInputCallback for the Application.
+-             * @param on_ipt_cb The OnInputCallback to set.
+-             */
+-            inline void SetOnInput(OnInputCallback on_ipt_cb) {
+-                this->on_ipt_cb = on_ipt_cb;
+-            }
+-
+-            /**
+-             * @brief Shows a Dialog and waits for the user to interact with it.
+-             * @param dialog The Dialog to show.
+-             * @return The index of the option selected by the user.
+-             */
+-            inline s32 ShowDialog(Dialog::Ref &dialog) {
+-                return dialog->Show(this);
+-            }
+-
+-            /**
+-             * @brief Gets the renderer's actual surface width (the size the SDL window/render target was created with).
+-             * @note comicnx-d2-patch: UI code (Dialog) lays itself out against these instead of the
+-             *       compile-time render::ScreenWidth/ScreenHeight constants (1920x1080), which do not
+-             *       match apps that initialize the renderer for a different surface size (ComicNX: 1280x720).
+-             */
+-            inline u32 GetSurfaceWidth() const {
+-                return this->renderer->GetSurfaceWidth();
+-            }
+-
+-            /**
+-             * @brief Gets the renderer's actual surface height.
+-             * @note comicnx-d2-patch
+-             */
+-            inline u32 GetSurfaceHeight() const {
+-                return this->renderer->GetSurfaceHeight();
+-            }
+-
+-            /**
+-             * @brief Wrapper function that creates a Dialog with the specified parameters and shows it.
+-             * @param title The title of the Dialog.
+-             * @param content The content of the Dialog.
+-             * @param opts The options of the Dialog.
+-             * @param use_last_opt_as_cancel Whether the last option should be used as a cancel option.
+-             * @param icon The icon of the Dialog.
+-             * @param prepare_cb The DialogPrepareCallback to further customize the Dialog.
+-             * @return The index of the option selected by the user.
+-             */
+-            s32 CreateShowDialog(const std::string &title, const std::string &content, const std::vector<std::string> &opts, const bool use_last_opt_as_cancel, sdl2::TextureHandle::Ref icon = {}, DialogPrepareCallback prepare_cb = nullptr);
+-            
+-            /**
+-             * @brief Starts an Overlay.
+-             * @param ovl The Overlay to start.
+-             */
+-            inline void StartOverlay(Overlay::Ref ovl) {
+-                if(this->ovl == nullptr) {
+-                    this->ovl = ovl;
+-                }
+-            }
+-
+-            /**
+-             * @brief Starts an Overlay with a timeout.
+-             * @param ovl The Overlay to start.
+-             * @param ms The timeout in milliseconds.
+-             */
+-            void StartOverlayWithTimeout(Overlay::Ref ovl, const u64 ms);
+-
+-            /**
+-             * @brief Ends the current Overlay.
+-             */
+-            void EndOverlay();
+-
+-            /**
+-             * @brief Shows the Application.
+-             * @note Application::Load must be called before calling this function, and the Layout must be previously set using Application::LoadLayout.
+-             * @note If no Layout was previously set or if the Application was not loaded yet, this function will inmediately return.
+-             */
+-            void Show();
+-            
+-            /**
+-             * @brief Shows the Application with a fade-in effect.
+-             * @note Application::Load must be called before calling this function, and the Layout must be previously set using Application::LoadLayout.
+-             * @note If no Layout was previously set or if the Application was not loaded yet, this function will inmediately return.
+-             */
+-            inline void ShowWithFadeIn() {
+-                this->FadeIn();
+-                this->Show();
+-            }
+-            
+-            /**
+-             * @brief Gets whether the Application is currently shown.
+-             * @return Whether the Application is currently shown.
+-             */
+-            inline bool IsShown() {
+-                return this->is_shown;
+-            }
+-
+-            /**
+-             * @brief Gets whether the Application can be shown.
+-             * @note This function checks if the Application is loaded and if any Layout was set.
+-             * @return Whether the Application can be shown.
+-             */
+-            inline bool CanBeShown() {
+-                return this->loaded && (this->lyt != nullptr);
+-            }
+-            
+-            /**
+-             * @brief Calls for rendering the Application.
+-             * @note This is essentially the rendering code called every frame. This function may be used to create custom rendering loops, but be careful when using it.
+-             * @return Whether the rendering loop/frame should continue.
+-             */
+-            bool CallForRender();
+-
+-            /**
+-             * @brief Calls for rendering the Application with a custom RenderOverFunction.
+-             * @param render_over_fn The RenderOverFunction to use.
+-             * @note This function is useful when you want to render over the main rendering loop/frame. This logic is internally used with Dialog rendering.
+-             * @return Whether the rendering loop/frame should continue.
+-             */
+-            bool CallForRenderWithRenderOver(RenderOverFunction render_over_fn);
+-
+-            /**
+-             * @brief Locks the rendering mutex.
+-             */
+-            inline void LockRender() {
+-                rmutexLock(&this->render_lock);
+-            }
+-
+-            /**
+-             * @brief Unlocks the rendering mutex.
+-             */
+-            inline void UnlockRender() {
+-                rmutexUnlock(&this->render_lock);
+-            }
+-
+-            /**
+-             * @brief Starts and waits for a fade-in effect.
+-             * @note This function will block until the fade-in effect is completed.
+-             */
+-            void FadeIn();
+-
+-            /**
+-             * @brief Starts and waits for a fade-out effect.
+-             * @note This function will block until the fade-out effect is completed.
+-             */
+-            void FadeOut();
+-            
+-            /**
+-             * @brief Gets whether the Application is currently fading in or already faded in.
+-             * @return Whether the Application is currently fading in or already faded in.
+-             */
+-            inline bool IsFadingOrFadedIn() {
+-                return this->fade_alpha > 0;
+-            }
+-
+-            /**
+-             * @brief Sets the number of steps for the fade-in and fade-out effects.
+-             * @param fade_alpha_increment_steps The number of steps for the fade-in and fade-out effects.
+-             */
+-            inline void SetFadeAlphaIncrementStepCount(const u8 fade_alpha_increment_steps) {
+-                this->fade_alpha_increment_steps = fade_alpha_increment_steps;
+-            }
+-
+-            /**
+-             * @brief Sets the target background image for the fade effect.
+-             * @param bg_tex The background image to use for the fade effect.
+-             * @note Fade effects will start/end with the specified background image.
+-             */
+-            void SetFadeBackgroundImage(sdl2::TextureHandle::Ref bg_tex);
+-
+-            /**
+-             * @brief Resets the background image used for the fade effect.
+-             * @note This function will reset the background image used for the fade effect, and the fade effect will use the set solid color instead.
+-             */
+-            void ResetFadeBackgroundImage();
+-
+-            /**
+-             * @brief Gets the background image used for the fade effect.
+-             * @return The background image used for the fade effect.
+-             */
+-            inline sdl2::TextureHandle::Ref &GetFadeBackgroundImageTexture() {
+-                return this->fade_bg_tex;
+-            }
+-
+-            /**
+-             * @brief Gets whether the fade effect is using a background image.
+-             * @return Whether the fade effect is using a background image.
+-             */
+-            inline bool HasFadeBackgroundImage() {
+-                return this->fade_bg_tex != nullptr;
+-            }
+-
+-            /**
+-             * @brief Sets the background color for the fade effect.
+-             * @param clr The background color to use for the fade effect.
+-             * @note Fade effects will start/end with the specified background color.
+-             * @note If a background image is set, this function will reset it.
+-             */
+-            void SetFadeBackgroundColor(const Color clr);
+-            
+-            /**
+-             * @brief Closes the Application.
+-             * @param do_exit Whether the program should fully exit after closing.
+-             * @note This function will finish the Application and, if specified, exit the program using `exit(0)`.
+-             */
+-            void Close(const bool do_exit = false);
+-            
+-            /**
+-             * @brief Closes the Application with a fade-out effect.
+-             * @param do_exit Whether the program should fully exit after closing.
+-             * @note This function will finish the Application with a fade-out effect and, if specified, exit the program using `exit(0)`.
+-             */
+-            inline void CloseWithFadeOut(const bool do_exit = false) {
+-                this->FadeOut();
+-                this->Close(do_exit);
+-            }
+-
+-            /**
+-             * @brief Gets the currently pressed button keys.
+-             * @return The currently pressed button keys.
+-             */
+-            inline u64 GetButtonsDown() {
+-                return this->renderer->GetButtonsDown();
+-            }
+-
+-            /**
+-             * @brief Gets the currently released button keys.
+-             * @return The currently released button keys.
+-             */
+-            inline u64 GetButtonsUp() {
+-                return this->renderer->GetButtonsUp();
+-            }
+-
+-            /**
+-             * @brief Gets the currently held button keys.
+-             * @return The currently held button keys.
+-             */
+-            inline u64 GetButtonsHeld() {
+-                return this->renderer->GetButtonsHeld();
+-            }
+-
+-            /**
+-             * @brief Gets the currently pressed touch position.
+-             * @return The currently pressed touch position.
+-             */
+-            inline HidTouchScreenState GetTouchState() {
+-                HidTouchScreenState state = {};
+-                hidGetTouchScreenStates(&state, 1);
+-                return state;
+-            }
+-    };
+-
+-}
++/**
++ * Plutonium library
++ * @file ui_Application.hpp
++ * @brief Contains pu::ui::Application class
++ * @author XorTroll
++ * @copyright XorTroll
++ */
++
++#pragma once
++#include <pu/ui/ui_Dialog.hpp>
++#include <pu/ui/ui_Layout.hpp>
++#include <pu/ui/ui_Overlay.hpp>
++#include <chrono>
++
++namespace pu::ui {
++
++    /**
++     * @brief Type that represents the basic object in this library, the general context for UI and rendering.
++     */
++    class Application {
++        public:
++            /**
++             * @brief Function type used to further customize a Dialog (setting fields) when using Application::CreateShowDialog.
++             */
++            using DialogPrepareCallback = std::function<void(Dialog::Ref&)>;
++
++            /**
++             * @brief Function type used to handle input events.
++             * @param keys_down The keys that were pressed in this frame.
++             * @param keys_up The keys that were released in this frame.
++             * @param keys_held The keys that are being held in this frame.
++             * @param touch_pos The position of the touch on the screen.
++             */
++            using OnInputCallback = std::function<void(const u64 keys_down, const u64 keys_up, const u64 keys_held, const TouchPoint touch_pos)>;
++
++            /**
++             * @brief Function type to be called every rendering loop/frame.
++             */
++            using RenderCallback = std::function<void()>;
++
++            /**
++             * @brief Function type to be called when rendering over the main rendering loop/frame.
++             * @param renderer The Renderer instance to render over.
++             * @return Whether the rendering loop/frame should continue.
++             */
++            using RenderOverFunction = std::function<bool(render::Renderer::Ref&)>;
++            
++            // Self-explanatory constant(s)
++
++            static constexpr u8 DefaultFadeAlphaIncrementSteps = 20;
++
++        private:
++            void OnRender();
++
++        protected:
++            bool loaded;
++            bool touch_active;
++            bool in_render_over;
++            RenderOverFunction render_over_fn;
++            bool is_shown;
++            u8 fade_alpha_increment_steps;
++            SigmoidIncrementer<s32> fade_alpha_incr;
++            s32 fade_alpha;
++            sdl2::TextureHandle::Ref fade_bg_tex;
++            Color fade_bg_clr;
++            Layout::Ref lyt;
++            Overlay::Ref ovl;
++            u64 ovl_timeout_ms;
++            std::chrono::steady_clock::time_point ovl_start_time;
++            std::vector<RenderCallback> render_cbs;
++            OnInputCallback on_ipt_cb;
++            render::Renderer::Ref renderer;
++            RMutex render_lock;
++        
++        public:
++            /**
++             * @brief Creates a new Application with the specified Renderer.
++             * @param renderer The Renderer to use for rendering.
++             */
++            Application(render::Renderer::Ref renderer);
++            PU_SMART_CTOR(Application)
++            virtual ~Application();
++
++            /**
++             * @brief Loads the Layout to be used by the Application.
++             * @param lyt The Layout to load.
++             */
++            inline void LoadLayout(Layout::Ref lyt) {
++                this->lyt = lyt;
++            }
++
++            /**
++             * @brief Gets the current Layout (of the specified type).
++             * @tparam L The type of Layout to get.
++             * @return The Layout of the specified type.
++             */
++            template<typename L>
++            inline std::shared_ptr<L> GetLayout() {
++                static_assert(std::is_base_of_v<ui::Layout, L>);
++                return std::static_pointer_cast<L>(this->lyt);
++            }
++
++            /**
++             * @brief Loads the Application.
++             * @note This function must be called before calling Application::Show or similar.
++             * @return Whether the Application was loaded successfully.
++             */
++            Result Load();
++
++            /**
++             * @brief Function to be implemented by child classes, called when the Application is loaded.
++             * @note This function must be implemented by the user.
++             */
++            virtual void OnLoad() = 0;
++
++            /**
++             * @brief Adds a RenderCallback to the Application.
++             * @param render_cb The RenderCallback to add.
++             */
++            inline void AddRenderCallback(RenderCallback render_cb) {
++                this->render_cbs.push_back(render_cb);
++            }
++
++            /**
++             * @brief Sets the OnInputCallback for the Application.
++             * @param on_ipt_cb The OnInputCallback to set.
++             */
++            inline void SetOnInput(OnInputCallback on_ipt_cb) {
++                this->on_ipt_cb = on_ipt_cb;
++            }
++
++            /**
++             * @brief Shows a Dialog and waits for the user to interact with it.
++             * @param dialog The Dialog to show.
++             * @return The index of the option selected by the user.
++             */
++            inline s32 ShowDialog(Dialog::Ref &dialog) {
++                return dialog->Show(this);
++            }
++
++            /**
++             * @brief Gets the renderer's actual surface width (the size the SDL window/render target was created with).
++             * @note comicnx-d2-patch: UI code (Dialog) lays itself out against these instead of the
++             *       compile-time render::ScreenWidth/ScreenHeight constants (1920x1080), which do not
++             *       match apps that initialize the renderer for a different surface size (ComicNX: 1280x720).
++             */
++            inline u32 GetSurfaceWidth() const {
++                return this->renderer->GetSurfaceWidth();
++            }
++
++            /**
++             * @brief Gets the renderer's actual surface height.
++             * @note comicnx-d2-patch
++             */
++            inline u32 GetSurfaceHeight() const {
++                return this->renderer->GetSurfaceHeight();
++            }
++
++            /**
++             * @brief Wrapper function that creates a Dialog with the specified parameters and shows it.
++             * @param title The title of the Dialog.
++             * @param content The content of the Dialog.
++             * @param opts The options of the Dialog.
++             * @param use_last_opt_as_cancel Whether the last option should be used as a cancel option.
++             * @param icon The icon of the Dialog.
++             * @param prepare_cb The DialogPrepareCallback to further customize the Dialog.
++             * @return The index of the option selected by the user.
++             */
++            s32 CreateShowDialog(const std::string &title, const std::string &content, const std::vector<std::string> &opts, const bool use_last_opt_as_cancel, sdl2::TextureHandle::Ref icon = {}, DialogPrepareCallback prepare_cb = nullptr);
++            
++            /**
++             * @brief Starts an Overlay.
++             * @param ovl The Overlay to start.
++             */
++            inline void StartOverlay(Overlay::Ref ovl) {
++                if(this->ovl == nullptr) {
++                    this->ovl = ovl;
++                }
++            }
++
++            /**
++             * @brief Starts an Overlay with a timeout.
++             * @param ovl The Overlay to start.
++             * @param ms The timeout in milliseconds.
++             */
++            void StartOverlayWithTimeout(Overlay::Ref ovl, const u64 ms);
++
++            /**
++             * @brief Ends the current Overlay.
++             */
++            void EndOverlay();
++
++            /**
++             * @brief Shows the Application.
++             * @note Application::Load must be called before calling this function, and the Layout must be previously set using Application::LoadLayout.
++             * @note If no Layout was previously set or if the Application was not loaded yet, this function will inmediately return.
++             */
++            void Show();
++            
++            /**
++             * @brief Shows the Application with a fade-in effect.
++             * @note Application::Load must be called before calling this function, and the Layout must be previously set using Application::LoadLayout.
++             * @note If no Layout was previously set or if the Application was not loaded yet, this function will inmediately return.
++             */
++            inline void ShowWithFadeIn() {
++                this->FadeIn();
++                this->Show();
++            }
++            
++            /**
++             * @brief Gets whether the Application is currently shown.
++             * @return Whether the Application is currently shown.
++             */
++            inline bool IsShown() {
++                return this->is_shown;
++            }
++
++            /**
++             * @brief Gets whether the Application can be shown.
++             * @note This function checks if the Application is loaded and if any Layout was set.
++             * @return Whether the Application can be shown.
++             */
++            inline bool CanBeShown() {
++                return this->loaded && (this->lyt != nullptr);
++            }
++            
++            /**
++             * @brief Calls for rendering the Application.
++             * @note This is essentially the rendering code called every frame. This function may be used to create custom rendering loops, but be careful when using it.
++             * @return Whether the rendering loop/frame should continue.
++             */
++            bool CallForRender();
++
++            /**
++             * @brief Calls for rendering the Application with a custom RenderOverFunction.
++             * @param render_over_fn The RenderOverFunction to use.
++             * @note This function is useful when you want to render over the main rendering loop/frame. This logic is internally used with Dialog rendering.
++             * @return Whether the rendering loop/frame should continue.
++             */
++            bool CallForRenderWithRenderOver(RenderOverFunction render_over_fn);
++
++            /**
++             * @brief Locks the rendering mutex.
++             */
++            inline void LockRender() {
++                rmutexLock(&this->render_lock);
++            }
++
++            /**
++             * @brief Unlocks the rendering mutex.
++             */
++            inline void UnlockRender() {
++                rmutexUnlock(&this->render_lock);
++            }
++
++            /**
++             * @brief Starts and waits for a fade-in effect.
++             * @note This function will block until the fade-in effect is completed.
++             */
++            void FadeIn();
++
++            /**
++             * @brief Starts and waits for a fade-out effect.
++             * @note This function will block until the fade-out effect is completed.
++             */
++            void FadeOut();
++            
++            /**
++             * @brief Gets whether the Application is currently fading in or already faded in.
++             * @return Whether the Application is currently fading in or already faded in.
++             */
++            inline bool IsFadingOrFadedIn() {
++                return this->fade_alpha > 0;
++            }
++
++            /**
++             * @brief Sets the number of steps for the fade-in and fade-out effects.
++             * @param fade_alpha_increment_steps The number of steps for the fade-in and fade-out effects.
++             */
++            inline void SetFadeAlphaIncrementStepCount(const u8 fade_alpha_increment_steps) {
++                this->fade_alpha_increment_steps = fade_alpha_increment_steps;
++            }
++
++            /**
++             * @brief Sets the target background image for the fade effect.
++             * @param bg_tex The background image to use for the fade effect.
++             * @note Fade effects will start/end with the specified background image.
++             */
++            void SetFadeBackgroundImage(sdl2::TextureHandle::Ref bg_tex);
++
++            /**
++             * @brief Resets the background image used for the fade effect.
++             * @note This function will reset the background image used for the fade effect, and the fade effect will use the set solid color instead.
++             */
++            void ResetFadeBackgroundImage();
++
++            /**
++             * @brief Gets the background image used for the fade effect.
++             * @return The background image used for the fade effect.
++             */
++            inline sdl2::TextureHandle::Ref &GetFadeBackgroundImageTexture() {
++                return this->fade_bg_tex;
++            }
++
++            /**
++             * @brief Gets whether the fade effect is using a background image.
++             * @return Whether the fade effect is using a background image.
++             */
++            inline bool HasFadeBackgroundImage() {
++                return this->fade_bg_tex != nullptr;
++            }
++
++            /**
++             * @brief Sets the background color for the fade effect.
++             * @param clr The background color to use for the fade effect.
++             * @note Fade effects will start/end with the specified background color.
++             * @note If a background image is set, this function will reset it.
++             */
++            void SetFadeBackgroundColor(const Color clr);
++            
++            /**
++             * @brief Closes the Application.
++             * @param do_exit Whether the program should fully exit after closing.
++             * @note This function will finish the Application and, if specified, exit the program using `exit(0)`.
++             */
++            void Close(const bool do_exit = false);
++            
++            /**
++             * @brief Closes the Application with a fade-out effect.
++             * @param do_exit Whether the program should fully exit after closing.
++             * @note This function will finish the Application with a fade-out effect and, if specified, exit the program using `exit(0)`.
++             */
++            inline void CloseWithFadeOut(const bool do_exit = false) {
++                this->FadeOut();
++                this->Close(do_exit);
++            }
++
++            /**
++             * @brief Gets the currently pressed button keys.
++             * @return The currently pressed button keys.
++             */
++            inline u64 GetButtonsDown() {
++                return this->renderer->GetButtonsDown();
++            }
++
++            /**
++             * @brief Gets the currently released button keys.
++             * @return The currently released button keys.
++             */
++            inline u64 GetButtonsUp() {
++                return this->renderer->GetButtonsUp();
++            }
++
++            /**
++             * @brief Gets the currently held button keys.
++             * @return The currently held button keys.
++             */
++            inline u64 GetButtonsHeld() {
++                return this->renderer->GetButtonsHeld();
++            }
++
++            /**
++             * @brief Gets the currently pressed touch position.
++             * @return The currently pressed touch position.
++             */
++            inline HidTouchScreenState GetTouchState() {
++                HidTouchScreenState state = {};
++                hidGetTouchScreenStates(&state, 1);
++                return state;
++            }
++    };
++
++}
 diff --git a/Plutonium/include/pu/ui/ui_TouchInput.hpp b/Plutonium/include/pu/ui/ui_TouchInput.hpp
 new file mode 100644
+index 0000000..e8ce134
 --- /dev/null
 +++ b/Plutonium/include/pu/ui/ui_TouchInput.hpp
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,113 @@
 +#pragma once
 +// comicnx-touch-input-patch
 +
@@ -12,6 +1156,10 @@ new file mode 100644
 +
 +inline constexpr bool IsTouchPressed(const bool wasActive, const bool isActive) {
 +    return isActive && !wasActive;
++}
++
++inline constexpr bool ObserveHardwareTouch(const bool wasActive, const int touchCount) {
++    return IsTouchPressed(wasActive, touchCount > 0);
 +}
 +
 +template <typename Keys>
@@ -112,152 +1260,764 @@ new file mode 100644
 +
 +}
 +
-diff --git a/Plutonium/include/pu/ui/elm/elm_Button.hpp b/Plutonium/include/pu/ui/elm/elm_Button.hpp
---- a/Plutonium/include/pu/ui/elm/elm_Button.hpp
-+++ b/Plutonium/include/pu/ui/elm/elm_Button.hpp
-@@ -42,6 +42,8 @@ namespace pu::ui::elm {
-             sdl2::Texture cnt_tex;
-             OnClickCallback on_click_cb;
-             bool hover;
-+            bool touch_pressed;
-+            bool touch_release_inside;
-             s32 hover_alpha;
-             SigmoidIncrementer<s32> hover_alpha_incr;
-             u8 darker_color_factor;
-
-diff --git a/Plutonium/include/pu/ui/elm/elm_Menu.hpp b/Plutonium/include/pu/ui/elm/elm_Menu.hpp
---- a/Plutonium/include/pu/ui/elm/elm_Menu.hpp
-+++ b/Plutonium/include/pu/ui/elm/elm_Menu.hpp
-@@ -8,6 +8,7 @@
- 
- #pragma once
- #include <pu/ui/elm/elm_Element.hpp>
-+#include <pu/ui/ui_TouchInput.hpp>
- #include <chrono>
- #include <functional>
- 
-@@ -179,7 +180,9 @@ namespace pu::ui::elm {
-             Color items_clr;
-             Color items_focus_clr;
-             bool cooldown_enabled;
--            bool item_touched;
-+            touch::VerticalDrag touch_drag;
-+            s32 touch_pressed_item_idx;
-+            s32 touch_last_item_idx;
-             MoveStatus move_status;
-             std::chrono::time_point<std::chrono::steady_clock> move_start_time;
-             OnSelectionChangedCallback on_selection_changed_cb;
-@@ -231,7 +234,7 @@ namespace pu::ui::elm {
-                 auto item = this->items.at(this->selected_item_idx);
-                 const auto cb_count = item->GetOnKeyCallbackCount();
-                 for(u32 i = 0; i < cb_count; i++) {
--                    if(keys & item->GetOnKeyCallbackKey(i)) {
-+                    if(touch::CallbackMatches(keys, item->GetOnKeyCallbackKey(i), TouchPseudoKey, static_cast<u64>(HidNpadButton_A))) {
-                         if(!this->cooldown_enabled) {
-                             auto cb = item->GetOnKeyCallback(i);
-                             if(cb) {
-
-diff --git a/Plutonium/include/pu/ui/ui_Application.hpp b/Plutonium/include/pu/ui/ui_Application.hpp
---- a/Plutonium/include/pu/ui/ui_Application.hpp
-+++ b/Plutonium/include/pu/ui/ui_Application.hpp
-@@ -54,6 +54,7 @@ namespace pu::ui {
-         protected:
-             bool loaded;
-+            bool touch_active;
-             bool in_render_over;
-             RenderOverFunction render_over_fn;
-             bool is_shown;
-
 diff --git a/Plutonium/include/pu/ui/ui_Types.hpp b/Plutonium/include/pu/ui/ui_Types.hpp
+index c0e74f9..43bf0fd 100644
 --- a/Plutonium/include/pu/ui/ui_Types.hpp
 +++ b/Plutonium/include/pu/ui/ui_Types.hpp
-@@ -8,6 +8,7 @@
- 
- #pragma once
- #include <pu/pu_Include.hpp>
-+#include <pu/ui/ui_TouchInput.hpp>
- 
- namespace pu::ui {
- 
-@@ -106,7 +107,7 @@ namespace pu::ui {
-      * @return Whether a touch point hits a rectangle region.
-      */
-     static inline constexpr bool TouchHitsRegion(const s32 touch_x, const s32 touch_y, const s32 region_x, const s32 region_y, const s32 region_w, const s32 region_h) {
+@@ -1,279 +1,285 @@
+-/**
+- * Plutonium library
+- * @file ui_Types.hpp
+- * @brief Main UI types header.
+- * @author XorTroll
+- * @copyright XorTroll
+- */
+-
+-#pragma once
+-#include <pu/pu_Include.hpp>
+-
+-namespace pu::ui {
+-
+-    /**
+-     * @brief Enum containing the default font sizes used by Plutonium components.
+-     */
+-    enum class DefaultFontSize : u32 {
+-        Small,
+-        Medium,
+-        MediumLarge,
+-        Large,
+-
+-        Count
+-    };
+-    
+-    /**
+-     * @brief Array containing the default font size values used by Plutonium components, for all DefaultFontSize values.
+-     */
+-    constexpr u32 DefaultFontSizes[static_cast<u32>(DefaultFontSize::Count)] = { 27, 30, 37, 45 };
+-
+-    /**
+-     * @brief Makes a default font name with the specified font size.
+-     * @param font_size Font size to use.
+-     * @return Default font name.
+-     */
+-    inline std::string MakeDefaultFontName(const u32 font_size) {
+-        return "DefaultFont@" + std::to_string(font_size);
+-    }
+-
+-    /**
+-     * @brief Gets the default font size value for the specified DefaultFontSize.
+-     * @param kind DefaultFontSize to get the value from.
+-     * @return Default font size value.
+-     */
+-    inline constexpr u32 GetDefaultFontSize(const DefaultFontSize kind) {
+-        return DefaultFontSizes[static_cast<u32>(kind)];
+-    }
+-
+-    /**
+-     * @brief Gets the default font name for the specified DefaultFontSize.
+-     * @param kind DefaultFontSize to get the font name from.
+-     * @return Default font name.
+-     */
+-    inline std::string GetDefaultFont(const DefaultFontSize kind) {
+-        return MakeDefaultFontName(GetDefaultFontSize(kind));
+-    }
+-
+-    /**
+-     * @brief Type encoding a RGBA-8888 color.
+-     */
+-    struct Color {
+-        u8 r;
+-        u8 g;
+-        u8 b;
+-        u8 a;
+-
+-        /**
+-         * @brief Creates a new Color with all values set to 0 (black color by default).
+-         */
+-        constexpr Color() : r(0), g(0), b(0), a(0xFF) {}
+-
+-        /**
+-         * @brief Creates a new Color with the specified values.
+-         * @param r Red value.
+-         * @param g Green value.
+-         * @param b Blue value.
+-         * @param a Alpha value.
+-         */
+-        constexpr Color(const u8 r, const u8 g, const u8 b, const u8 a) : r(r), g(g), b(b), a(a) {}
+-
+-        /**
+-         * @brief Creates a new Color from a hexadecimal string ("#rrggbbaa" format).
+-         * @param str_clr Hexadecimal string to create the Color from.
+-         * @return Created Color.
+-         */
+-        static Color FromHex(const std::string &str_clr);
+-
+-        /**
+-         * @brief Creates a new Color with this Color's RGB values and the specified alpha value.
+-         * @param a Alpha value to set.
+-         * @return Created Color.
+-         */
+-        inline Color WithAlpha(const u8 a) {
+-            return { this->r, this->g, this->b, a };
+-        }
+-    };
+-
+-    /**
+-     * @brief Helper function to check whether a touch point hits a rectangle region.
+-     * @param touch_x X coordinate of the touch point.
+-     * @param touch_y Y coordinate of the touch point.
+-     * @param region_x X coordinate of the region.
+-     * @param region_y Y coordinate of the region.
+-     * @param region_w Width of the region.
+-     * @param region_h Height of the region.
+-     * @return Whether the touch point hits the region.
+-     */
+-    static inline constexpr bool TouchHitsRegion(const s32 touch_x, const s32 touch_y, const s32 region_x, const s32 region_y, const s32 region_w, const s32 region_h) {
 -        return (touch_x >= region_x) && (touch_x < (region_x + region_w)) && (touch_y >= region_y) && (touch_y < (region_y + region_h));
-+        return touch::HitsRegion(touch_x, touch_y, region_x, region_y, region_w, region_h);
-     }
- 
-     /**
-@@ -120,18 +121,19 @@ namespace pu::ui {
-     struct TouchPoint {
-         s32 x;
-         s32 y;
-+        bool pressed;
- 
-         /**
-          * @brief Creates a new, invalid TouchPoint (with both coordinates set to -1).
-          */
+-    }
+-
+-    /**
+-     * @brief Input key value used internally by Plutonium to represent the presence of a touch input.
+-     */
+-    constexpr u64 TouchPseudoKey = 1 << 29;
+-
+-    /**
+-     * @brief Type encoding a touch point.
+-     */
+-    struct TouchPoint {
+-        s32 x;
+-        s32 y;
+-
+-        /**
+-         * @brief Creates a new, invalid TouchPoint (with both coordinates set to -1).
+-         */
 -        constexpr TouchPoint() : x(-1), y(-1) {}
-+        constexpr TouchPoint() : x(-1), y(-1), pressed(false) {}
- 
-         /**
-          * @brief Creates a new TouchPoint with the specified coordinates.
-          * @param x X coordinate.
-          * @param y Y coordinate.
-          */
+-
+-        /**
+-         * @brief Creates a new TouchPoint with the specified coordinates.
+-         * @param x X coordinate.
+-         * @param y Y coordinate.
+-         */
 -        constexpr TouchPoint(const u32 x, const u32 y) : x(x), y(y) {}
+-
+-        /**
+-         * @brief Checks whether this TouchPoint is not valid (both coordinates are less than 0).
+-         * @return Whether this TouchPoint is invalid/empty.
+-         */
+-        inline constexpr bool IsEmpty() const {
+-            return (this->x < 0) && (this->y < 0);
+-        }
+-
+-        /**
+-         * @brief Checks whether this TouchPoint hits a rectangle region.
+-         * @param region_x X coordinate of the region.
+-         * @param region_y Y coordinate of the region.
+-         * @param region_w Width of the region.
+-         * @param region_h Height of the region.
+-         * @return Whether this TouchPoint hits the region.
+-         */
+-        inline constexpr bool HitsRegion(const s32 region_x, const s32 region_y, const s32 region_w, const s32 region_h) const {
+-            if(this->IsEmpty()) {
+-                return false;
+-            }
+-            
+-            return TouchHitsRegion(this->x, this->y, region_x, region_y, region_w, region_h);
+-        }
+-    };
+-
+-    /**
+-     * @brief Type used to vary a value, from an initial value to a final one, following the shape of a sigmoid function.
+-     * @tparam T Type of the value to vary.
+-     */
+-    template<typename T>
+-    class SigmoidIncrementer {
+-        private:
+-            double f;
+-            double f_incr;
+-            T target_initial_val;
+-            T target_incr;
+-            bool inverted_for_zero;
+-
+-            inline double ComputeIncrement() {
+-                return (double)this->target_incr * (1.0f / (1.0f + exp(-this->f)));
+-            }
+-
+-        public:
+-            /**
+-             * @brief Allowed error for the initial/final point reach precision.
+-             */
+-            static constexpr double AllowedError = 0.4f;
+-
+-            /**
+-             * @brief Creates a new SigmoidIncrementer with all values reset.
+-             */
+-            constexpr SigmoidIncrementer() : f(0.0f), f_incr(0.0f), target_initial_val(0), target_incr(0) {}
+-
+-            /**
+-             * @brief Starts the incrementation process from an initial value to a final one, with a specified number of steps.
+-             * @param f_steps Number of steps to reach the final value.
+-             * @param target_initial_val Initial value.
+-             * @param target_incr Final increment from the initial value (final value - initial value).
+-             */
+-            void Start(const u32 f_steps, const T target_initial_val, const T target_incr) {
+-                this->target_initial_val = target_initial_val;
+-                this->target_incr = target_incr;
+-                this->inverted_for_zero = false;
+-
+-                auto target_final_val = target_initial_val + target_incr;
+-                if(target_final_val == 0) {
+-                    // Compute from 0 to X instead of from X to 0
+-                    this->inverted_for_zero = true;
+-                    this->target_initial_val = 0;
+-                    this->target_incr = target_initial_val;
+-                    target_final_val = target_initial_val;
+-                }
+-
+-                const auto f_limit_abs = log((abs((double)target_final_val) - AllowedError) / AllowedError);
+-                this->f_incr = (2.0f * f_limit_abs) / (double)f_steps;
+-                this->f = -f_limit_abs;
+-            }
+-
+-            /**
+-             * @brief Starts the incrementation process from 0 to a final value, with a specified number of steps.
+-             * @param f_steps Number of steps to reach the final value.
+-             * @param target_final_val Final value.
+-             */
+-            inline void StartFromZero(const u32 f_steps, const T target_final_val) {
+-                this->Start(f_steps, 0, target_final_val);
+-            }
+-            
+-            /**
+-             * @brief Starts the incrementation process from an initial value to 0, with a specified number of steps.
+-             * @param f_steps Number of steps to reach the final value.
+-             * @param target_initial_val Initial value.
+-             */
+-            inline void StartToZero(const u32 f_steps, const T target_initial_val) {
+-                this->Start(f_steps, target_initial_val, -target_initial_val);
+-            }
+-
+-            /**
+-             * @brief Increments the target value (performs a step in the incrementation process).
+-             * @param target Output variable where the current value will be stored.
+-             * @note If the incrementation process has already finished, this will do nothing and return false.
+-             * @return Whether the target value has reached the final value.
+-             */
+-            bool Increment(T &target) {
+-                if(this->IsDone()) {
+-                    return false;
+-                }
+-
+-                const auto target_f = (double)this->target_initial_val + this->ComputeIncrement();
+-                if(this->target_incr > 0) {
+-                    target = (T)((s32)(target_f + 0.5f));
+-                }
+-                else {
+-                    target = (T)((s32)(target_f - 0.5f));
+-                }
+-                this->f += this->f_incr;
+-
+-                const auto is_done = abs((double)target) >= abs((double)(this->target_initial_val + this->target_incr));
+-                if(is_done) {
+-                    if(this->inverted_for_zero) {
+-                        target = 0;
+-                    }
+-                    else {
+-                        target = this->target_initial_val + this->target_incr;
+-                    }
+-                    this->target_incr = 0;
+-                    return true;
+-                }
+-                else if(this->inverted_for_zero) {
+-                    target = this->target_incr - target;
+-                }
+-                
+-                return false;
+-            }
+-
+-            /**
+-             * @brief Checks whether the incrementation process has finished.
+-             * @return Whether the incrementation process has finished.
+-             */
+-            inline bool IsDone() {
+-                return this->target_incr == 0;
+-            }
+-    };
+-
+-}
++/**
++ * Plutonium library
++ * @file ui_Types.hpp
++ * @brief Main UI types header.
++ * @author XorTroll
++ * @copyright XorTroll
++ */
++
++#pragma once
++#include <pu/pu_Include.hpp>
++#include <pu/ui/ui_TouchInput.hpp>
++
++namespace pu::ui {
++
++    /**
++     * @brief Enum containing the default font sizes used by Plutonium components.
++     */
++    enum class DefaultFontSize : u32 {
++        Small,
++        Medium,
++        MediumLarge,
++        Large,
++
++        Count
++    };
++    
++    /**
++     * @brief Array containing the default font size values used by Plutonium components, for all DefaultFontSize values.
++     */
++    constexpr u32 DefaultFontSizes[static_cast<u32>(DefaultFontSize::Count)] = { 27, 30, 37, 45 };
++
++    /**
++     * @brief Makes a default font name with the specified font size.
++     * @param font_size Font size to use.
++     * @return Default font name.
++     */
++    inline std::string MakeDefaultFontName(const u32 font_size) {
++        return "DefaultFont@" + std::to_string(font_size);
++    }
++
++    /**
++     * @brief Gets the default font size value for the specified DefaultFontSize.
++     * @param kind DefaultFontSize to get the value from.
++     * @return Default font size value.
++     */
++    inline constexpr u32 GetDefaultFontSize(const DefaultFontSize kind) {
++        return DefaultFontSizes[static_cast<u32>(kind)];
++    }
++
++    /**
++     * @brief Gets the default font name for the specified DefaultFontSize.
++     * @param kind DefaultFontSize to get the font name from.
++     * @return Default font name.
++     */
++    inline std::string GetDefaultFont(const DefaultFontSize kind) {
++        return MakeDefaultFontName(GetDefaultFontSize(kind));
++    }
++
++    /**
++     * @brief Type encoding a RGBA-8888 color.
++     */
++    struct Color {
++        u8 r;
++        u8 g;
++        u8 b;
++        u8 a;
++
++        /**
++         * @brief Creates a new Color with all values set to 0 (black color by default).
++         */
++        constexpr Color() : r(0), g(0), b(0), a(0xFF) {}
++
++        /**
++         * @brief Creates a new Color with the specified values.
++         * @param r Red value.
++         * @param g Green value.
++         * @param b Blue value.
++         * @param a Alpha value.
++         */
++        constexpr Color(const u8 r, const u8 g, const u8 b, const u8 a) : r(r), g(g), b(b), a(a) {}
++
++        /**
++         * @brief Creates a new Color from a hexadecimal string ("#rrggbbaa" format).
++         * @param str_clr Hexadecimal string to create the Color from.
++         * @return Created Color.
++         */
++        static Color FromHex(const std::string &str_clr);
++
++        /**
++         * @brief Creates a new Color with this Color's RGB values and the specified alpha value.
++         * @param a Alpha value to set.
++         * @return Created Color.
++         */
++        inline Color WithAlpha(const u8 a) {
++            return { this->r, this->g, this->b, a };
++        }
++    };
++
++    /**
++     * @brief Helper function to check whether a touch point hits a rectangle region.
++     * @param touch_x X coordinate of the touch point.
++     * @param touch_y Y coordinate of the touch point.
++     * @param region_x X coordinate of the region.
++     * @param region_y Y coordinate of the region.
++     * @param region_w Width of the region.
++     * @param region_h Height of the region.
++     * @return Whether the touch point hits the region.
++     */
++    static inline constexpr bool TouchHitsRegion(const s32 touch_x, const s32 touch_y, const s32 region_x, const s32 region_y, const s32 region_w, const s32 region_h) {
++        return touch::HitsRegion(touch_x, touch_y, region_x, region_y, region_w, region_h);
++    }
++
++    /**
++     * @brief Input key value used internally by Plutonium to represent the presence of a touch input.
++     */
++    constexpr u64 TouchPseudoKey = 1 << 29;
++
++    /**
++     * @brief Type encoding a touch point.
++     */
++    struct TouchPoint {
++        s32 x;
++        s32 y;
++        bool pressed;
++
++        /**
++         * @brief Creates a new, invalid TouchPoint (with both coordinates set to -1).
++         */
++        constexpr TouchPoint() : x(-1), y(-1), pressed(false) {}
++
++        /**
++         * @brief Creates a new TouchPoint with the specified coordinates.
++         * @param x X coordinate.
++         * @param y Y coordinate.
++         */
 +        constexpr TouchPoint(const u32 x, const u32 y, const bool pressed = true) : x(x), y(y), pressed(pressed) {}
- 
-         /**
-          * @brief Checks whether this TouchPoint is not valid (both coordinates are less than 0).
-@@ -141,6 +143,10 @@ namespace pu::ui {
-             return (this->x < 0) && (this->y < 0);
-         }
- 
++
++        /**
++         * @brief Checks whether this TouchPoint is not valid (both coordinates are less than 0).
++         * @return Whether this TouchPoint is invalid/empty.
++         */
++        inline constexpr bool IsEmpty() const {
++            return (this->x < 0) && (this->y < 0);
++        }
++
 +        inline constexpr bool IsPressed() const {
 +            return this->pressed && !this->IsEmpty();
 +        }
 +
-         /**
-          * @brief Checks whether this TouchPoint hits a rectangle region.
-          * @param region_x X coordinate of the region.
-
++        /**
++         * @brief Checks whether this TouchPoint hits a rectangle region.
++         * @param region_x X coordinate of the region.
++         * @param region_y Y coordinate of the region.
++         * @param region_w Width of the region.
++         * @param region_h Height of the region.
++         * @return Whether this TouchPoint hits the region.
++         */
++        inline constexpr bool HitsRegion(const s32 region_x, const s32 region_y, const s32 region_w, const s32 region_h) const {
++            if(this->IsEmpty()) {
++                return false;
++            }
++            
++            return TouchHitsRegion(this->x, this->y, region_x, region_y, region_w, region_h);
++        }
++    };
++
++    /**
++     * @brief Type used to vary a value, from an initial value to a final one, following the shape of a sigmoid function.
++     * @tparam T Type of the value to vary.
++     */
++    template<typename T>
++    class SigmoidIncrementer {
++        private:
++            double f;
++            double f_incr;
++            T target_initial_val;
++            T target_incr;
++            bool inverted_for_zero;
++
++            inline double ComputeIncrement() {
++                return (double)this->target_incr * (1.0f / (1.0f + exp(-this->f)));
++            }
++
++        public:
++            /**
++             * @brief Allowed error for the initial/final point reach precision.
++             */
++            static constexpr double AllowedError = 0.4f;
++
++            /**
++             * @brief Creates a new SigmoidIncrementer with all values reset.
++             */
++            constexpr SigmoidIncrementer() : f(0.0f), f_incr(0.0f), target_initial_val(0), target_incr(0) {}
++
++            /**
++             * @brief Starts the incrementation process from an initial value to a final one, with a specified number of steps.
++             * @param f_steps Number of steps to reach the final value.
++             * @param target_initial_val Initial value.
++             * @param target_incr Final increment from the initial value (final value - initial value).
++             */
++            void Start(const u32 f_steps, const T target_initial_val, const T target_incr) {
++                this->target_initial_val = target_initial_val;
++                this->target_incr = target_incr;
++                this->inverted_for_zero = false;
++
++                auto target_final_val = target_initial_val + target_incr;
++                if(target_final_val == 0) {
++                    // Compute from 0 to X instead of from X to 0
++                    this->inverted_for_zero = true;
++                    this->target_initial_val = 0;
++                    this->target_incr = target_initial_val;
++                    target_final_val = target_initial_val;
++                }
++
++                const auto f_limit_abs = log((abs((double)target_final_val) - AllowedError) / AllowedError);
++                this->f_incr = (2.0f * f_limit_abs) / (double)f_steps;
++                this->f = -f_limit_abs;
++            }
++
++            /**
++             * @brief Starts the incrementation process from 0 to a final value, with a specified number of steps.
++             * @param f_steps Number of steps to reach the final value.
++             * @param target_final_val Final value.
++             */
++            inline void StartFromZero(const u32 f_steps, const T target_final_val) {
++                this->Start(f_steps, 0, target_final_val);
++            }
++            
++            /**
++             * @brief Starts the incrementation process from an initial value to 0, with a specified number of steps.
++             * @param f_steps Number of steps to reach the final value.
++             * @param target_initial_val Initial value.
++             */
++            inline void StartToZero(const u32 f_steps, const T target_initial_val) {
++                this->Start(f_steps, target_initial_val, -target_initial_val);
++            }
++
++            /**
++             * @brief Increments the target value (performs a step in the incrementation process).
++             * @param target Output variable where the current value will be stored.
++             * @note If the incrementation process has already finished, this will do nothing and return false.
++             * @return Whether the target value has reached the final value.
++             */
++            bool Increment(T &target) {
++                if(this->IsDone()) {
++                    return false;
++                }
++
++                const auto target_f = (double)this->target_initial_val + this->ComputeIncrement();
++                if(this->target_incr > 0) {
++                    target = (T)((s32)(target_f + 0.5f));
++                }
++                else {
++                    target = (T)((s32)(target_f - 0.5f));
++                }
++                this->f += this->f_incr;
++
++                const auto is_done = abs((double)target) >= abs((double)(this->target_initial_val + this->target_incr));
++                if(is_done) {
++                    if(this->inverted_for_zero) {
++                        target = 0;
++                    }
++                    else {
++                        target = this->target_initial_val + this->target_incr;
++                    }
++                    this->target_incr = 0;
++                    return true;
++                }
++                else if(this->inverted_for_zero) {
++                    target = this->target_incr - target;
++                }
++                
++                return false;
++            }
++
++            /**
++             * @brief Checks whether the incrementation process has finished.
++             * @return Whether the incrementation process has finished.
++             */
++            inline bool IsDone() {
++                return this->target_incr == 0;
++            }
++    };
++
++}
 diff --git a/Plutonium/source/pu/ui/elm/elm_Button.cpp b/Plutonium/source/pu/ui/elm/elm_Button.cpp
+index cdec257..ddd3753 100644
 --- a/Plutonium/source/pu/ui/elm/elm_Button.cpp
 +++ b/Plutonium/source/pu/ui/elm/elm_Button.cpp
-@@ -11,6 +11,8 @@ namespace pu::ui::elm {
-         this->cnt_clr = content_clr;
-         this->bg_clr = bg_clr;
-         this->hover = false;
-+        this->touch_pressed = false;
-+        this->touch_release_inside = false;
-         this->hover_alpha = 0xFF;
-         this->hover_alpha_incr = {};
-         this->fnt_name = GetDefaultFont(DefaultContentFontSize);
-@@ -73,22 +75,46 @@ namespace pu::ui::elm {
-     }
- 
-     void Button::OnInput(const u64 keys_down, const u64 keys_up, const u64 keys_held, const TouchPoint touch_pos) {
+@@ -1,95 +1,121 @@
+-#include <pu/ui/elm/elm_Button.hpp>
+-
+-namespace pu::ui::elm {
+-
+-    Button::Button(const s32 x, const s32 y, const s32 width, const s32 height, const std::string &content, const Color content_clr, const Color bg_clr) : Element() {
+-        this->x = x;
+-        this->y = y;
+-        this->w = width;
+-        this->h = height;
+-        this->cnt = content;
+-        this->cnt_clr = content_clr;
+-        this->bg_clr = bg_clr;
+-        this->hover = false;
+-        this->hover_alpha = 0xFF;
+-        this->hover_alpha_incr = {};
+-        this->fnt_name = GetDefaultFont(DefaultContentFontSize);
+-        this->cnt_tex = nullptr;
+-        this->SetContent(content);
+-        this->on_click_cb = {};
+-        this->darker_color_factor = DefaultDarkerColorFactor;
+-        this->hover_alpha_incr_steps = DefaultHoverAlphaIncrementSteps;
+-    }
+-
+-    Button::~Button() {
+-        render::DeleteTexture(this->cnt_tex);
+-    }
+-
+-    void Button::SetContent(const std::string &content) {
+-        this->cnt = content;
+-        render::DeleteTexture(this->cnt_tex);
+-        this->cnt_tex = render::RenderText(this->fnt_name, content, this->cnt_clr);
+-    }
+-
+-    void Button::SetContentColor(const Color content_clr) {
+-        this->cnt_clr = content_clr;
+-        this->SetContent(this->cnt);
+-    }
+-
+-    void Button::SetContentFont(const std::string &font_name) {
+-        this->fnt_name = font_name;
+-        this->SetContent(this->cnt);
+-    }
+-
+-    void Button::OnRender(render::Renderer::Ref &drawer, const s32 x, const s32 y) {
+-        drawer->RenderRectangleFill(this->bg_clr, x, y, this->w, this->h);
+-        if(this->hover) {
+-            if(this->hover_alpha < 0xFF) {
+-                const auto hover_bg_clr = this->MakeHoverBackgroundColor(this->hover_alpha);
+-                drawer->RenderRectangleFill(hover_bg_clr, x, y, this->w, this->h);
+-                this->hover_alpha_incr.Increment(this->hover_alpha);
+-            }
+-            else {
+-                const auto darker_bg_clr = this->MakeHoverBackgroundColor(-1);
+-                drawer->RenderRectangleFill(darker_bg_clr, x, y, this->w, this->h);
+-            }
+-        }
+-        else {
+-            if(this->hover_alpha > 0) {
+-                const auto hover_bg_clr = this->MakeHoverBackgroundColor(this->hover_alpha);
+-                drawer->RenderRectangleFill(hover_bg_clr, x, y, this->w, this->h);
+-                this->hover_alpha_incr.Increment(this->hover_alpha);
+-            }
+-            else {
+-                drawer->RenderRectangleFill(this->bg_clr, x, y, this->w, this->h);
+-            }
+-        }
+-
+-        const auto cnt_width = render::GetTextureWidth(this->cnt_tex);
+-        const auto cnt_height = render::GetTextureHeight(this->cnt_tex);
+-        const auto cnt_x = x + ((this->w - cnt_width) / 2);
+-        const auto cnt_y = y + ((this->h - cnt_height) / 2);
+-        drawer->RenderTexture(this->cnt_tex, cnt_x, cnt_y);
+-    }
+-
+-    void Button::OnInput(const u64 keys_down, const u64 keys_up, const u64 keys_held, const TouchPoint touch_pos) {
 -        if(this->hover) {
 -            if(touch_pos.IsEmpty()) {
 -                if(this->on_click_cb) {
-+        if(touch_pos.IsEmpty()) {
-+            if(this->touch_pressed) {
-+                if(this->touch_release_inside && this->on_click_cb) {
-                     this->on_click_cb();
-                 }
+-                    this->on_click_cb();
+-                }
 -
-+                this->touch_pressed = false;
-+                this->touch_release_inside = false;
-                 this->hover = false;
-                 this->hover_alpha = 0xFF;
-                 this->hover_alpha_incr.StartToZero(this->hover_alpha_incr_steps, 0xFF);
-             }
-+            return;
-         }
+-                this->hover = false;
+-                this->hover_alpha = 0xFF;
+-                this->hover_alpha_incr.StartToZero(this->hover_alpha_incr_steps, 0xFF);
+-            }
+-        }
 -        else {
 -            if(touch_pos.HitsRegion(this->x, this->y, this->w, this->h)) {
 -                this->hover = true;
+-                this->hover_alpha = 0;
+-                this->hover_alpha_incr.StartFromZero(this->hover_alpha_incr_steps, 0xFF);
+-            }
+-        }
+-    }
++#include <pu/ui/elm/elm_Button.hpp>
++
++namespace pu::ui::elm {
++
++    Button::Button(const s32 x, const s32 y, const s32 width, const s32 height, const std::string &content, const Color content_clr, const Color bg_clr) : Element() {
++        this->x = x;
++        this->y = y;
++        this->w = width;
++        this->h = height;
++        this->cnt = content;
++        this->cnt_clr = content_clr;
++        this->bg_clr = bg_clr;
++        this->hover = false;
++        this->touch_pressed = false;
++        this->touch_release_inside = false;
++        this->hover_alpha = 0xFF;
++        this->hover_alpha_incr = {};
++        this->fnt_name = GetDefaultFont(DefaultContentFontSize);
++        this->cnt_tex = nullptr;
++        this->SetContent(content);
++        this->on_click_cb = {};
++        this->darker_color_factor = DefaultDarkerColorFactor;
++        this->hover_alpha_incr_steps = DefaultHoverAlphaIncrementSteps;
++    }
++
++    Button::~Button() {
++        render::DeleteTexture(this->cnt_tex);
++    }
++
++    void Button::SetContent(const std::string &content) {
++        this->cnt = content;
++        render::DeleteTexture(this->cnt_tex);
++        this->cnt_tex = render::RenderText(this->fnt_name, content, this->cnt_clr);
++    }
++
++    void Button::SetContentColor(const Color content_clr) {
++        this->cnt_clr = content_clr;
++        this->SetContent(this->cnt);
++    }
++
++    void Button::SetContentFont(const std::string &font_name) {
++        this->fnt_name = font_name;
++        this->SetContent(this->cnt);
++    }
++
++    void Button::OnRender(render::Renderer::Ref &drawer, const s32 x, const s32 y) {
++        drawer->RenderRectangleFill(this->bg_clr, x, y, this->w, this->h);
++        if(this->hover) {
++            if(this->hover_alpha < 0xFF) {
++                const auto hover_bg_clr = this->MakeHoverBackgroundColor(this->hover_alpha);
++                drawer->RenderRectangleFill(hover_bg_clr, x, y, this->w, this->h);
++                this->hover_alpha_incr.Increment(this->hover_alpha);
++            }
++            else {
++                const auto darker_bg_clr = this->MakeHoverBackgroundColor(-1);
++                drawer->RenderRectangleFill(darker_bg_clr, x, y, this->w, this->h);
++            }
++        }
++        else {
++            if(this->hover_alpha > 0) {
++                const auto hover_bg_clr = this->MakeHoverBackgroundColor(this->hover_alpha);
++                drawer->RenderRectangleFill(hover_bg_clr, x, y, this->w, this->h);
++                this->hover_alpha_incr.Increment(this->hover_alpha);
++            }
++            else {
++                drawer->RenderRectangleFill(this->bg_clr, x, y, this->w, this->h);
++            }
++        }
++
++        const auto cnt_width = render::GetTextureWidth(this->cnt_tex);
++        const auto cnt_height = render::GetTextureHeight(this->cnt_tex);
++        const auto cnt_x = x + ((this->w - cnt_width) / 2);
++        const auto cnt_y = y + ((this->h - cnt_height) / 2);
++        drawer->RenderTexture(this->cnt_tex, cnt_x, cnt_y);
++    }
++
++    void Button::OnInput(const u64 keys_down, const u64 keys_up, const u64 keys_held, const TouchPoint touch_pos) {
++        if(touch_pos.IsEmpty()) {
++            if(this->touch_pressed) {
++                if(this->touch_release_inside && this->on_click_cb) {
++                    this->on_click_cb();
++                }
++                this->touch_pressed = false;
++                this->touch_release_inside = false;
++                this->hover = false;
++                this->hover_alpha = 0xFF;
++                this->hover_alpha_incr.StartToZero(this->hover_alpha_incr_steps, 0xFF);
++            }
++            return;
++        }
 +
 +        const bool inside = touch_pos.HitsRegion(this->GetProcessedX(), this->GetProcessedY(), this->w, this->h);
 +        if(touch_pos.IsPressed()) {
@@ -265,12 +2025,12 @@ diff --git a/Plutonium/source/pu/ui/elm/elm_Button.cpp b/Plutonium/source/pu/ui/
 +            this->touch_release_inside = inside;
 +            this->hover = inside;
 +            if(inside) {
-                 this->hover_alpha = 0;
-                 this->hover_alpha_incr.StartFromZero(this->hover_alpha_incr_steps, 0xFF);
++                this->hover_alpha = 0;
++                this->hover_alpha_incr.StartFromZero(this->hover_alpha_incr_steps, 0xFF);
 +            } else {
 +                this->hover_alpha = 0xFF;
 +                this->hover_alpha_incr.StartToZero(this->hover_alpha_incr_steps, 0xFF);
-             }
++            }
 +            return;
 +        }
 +
@@ -286,11 +2046,12 @@ diff --git a/Plutonium/source/pu/ui/elm/elm_Button.cpp b/Plutonium/source/pu/ui/
 +                    this->hover_alpha_incr.StartToZero(this->hover_alpha_incr_steps, 0xFF);
 +                }
 +            }
-         }
-     }
++        }
++    }
  }
-
+\ No newline at end of file
 diff --git a/Plutonium/source/pu/ui/elm/elm_Menu.cpp b/Plutonium/source/pu/ui/elm/elm_Menu.cpp
+index 7cec3af..51f2e02 100644
 --- a/Plutonium/source/pu/ui/elm/elm_Menu.cpp
 +++ b/Plutonium/source/pu/ui/elm/elm_Menu.cpp
 @@ -100,7 +100,8 @@ namespace pu::ui::elm {
@@ -301,9 +2062,9 @@ diff --git a/Plutonium/source/pu/ui/elm/elm_Menu.cpp b/Plutonium/source/pu/ui/el
 +        this->touch_pressed_item_idx = -1;
 +        this->touch_last_item_idx = -1;
          this->items_focus_clr = items_focus_clr;
+         this->focus_ring_clr = { 0, 0, 0, 0 };
          this->move_status = MoveStatus::None;
-         this->font_name = GetDefaultFont(DefaultFontSize::MediumLarge);
-@@ -117,6 +118,9 @@ namespace pu::ui::elm {
+@@ -118,6 +119,9 @@ namespace pu::ui::elm {
  
      void Menu::ClearItems() {
          this->items.clear();
@@ -313,7 +2074,7 @@ diff --git a/Plutonium/source/pu/ui/elm/elm_Menu.cpp b/Plutonium/source/pu/ui/el
  
          for(auto &name_tex : this->loaded_name_texs) {
              render::DeleteTexture(name_tex);
-@@ -245,38 +249,67 @@ namespace pu::ui::elm {
+@@ -252,38 +256,67 @@ namespace pu::ui::elm {
              }
          }
          if(!touch_pos.IsEmpty()) {
@@ -400,45 +2161,756 @@ diff --git a/Plutonium/source/pu/ui/elm/elm_Menu.cpp b/Plutonium/source/pu/ui/el
          }
          else {
              if(keys_down & HidNpadButton_Down) {
-
 diff --git a/Plutonium/source/pu/ui/elm/elm_Toggle.cpp b/Plutonium/source/pu/ui/elm/elm_Toggle.cpp
+index 8faa2ec..cb33710 100644
 --- a/Plutonium/source/pu/ui/elm/elm_Toggle.cpp
 +++ b/Plutonium/source/pu/ui/elm/elm_Toggle.cpp
-@@ -75,7 +75,8 @@ namespace pu::ui::elm {
-     }
- 
-     void Toggle::OnInput(const u64 keys_down, const u64 keys_up, const u64 keys_held, const TouchPoint touch_pos) {
+@@ -1,83 +1,84 @@
+-#include <pu/ui/elm/elm_Toggle.hpp>
+-
+-namespace pu::ui::elm {
+-
+-    Toggle::Toggle(const s32 x, const s32 y, const std::string &content, const u64 toggle_key, const Color clr) : Element() {
+-        this->x = x;
+-        this->y = y;
+-        this->key = toggle_key;
+-        this->clr = clr;
+-        this->cnt_tex = nullptr;
+-        this->fnt_name = GetDefaultFont(DefaultContentFontSize);
+-        this->toggle_alpha = 0xFF;
+-        this->checked = false;
+-        this->SetContent(content);
+-        this->cnt_h_margin = DefaultContentHorizontalMargin;
+-        this->cnt_v_margin = DefaultContentVerticalMargin;
+-        this->toggle_alpha_incr = DefaultToggleAlphaIncrement;
+-    }
+-
+-    Toggle::~Toggle() {
+-        render::DeleteTexture(this->cnt_tex);
+-    }
+-
+-    s32 Toggle::GetWidth() {
+-        return render::GetTextureWidth(this->cnt_tex) + 2 * this->cnt_h_margin;
+-    }
+-
+-    s32 Toggle::GetHeight() {
+-        return render::GetTextureHeight(this->cnt_tex) + 2 * this->cnt_v_margin;
+-    }
+-
+-    void Toggle::SetContent(const std::string &content) {
+-        this->cnt = content;
+-        render::DeleteTexture(this->cnt_tex);
+-        this->cnt_tex = render::RenderText(this->fnt_name, content, this->clr);
+-    }
+-
+-    void Toggle::SetFont(const std::string &font_name) {
+-        this->fnt_name = font_name;
+-        this->SetContent(this->cnt);
+-    }
+-
+-    void Toggle::SetColor(const Color clr) {
+-        this->clr = clr;
+-        this->SetContent(this->cnt);
+-    }
+-
+-    void Toggle::OnRender(render::Renderer::Ref &drawer, const s32 x, const s32 y) {
+-        const auto bg_width = this->GetWidth();
+-        const auto bg_height = this->GetHeight();
+-        const auto cnt_x = x + this->cnt_h_margin;
+-        const auto cnt_y = y + this->cnt_v_margin;
+-        if(this->checked) {
+-            drawer->RenderRectangleFill(MakeBackgroundColor(0xFF), x, y, bg_width, bg_height);
+-            if(this->toggle_alpha < 0xFF) {
+-                drawer->RenderRectangleFill(MakeBackgroundColor(0xFF - this->toggle_alpha), x, y, bg_width, bg_height);
+-                this->toggle_alpha += this->toggle_alpha_incr;
+-            }
+-            else {
+-                drawer->RenderRectangleFill(MakeBackgroundColor(0xFF), x, y, bg_width, bg_height);
+-            }
+-        }
+-        else {
+-            drawer->RenderRectangleFill(this->clr, x, y, bg_width, bg_height);
+-            if(this->toggle_alpha > 0)
+-            {
+-                drawer->RenderRectangleFill(MakeBackgroundColor(this->toggle_alpha), x, y, bg_width, bg_height);
+-                this->toggle_alpha -= this->toggle_alpha_incr;
+-            }
+-            else {
+-                drawer->RenderRectangleFill(this->clr, x, y, bg_width, bg_height);
+-            }
+-        }
+-        drawer->RenderTexture(this->cnt_tex, cnt_x, cnt_y);
+-    }
+-
+-    void Toggle::OnInput(const u64 keys_down, const u64 keys_up, const u64 keys_held, const TouchPoint touch_pos) {
 -        if((keys_down & this->key) || ((this->key == TouchPseudoKey) && touch_pos.HitsRegion(this->x, this->y, this->GetWidth(), this->GetHeight()))) {
+-            this->checked = !this->checked;
+-        }
+-    }
+-
+-}
++#include <pu/ui/elm/elm_Toggle.hpp>
++
++namespace pu::ui::elm {
++
++    Toggle::Toggle(const s32 x, const s32 y, const std::string &content, const u64 toggle_key, const Color clr) : Element() {
++        this->x = x;
++        this->y = y;
++        this->key = toggle_key;
++        this->clr = clr;
++        this->cnt_tex = nullptr;
++        this->fnt_name = GetDefaultFont(DefaultContentFontSize);
++        this->toggle_alpha = 0xFF;
++        this->checked = false;
++        this->SetContent(content);
++        this->cnt_h_margin = DefaultContentHorizontalMargin;
++        this->cnt_v_margin = DefaultContentVerticalMargin;
++        this->toggle_alpha_incr = DefaultToggleAlphaIncrement;
++    }
++
++    Toggle::~Toggle() {
++        render::DeleteTexture(this->cnt_tex);
++    }
++
++    s32 Toggle::GetWidth() {
++        return render::GetTextureWidth(this->cnt_tex) + 2 * this->cnt_h_margin;
++    }
++
++    s32 Toggle::GetHeight() {
++        return render::GetTextureHeight(this->cnt_tex) + 2 * this->cnt_v_margin;
++    }
++
++    void Toggle::SetContent(const std::string &content) {
++        this->cnt = content;
++        render::DeleteTexture(this->cnt_tex);
++        this->cnt_tex = render::RenderText(this->fnt_name, content, this->clr);
++    }
++
++    void Toggle::SetFont(const std::string &font_name) {
++        this->fnt_name = font_name;
++        this->SetContent(this->cnt);
++    }
++
++    void Toggle::SetColor(const Color clr) {
++        this->clr = clr;
++        this->SetContent(this->cnt);
++    }
++
++    void Toggle::OnRender(render::Renderer::Ref &drawer, const s32 x, const s32 y) {
++        const auto bg_width = this->GetWidth();
++        const auto bg_height = this->GetHeight();
++        const auto cnt_x = x + this->cnt_h_margin;
++        const auto cnt_y = y + this->cnt_v_margin;
++        if(this->checked) {
++            drawer->RenderRectangleFill(MakeBackgroundColor(0xFF), x, y, bg_width, bg_height);
++            if(this->toggle_alpha < 0xFF) {
++                drawer->RenderRectangleFill(MakeBackgroundColor(0xFF - this->toggle_alpha), x, y, bg_width, bg_height);
++                this->toggle_alpha += this->toggle_alpha_incr;
++            }
++            else {
++                drawer->RenderRectangleFill(MakeBackgroundColor(0xFF), x, y, bg_width, bg_height);
++            }
++        }
++        else {
++            drawer->RenderRectangleFill(this->clr, x, y, bg_width, bg_height);
++            if(this->toggle_alpha > 0)
++            {
++                drawer->RenderRectangleFill(MakeBackgroundColor(this->toggle_alpha), x, y, bg_width, bg_height);
++                this->toggle_alpha -= this->toggle_alpha_incr;
++            }
++            else {
++                drawer->RenderRectangleFill(this->clr, x, y, bg_width, bg_height);
++            }
++        }
++        drawer->RenderTexture(this->cnt_tex, cnt_x, cnt_y);
++    }
++
++    void Toggle::OnInput(const u64 keys_down, const u64 keys_up, const u64 keys_held, const TouchPoint touch_pos) {
 +        if((keys_down & this->key) || ((this->key == TouchPseudoKey) && touch_pos.IsPressed() &&
 +           touch_pos.HitsRegion(this->GetProcessedX(), this->GetProcessedY(), this->GetWidth(), this->GetHeight()))) {
-             this->checked = !this->checked;
-         }
-     }
- }
-
++            this->checked = !this->checked;
++        }
++    }
++
++}
 diff --git a/Plutonium/source/pu/ui/ui_Application.cpp b/Plutonium/source/pu/ui/ui_Application.cpp
+index 31ebd7c..40557e9 100644
 --- a/Plutonium/source/pu/ui/ui_Application.cpp
 +++ b/Plutonium/source/pu/ui/ui_Application.cpp
-@@ -24,9 +24,11 @@ namespace pu::ui {
-             // Touch positions are based on a default 1280x720 size, need to scale them to our width/height
-             tch_pos = {
-                 (u32)((double)tch_state.touches[0].x * render::ScreenFactor),
+@@ -1,286 +1,290 @@
+-#include <pu/ui/ui_Application.hpp>
+-
+-namespace pu::ui {
+-
+-    void Application::OnRender() {
+-        this->LockRender();
+-        this->renderer->UpdateInput();
+-        const auto keys_down = this->GetButtonsDown();
+-        const auto keys_up = this->GetButtonsUp();
+-        const auto keys_held = this->GetButtonsHeld();
+-        auto start_lyt = this->lyt;
+-        auto lyt_changed = false;
+-
+-        #define _ONLY_DO_UNCHANGED(...) { \
+-            if(!lyt_changed) { \
+-                __VA_ARGS__ \
+-                lyt_changed = this->lyt != start_lyt; \
+-            } \
+-        }
+-
+-        const auto tch_state = this->GetTouchState();
+-        TouchPoint tch_pos = {};
+-        if(tch_state.count > 0) {
+-            // Touch positions are based on a default 1280x720 size, need to scale them to our width/height
+-            tch_pos = {
+-                (u32)((double)tch_state.touches[0].x * render::ScreenFactor),
 -                (u32)((double)tch_state.touches[0].y * render::ScreenFactor)
+-            };
+-        }
+-        const auto sim_tch_pos = this->lyt->ConsumeSimulatedTouchPosition();
+-        if(!sim_tch_pos.IsEmpty()) {
+-            tch_pos = sim_tch_pos;
+-        }
+-
+-        for(auto &render_cb: this->render_cbs) {
+-            if(render_cb) {
+-                _ONLY_DO_UNCHANGED(
+-                    render_cb();
+-                );
+-            }
+-        }
+-
+-        this->lyt->PreRender();
+-
+-        for(auto &lyt_render_cb: this->lyt->GetRenderCallbacks()) {
+-            if(lyt_render_cb) {
+-                _ONLY_DO_UNCHANGED(
+-                    lyt_render_cb();
+-                );
+-            }
+-        }
+-
+-        if(!this->in_render_over) {
+-            if(this->on_ipt_cb) {
+-                _ONLY_DO_UNCHANGED(
+-                    (this->on_ipt_cb)(keys_down, keys_up, keys_held, tch_pos);
+-                );
+-            }
+-        }
+-
+-        auto lyt_bg_tex = this->lyt->GetBackgroundImageTexture();
+-        if(lyt_bg_tex != nullptr) {
+-            const auto x_offset = this->lyt->GetBackgroundImageXOffset();
+-            if(x_offset == 0) {
+-                this->renderer->RenderTexture(lyt_bg_tex->Get(), 0, 0);
+-            }
+-            else if(x_offset > 0) {
+-                this->renderer->RenderTexture(lyt_bg_tex->Get(), x_offset, 0);
+-                this->renderer->RenderTexture(lyt_bg_tex->Get(), x_offset - render::ScreenWidth, 0);
+-            }
+-            else if(x_offset < 0) {
+-                this->renderer->RenderTexture(lyt_bg_tex->Get(), x_offset, 0);
+-                this->renderer->RenderTexture(lyt_bg_tex->Get(), x_offset + render::ScreenWidth, 0);
+-            }
+-        }
+-
+-        if(!this->in_render_over) {
+-            auto lyt_on_ipt_cb = this->lyt->GetOnInput();
+-            if(lyt_on_ipt_cb) {
+-                _ONLY_DO_UNCHANGED(
+-                    lyt_on_ipt_cb(keys_down, keys_up, keys_held, tch_pos);
+-                );
+-            }
+-        }
+-
+-        auto lyt_elems = this->lyt->GetElements();
+-        for(auto &elem: lyt_elems) {
+-            _ONLY_DO_UNCHANGED(
+-                if(elem->IsVisible()) {
+-                    elem->OnRender(this->renderer, elem->GetProcessedX(), elem->GetProcessedY());
+-                    if(!this->in_render_over) {
+-                        elem->OnInput(keys_down, keys_up, keys_held, tch_pos);
+-                    }
+-                }
+-            );
+-        }
+-
+-        if(this->ovl != nullptr) {
+-            const auto ovl_continue_render = this->ovl->Render(this->renderer);
+-            if(this->ovl_timeout_ms > 0) {
+-                const auto time_now = std::chrono::steady_clock::now();
+-                const u64 elapsed_time_ms = std::chrono::duration_cast<std::chrono::milliseconds>(time_now - this->ovl_start_time).count();
+-                if(elapsed_time_ms >= this->ovl_timeout_ms) {
+-                    this->ovl->NotifyEnding(true);
+-                }
+-            }
+-            if(!ovl_continue_render) {
+-                this->EndOverlay();
+-            }
+-        }
+-
+-        const auto over_alpha = static_cast<u8>(0xFF - this->fade_alpha);
+-        if(over_alpha > 0) {
+-            if(this->fade_bg_tex != nullptr) {
+-                this->renderer->RenderTexture(this->fade_bg_tex->Get(), 0, 0, render::TextureRenderOptions(over_alpha, {}, {}, {}, {}, {}));
+-            }
+-            else {
+-                this->renderer->RenderRectangleFill(this->fade_bg_clr.WithAlpha(over_alpha), 0, 0, render::ScreenWidth, render::ScreenHeight);
+-            }
+-        }
+-
+-        this->UnlockRender();
+-    }
+-
+-    Application::Application(render::Renderer::Ref renderer) {
+-        this->renderer = renderer;
+-        this->is_shown = false;
+-        this->on_ipt_cb = {};
+-        this->in_render_over = false;
+-        this->ovl = nullptr;
+-        this->lyt = nullptr;
+-        this->loaded = false;
+-        this->render_over_fn = {};
+-        this->fade_alpha = 0xFF;
+-        this->fade_alpha_increment_steps = DefaultFadeAlphaIncrementSteps;
+-        this->fade_alpha_incr = {};
+-        this->fade_bg_tex = {};
+-        this->fade_bg_clr = { 0, 0, 0, 0xFF };
+-        rmutexInit(&this->render_lock);
+-    }
+-
+-    Application::~Application() {
+-        this->ResetFadeBackgroundImage();
+-    }
+-
+-    Result Application::Load() {
+-        PU_RC_TRY(this->renderer->Initialize());
+-
+-        if(!this->loaded) {
+-            this->OnLoad();
+-            this->loaded = true;
+-        }
+-
+-        return 0;
+-    }
+-
+-    s32 Application::CreateShowDialog(const std::string &title, const std::string &content, const std::vector<std::string> &opts, const bool use_last_opt_as_cancel, sdl2::TextureHandle::Ref icon, DialogPrepareCallback prepare_cb) {
+-        auto dialog = Dialog::New(title, content);
+-        for(u32 i = 0; i < opts.size(); i++) {
+-            const auto &opt = opts.at(i);
+-            if(use_last_opt_as_cancel && (i == (opts.size() - 1))) {
+-                dialog->SetCancelOption(opt);
+-            }
+-            else {
+-                dialog->AddOption(opt);
+-            }
+-        }
+-
+-        if(icon != nullptr) {
+-            dialog->SetIcon(icon);
+-        }
+-
+-        if(prepare_cb != nullptr) {
+-            prepare_cb(dialog);
+-        }
+-
+-        const auto opt = this->ShowDialog(dialog);
+-        if(dialog->UserCancelled()) {
+-            return -1;
+-        }
+-        else if(!dialog->IsOk()) {
+-            return -2;
+-        }
+-        else {
+-            return opt;
+-        }
+-    }
+-
+-    void Application::StartOverlayWithTimeout(Overlay::Ref ovl, const u64 ms) {
+-        if(this->ovl == nullptr) {
+-            this->ovl = ovl;
+-            this->ovl_timeout_ms = ms;
+-            this->ovl_start_time = std::chrono::steady_clock::now();
+-        }
+-    }
+-
+-    void Application::EndOverlay() {
+-        if(this->ovl != nullptr) {
+-            this->ovl->NotifyEnding(false);
+-            this->ovl_timeout_ms = 0;
+-            this->ovl = nullptr;
+-        }
+-    }
+-
+-    void Application::Show() {
+-        if(!this->CanBeShown()) {
+-            return;
+-        }
+-
+-        this->is_shown = true;
+-        while(this->is_shown) {
+-            this->CallForRender();
+-        }
+-    }
+-
+-    bool Application::CallForRender() {
+-        if(!this->CanBeShown()) {
+-            return false;
+-        }
+-
+-        auto continue_render = true;
+-        this->renderer->InitializeRender(this->lyt->GetBackgroundColor());
+-        this->OnRender();
+-        if(this->in_render_over) {
+-            continue_render = this->render_over_fn(this->renderer);
+-            this->in_render_over = false;
+-            this->render_over_fn = {};
+-        }
+-        this->renderer->FinalizeRender();
+-        return continue_render;
+-    }
+-
+-    bool Application::CallForRenderWithRenderOver(RenderOverFunction render_over_fn) {
+-        this->in_render_over = true;
+-        this->render_over_fn = render_over_fn;
+-        return this->CallForRender();
+-    }
+-
+-    void Application::FadeIn() {
+-        this->fade_alpha = 0;
+-        this->fade_alpha_incr.StartFromZero(this->fade_alpha_increment_steps, 0xFF);
+-        while(true) {
+-            this->CallForRender();
+-            if(this->fade_alpha_incr.Increment(this->fade_alpha)) {
+-                break;
+-            }
+-        }
+-        this->CallForRender();
+-    }
+-
+-    void Application::FadeOut() {
+-        this->fade_alpha = 0xFF;
+-        this->fade_alpha_incr.StartToZero(this->fade_alpha_increment_steps, this->fade_alpha);
+-        while(true) {
+-            this->CallForRender();
+-            if(this->fade_alpha_incr.Increment(this->fade_alpha)) {
+-                break;
+-            }
+-        }
+-        this->CallForRender();
+-    }
+-
+-    void Application::SetFadeBackgroundImage(sdl2::TextureHandle::Ref bg_tex) {
+-        this->ResetFadeBackgroundImage();
+-        this->fade_bg_tex = bg_tex;
+-    }
+-
+-    void Application::SetFadeBackgroundColor(const Color clr) {
+-        this->ResetFadeBackgroundImage();
+-        this->fade_bg_clr = clr;
+-    }
+-
+-    void Application::ResetFadeBackgroundImage() {
+-       this->fade_bg_tex = {};
+-    }
+-
+-    void Application::Close(const bool do_exit) {
+-        this->is_shown = false;
+-        this->renderer->Finalize();
+-
+-        if(do_exit) {
+-            exit(0);
+-        }
+-    }
+-
+-}
++#include <pu/ui/ui_Application.hpp>
++
++namespace pu::ui {
++
++    void Application::OnRender() {
++        this->LockRender();
++        this->renderer->UpdateInput();
++        const auto keys_down = this->GetButtonsDown();
++        const auto keys_up = this->GetButtonsUp();
++        const auto keys_held = this->GetButtonsHeld();
++        auto start_lyt = this->lyt;
++        auto lyt_changed = false;
++
++        #define _ONLY_DO_UNCHANGED(...) { \
++            if(!lyt_changed) { \
++                __VA_ARGS__ \
++                lyt_changed = this->lyt != start_lyt; \
++            } \
++        }
++
++        const auto tch_state = this->GetTouchState();
++        TouchPoint tch_pos = {};
++        if(tch_state.count > 0) {
++            // Touch positions are based on a default 1280x720 size, need to scale them to our width/height
++            tch_pos = {
++                (u32)((double)tch_state.touches[0].x * render::ScreenFactor),
 +                (u32)((double)tch_state.touches[0].y * render::ScreenFactor),
 +                touch::IsTouchPressed(this->touch_active, true)
-             };
-         }
++            };
++        }
 +        this->touch_active = tch_state.count > 0;
-         const auto sim_tch_pos = this->lyt->ConsumeSimulatedTouchPosition();
-         if(!sim_tch_pos.IsEmpty()) {
-             tch_pos = sim_tch_pos;
-@@ -130,6 +132,7 @@ namespace pu::ui {
-         this->ovl = nullptr;
-         this->lyt = nullptr;
-         this->loaded = false;
++        const auto sim_tch_pos = this->lyt->ConsumeSimulatedTouchPosition();
++        if(!sim_tch_pos.IsEmpty()) {
++            tch_pos = sim_tch_pos;
++        }
++
++        for(auto &render_cb: this->render_cbs) {
++            if(render_cb) {
++                _ONLY_DO_UNCHANGED(
++                    render_cb();
++                );
++            }
++        }
++
++        this->lyt->PreRender();
++
++        for(auto &lyt_render_cb: this->lyt->GetRenderCallbacks()) {
++            if(lyt_render_cb) {
++                _ONLY_DO_UNCHANGED(
++                    lyt_render_cb();
++                );
++            }
++        }
++
++        if(!this->in_render_over) {
++            if(this->on_ipt_cb) {
++                _ONLY_DO_UNCHANGED(
++                    (this->on_ipt_cb)(keys_down, keys_up, keys_held, tch_pos);
++                );
++            }
++        }
++
++        auto lyt_bg_tex = this->lyt->GetBackgroundImageTexture();
++        if(lyt_bg_tex != nullptr) {
++            const auto x_offset = this->lyt->GetBackgroundImageXOffset();
++            if(x_offset == 0) {
++                this->renderer->RenderTexture(lyt_bg_tex->Get(), 0, 0);
++            }
++            else if(x_offset > 0) {
++                this->renderer->RenderTexture(lyt_bg_tex->Get(), x_offset, 0);
++                this->renderer->RenderTexture(lyt_bg_tex->Get(), x_offset - render::ScreenWidth, 0);
++            }
++            else if(x_offset < 0) {
++                this->renderer->RenderTexture(lyt_bg_tex->Get(), x_offset, 0);
++                this->renderer->RenderTexture(lyt_bg_tex->Get(), x_offset + render::ScreenWidth, 0);
++            }
++        }
++
++        if(!this->in_render_over) {
++            auto lyt_on_ipt_cb = this->lyt->GetOnInput();
++            if(lyt_on_ipt_cb) {
++                _ONLY_DO_UNCHANGED(
++                    lyt_on_ipt_cb(keys_down, keys_up, keys_held, tch_pos);
++                );
++            }
++        }
++
++        auto lyt_elems = this->lyt->GetElements();
++        for(auto &elem: lyt_elems) {
++            _ONLY_DO_UNCHANGED(
++                if(elem->IsVisible()) {
++                    elem->OnRender(this->renderer, elem->GetProcessedX(), elem->GetProcessedY());
++                    if(!this->in_render_over) {
++                        elem->OnInput(keys_down, keys_up, keys_held, tch_pos);
++                    }
++                }
++            );
++        }
++
++        if(this->ovl != nullptr) {
++            const auto ovl_continue_render = this->ovl->Render(this->renderer);
++            if(this->ovl_timeout_ms > 0) {
++                const auto time_now = std::chrono::steady_clock::now();
++                const u64 elapsed_time_ms = std::chrono::duration_cast<std::chrono::milliseconds>(time_now - this->ovl_start_time).count();
++                if(elapsed_time_ms >= this->ovl_timeout_ms) {
++                    this->ovl->NotifyEnding(true);
++                }
++            }
++            if(!ovl_continue_render) {
++                this->EndOverlay();
++            }
++        }
++
++        const auto over_alpha = static_cast<u8>(0xFF - this->fade_alpha);
++        if(over_alpha > 0) {
++            if(this->fade_bg_tex != nullptr) {
++                this->renderer->RenderTexture(this->fade_bg_tex->Get(), 0, 0, render::TextureRenderOptions(over_alpha, {}, {}, {}, {}, {}));
++            }
++            else {
++                this->renderer->RenderRectangleFill(this->fade_bg_clr.WithAlpha(over_alpha), 0, 0, render::ScreenWidth, render::ScreenHeight);
++            }
++        }
++
++        this->UnlockRender();
++    }
++
++    Application::Application(render::Renderer::Ref renderer) {
++        this->renderer = renderer;
++        this->is_shown = false;
++        this->on_ipt_cb = {};
++        this->in_render_over = false;
++        this->ovl = nullptr;
++        this->lyt = nullptr;
++        this->loaded = false;
 +        this->touch_active = false;
-         this->render_over_fn = {};
-         this->fade_alpha = 0xFF;
-         this->fade_alpha_increment_steps = DefaultFadeAlphaIncrementSteps;
-
-
++        this->render_over_fn = {};
++        this->fade_alpha = 0xFF;
++        this->fade_alpha_increment_steps = DefaultFadeAlphaIncrementSteps;
++        this->fade_alpha_incr = {};
++        this->fade_bg_tex = {};
++        this->fade_bg_clr = { 0, 0, 0, 0xFF };
++        rmutexInit(&this->render_lock);
++    }
++
++    Application::~Application() {
++        this->ResetFadeBackgroundImage();
++    }
++
++    Result Application::Load() {
++        hidInitializeTouchScreen();
++        PU_RC_TRY(this->renderer->Initialize());
++
++        if(!this->loaded) {
++            this->OnLoad();
++            this->loaded = true;
++        }
++
++        return 0;
++    }
++
++    s32 Application::CreateShowDialog(const std::string &title, const std::string &content, const std::vector<std::string> &opts, const bool use_last_opt_as_cancel, sdl2::TextureHandle::Ref icon, DialogPrepareCallback prepare_cb) {
++        auto dialog = Dialog::New(title, content);
++        for(u32 i = 0; i < opts.size(); i++) {
++            const auto &opt = opts.at(i);
++            if(use_last_opt_as_cancel && (i == (opts.size() - 1))) {
++                dialog->SetCancelOption(opt);
++            }
++            else {
++                dialog->AddOption(opt);
++            }
++        }
++
++        if(icon != nullptr) {
++            dialog->SetIcon(icon);
++        }
++
++        if(prepare_cb != nullptr) {
++            prepare_cb(dialog);
++        }
++
++        const auto opt = this->ShowDialog(dialog);
++        if(dialog->UserCancelled()) {
++            return -1;
++        }
++        else if(!dialog->IsOk()) {
++            return -2;
++        }
++        else {
++            return opt;
++        }
++    }
++
++    void Application::StartOverlayWithTimeout(Overlay::Ref ovl, const u64 ms) {
++        if(this->ovl == nullptr) {
++            this->ovl = ovl;
++            this->ovl_timeout_ms = ms;
++            this->ovl_start_time = std::chrono::steady_clock::now();
++        }
++    }
++
++    void Application::EndOverlay() {
++        if(this->ovl != nullptr) {
++            this->ovl->NotifyEnding(false);
++            this->ovl_timeout_ms = 0;
++            this->ovl = nullptr;
++        }
++    }
++
++    void Application::Show() {
++        if(!this->CanBeShown()) {
++            return;
++        }
++
++        this->is_shown = true;
++        while(this->is_shown) {
++            this->CallForRender();
++        }
++    }
++
++    bool Application::CallForRender() {
++        if(!this->CanBeShown()) {
++            return false;
++        }
++
++        auto continue_render = true;
++        this->renderer->InitializeRender(this->lyt->GetBackgroundColor());
++        this->OnRender();
++        if(this->in_render_over) {
++            continue_render = this->render_over_fn(this->renderer);
++            this->in_render_over = false;
++            this->render_over_fn = {};
++        }
++        this->renderer->FinalizeRender();
++        return continue_render;
++    }
++
++    bool Application::CallForRenderWithRenderOver(RenderOverFunction render_over_fn) {
++        this->in_render_over = true;
++        this->render_over_fn = render_over_fn;
++        return this->CallForRender();
++    }
++
++    void Application::FadeIn() {
++        this->fade_alpha = 0;
++        this->fade_alpha_incr.StartFromZero(this->fade_alpha_increment_steps, 0xFF);
++        while(true) {
++            this->CallForRender();
++            if(this->fade_alpha_incr.Increment(this->fade_alpha)) {
++                break;
++            }
++        }
++        this->CallForRender();
++    }
++
++    void Application::FadeOut() {
++        this->fade_alpha = 0xFF;
++        this->fade_alpha_incr.StartToZero(this->fade_alpha_increment_steps, this->fade_alpha);
++        while(true) {
++            this->CallForRender();
++            if(this->fade_alpha_incr.Increment(this->fade_alpha)) {
++                break;
++            }
++        }
++        this->CallForRender();
++    }
++
++    void Application::SetFadeBackgroundImage(sdl2::TextureHandle::Ref bg_tex) {
++        this->ResetFadeBackgroundImage();
++        this->fade_bg_tex = bg_tex;
++    }
++
++    void Application::SetFadeBackgroundColor(const Color clr) {
++        this->ResetFadeBackgroundImage();
++        this->fade_bg_clr = clr;
++    }
++
++    void Application::ResetFadeBackgroundImage() {
++       this->fade_bg_tex = {};
++    }
++
++    void Application::Close(const bool do_exit) {
++        this->is_shown = false;
++        this->renderer->Finalize();
++
++        if(do_exit) {
++            exit(0);
++        }
++    }
++
++}
