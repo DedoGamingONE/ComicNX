@@ -15,6 +15,7 @@ tested paths — the exact code that ships on the Switch):
 | `search_path_test` | 199 | D1 search path with v2.1.0 nhentai CDN normalization, English-only filtering and URL routing, and API-backed sort-toggle decisions |
 | `app_settings_test` | 147 | G4 + v2.1.0 settings: hide-AI, English-only, theme and verbose-timing defaults, envelope round-trip, first-run materialization, unknown-key preservation, corruption policy, non-bool normalization, dirty-flag semantics |
 | `v21_ui_test` | 31 | Pure UI contracts for menu options, status segments, hints and design behavior |
+| `v22_ui_contract_test` | 106 | Options panel geometry, tabs and four-way navigation, surface-token matrix, focus-ring contrast, live theme copy, touch hit-testing and scroll gesture threshold |
 | `credits_chord_test` | 22 | Hidden credits chord sequencing and entry guard |
 | `assets_manifest_test` | 52 | SD asset manifest validation and fallback path contract |
 | `theme_palette_test` | 77 | Semantic theme tokens and contrast requirements |
