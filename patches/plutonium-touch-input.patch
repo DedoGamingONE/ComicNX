@@ -1,0 +1,444 @@
+diff --git a/Plutonium/include/pu/ui/ui_TouchInput.hpp b/Plutonium/include/pu/ui/ui_TouchInput.hpp
+new file mode 100644
+--- /dev/null
++++ b/Plutonium/include/pu/ui/ui_TouchInput.hpp
+@@ -0,0 +1,108 @@
++#pragma once
++// comicnx-touch-input-patch
++
++namespace pu::ui::touch {
++
++constexpr int DragThreshold = 8;
++
++inline constexpr bool IsTouchPressed(const bool wasActive, const bool isActive) {
++    return isActive && !wasActive;
++}
++
++template <typename Keys>
++inline constexpr bool CallbackMatches(const Keys inputKeys, const Keys callbackKey,
++                                      const Keys touchKey, const Keys activateKey) {
++    return ((inputKeys & callbackKey) != 0) ||
++        (((inputKeys & touchKey) != 0) && (callbackKey == activateKey));
++}
++
++inline constexpr bool HitsRegion(const int pointX, const int pointY,
++                                 const int regionX, const int regionY,
++                                 const int regionWidth, const int regionHeight) {
++    return (pointX >= regionX) && (pointX < regionX + regionWidth) &&
++           (pointY >= regionY) && (pointY < regionY + regionHeight);
++}
++
++inline constexpr int HitTestRow(const int pointX, const int pointY,
++                                const int x, const int y, const int width,
++                                const int rowHeight, const int firstItem,
++                                const int visibleRows, const int totalItems) {
++    if(rowHeight <= 0 || visibleRows <= 0 || totalItems <= firstItem ||
++       !HitsRegion(pointX, pointY, x, y, width, rowHeight * visibleRows)) {
++        return -1;
++    }
++    const int item = firstItem + (pointY - y) / rowHeight;
++    return item < totalItems ? item : -1;
++}
++
++inline constexpr int ScrollFirstItem(const int firstItem, const int rowDelta,
++                                     const int totalItems, const int visibleRows) {
++    const int maxFirst = totalItems > visibleRows ? totalItems - visibleRows : 0;
++    const int next = firstItem + rowDelta;
++    return next < 0 ? 0 : (next > maxFirst ? maxFirst : next);
++}
++
++inline constexpr int KeepVisibleSelection(const int selectedItem, const int firstItem,
++                                          const int totalItems, const int visibleRows) {
++    if(totalItems <= 0 || visibleRows <= 0) {
++        return -1;
++    }
++    const int lastItem = firstItem + visibleRows - 1 < totalItems
++        ? firstItem + visibleRows - 1 : totalItems - 1;
++    return selectedItem < firstItem ? firstItem :
++        (selectedItem > lastItem ? lastItem : selectedItem);
++}
++
++class VerticalDrag {
++public:
++    void Begin(const int y) {
++        this->active = true;
++        this->dragging = false;
++        this->startY = y;
++        this->lastY = y;
++        this->remainder = 0;
++    }
++
++    int Move(const int y, const int rowHeight) {
++        if(!this->active || rowHeight <= 0) {
++            return 0;
++        }
++        const int delta = this->lastY - y;
++        this->lastY = y;
++        if(!this->dragging) {
++            const int displacement = this->startY - y;
++            if(displacement > -DragThreshold && displacement < DragThreshold) {
++                return 0;
++            }
++            this->dragging = true;
++            this->remainder = displacement;
++        } else {
++            this->remainder += delta;
++        }
++        const int rows = this->remainder / rowHeight;
++        this->remainder -= rows * rowHeight;
++        return rows;
++    }
++
++    bool IsActive() const { return this->active; }
++    bool IsDragging() const { return this->dragging; }
++
++    bool End() {
++        const bool isTap = this->active && !this->dragging;
++        this->active = false;
++        this->dragging = false;
++        this->startY = 0;
++        this->lastY = 0;
++        this->remainder = 0;
++        return isTap;
++    }
++
++private:
++    bool active = false;
++    bool dragging = false;
++    int startY = 0;
++    int lastY = 0;
++    int remainder = 0;
++};
++
++}
++
+diff --git a/Plutonium/include/pu/ui/elm/elm_Button.hpp b/Plutonium/include/pu/ui/elm/elm_Button.hpp
+--- a/Plutonium/include/pu/ui/elm/elm_Button.hpp
++++ b/Plutonium/include/pu/ui/elm/elm_Button.hpp
+@@ -42,6 +42,8 @@ namespace pu::ui::elm {
+             sdl2::Texture cnt_tex;
+             OnClickCallback on_click_cb;
+             bool hover;
++            bool touch_pressed;
++            bool touch_release_inside;
+             s32 hover_alpha;
+             SigmoidIncrementer<s32> hover_alpha_incr;
+             u8 darker_color_factor;
+
+diff --git a/Plutonium/include/pu/ui/elm/elm_Menu.hpp b/Plutonium/include/pu/ui/elm/elm_Menu.hpp
+--- a/Plutonium/include/pu/ui/elm/elm_Menu.hpp
++++ b/Plutonium/include/pu/ui/elm/elm_Menu.hpp
+@@ -8,6 +8,7 @@
+ 
+ #pragma once
+ #include <pu/ui/elm/elm_Element.hpp>
++#include <pu/ui/ui_TouchInput.hpp>
+ #include <chrono>
+ #include <functional>
+ 
+@@ -179,7 +180,9 @@ namespace pu::ui::elm {
+             Color items_clr;
+             Color items_focus_clr;
+             bool cooldown_enabled;
+-            bool item_touched;
++            touch::VerticalDrag touch_drag;
++            s32 touch_pressed_item_idx;
++            s32 touch_last_item_idx;
+             MoveStatus move_status;
+             std::chrono::time_point<std::chrono::steady_clock> move_start_time;
+             OnSelectionChangedCallback on_selection_changed_cb;
+@@ -231,7 +234,7 @@ namespace pu::ui::elm {
+                 auto item = this->items.at(this->selected_item_idx);
+                 const auto cb_count = item->GetOnKeyCallbackCount();
+                 for(u32 i = 0; i < cb_count; i++) {
+-                    if(keys & item->GetOnKeyCallbackKey(i)) {
++                    if(touch::CallbackMatches(keys, item->GetOnKeyCallbackKey(i), TouchPseudoKey, static_cast<u64>(HidNpadButton_A))) {
+                         if(!this->cooldown_enabled) {
+                             auto cb = item->GetOnKeyCallback(i);
+                             if(cb) {
+
+diff --git a/Plutonium/include/pu/ui/ui_Application.hpp b/Plutonium/include/pu/ui/ui_Application.hpp
+--- a/Plutonium/include/pu/ui/ui_Application.hpp
++++ b/Plutonium/include/pu/ui/ui_Application.hpp
+@@ -54,6 +54,7 @@ namespace pu::ui {
+         protected:
+             bool loaded;
++            bool touch_active;
+             bool in_render_over;
+             RenderOverFunction render_over_fn;
+             bool is_shown;
+
+diff --git a/Plutonium/include/pu/ui/ui_Types.hpp b/Plutonium/include/pu/ui/ui_Types.hpp
+--- a/Plutonium/include/pu/ui/ui_Types.hpp
++++ b/Plutonium/include/pu/ui/ui_Types.hpp
+@@ -8,6 +8,7 @@
+ 
+ #pragma once
+ #include <pu/pu_Include.hpp>
++#include <pu/ui/ui_TouchInput.hpp>
+ 
+ namespace pu::ui {
+ 
+@@ -106,7 +107,7 @@ namespace pu::ui {
+      * @return Whether a touch point hits a rectangle region.
+      */
+     static inline constexpr bool TouchHitsRegion(const s32 touch_x, const s32 touch_y, const s32 region_x, const s32 region_y, const s32 region_w, const s32 region_h) {
+-        return (touch_x >= region_x) && (touch_x < (region_x + region_w)) && (touch_y >= region_y) && (touch_y < (region_y + region_h));
++        return touch::HitsRegion(touch_x, touch_y, region_x, region_y, region_w, region_h);
+     }
+ 
+     /**
+@@ -120,18 +121,19 @@ namespace pu::ui {
+     struct TouchPoint {
+         s32 x;
+         s32 y;
++        bool pressed;
+ 
+         /**
+          * @brief Creates a new, invalid TouchPoint (with both coordinates set to -1).
+          */
+-        constexpr TouchPoint() : x(-1), y(-1) {}
++        constexpr TouchPoint() : x(-1), y(-1), pressed(false) {}
+ 
+         /**
+          * @brief Creates a new TouchPoint with the specified coordinates.
+          * @param x X coordinate.
+          * @param y Y coordinate.
+          */
+-        constexpr TouchPoint(const u32 x, const u32 y) : x(x), y(y) {}
++        constexpr TouchPoint(const u32 x, const u32 y, const bool pressed = true) : x(x), y(y), pressed(pressed) {}
+ 
+         /**
+          * @brief Checks whether this TouchPoint is not valid (both coordinates are less than 0).
+@@ -141,6 +143,10 @@ namespace pu::ui {
+             return (this->x < 0) && (this->y < 0);
+         }
+ 
++        inline constexpr bool IsPressed() const {
++            return this->pressed && !this->IsEmpty();
++        }
++
+         /**
+          * @brief Checks whether this TouchPoint hits a rectangle region.
+          * @param region_x X coordinate of the region.
+
+diff --git a/Plutonium/source/pu/ui/elm/elm_Button.cpp b/Plutonium/source/pu/ui/elm/elm_Button.cpp
+--- a/Plutonium/source/pu/ui/elm/elm_Button.cpp
++++ b/Plutonium/source/pu/ui/elm/elm_Button.cpp
+@@ -11,6 +11,8 @@ namespace pu::ui::elm {
+         this->cnt_clr = content_clr;
+         this->bg_clr = bg_clr;
+         this->hover = false;
++        this->touch_pressed = false;
++        this->touch_release_inside = false;
+         this->hover_alpha = 0xFF;
+         this->hover_alpha_incr = {};
+         this->fnt_name = GetDefaultFont(DefaultContentFontSize);
+@@ -73,22 +75,46 @@ namespace pu::ui::elm {
+     }
+ 
+     void Button::OnInput(const u64 keys_down, const u64 keys_up, const u64 keys_held, const TouchPoint touch_pos) {
+-        if(this->hover) {
+-            if(touch_pos.IsEmpty()) {
+-                if(this->on_click_cb) {
++        if(touch_pos.IsEmpty()) {
++            if(this->touch_pressed) {
++                if(this->touch_release_inside && this->on_click_cb) {
+                     this->on_click_cb();
+                 }
+-
++                this->touch_pressed = false;
++                this->touch_release_inside = false;
+                 this->hover = false;
+                 this->hover_alpha = 0xFF;
+                 this->hover_alpha_incr.StartToZero(this->hover_alpha_incr_steps, 0xFF);
+             }
++            return;
+         }
+-        else {
+-            if(touch_pos.HitsRegion(this->x, this->y, this->w, this->h)) {
+-                this->hover = true;
++
++        const bool inside = touch_pos.HitsRegion(this->GetProcessedX(), this->GetProcessedY(), this->w, this->h);
++        if(touch_pos.IsPressed()) {
++            this->touch_pressed = inside;
++            this->touch_release_inside = inside;
++            this->hover = inside;
++            if(inside) {
+                 this->hover_alpha = 0;
+                 this->hover_alpha_incr.StartFromZero(this->hover_alpha_incr_steps, 0xFF);
++            } else {
++                this->hover_alpha = 0xFF;
++                this->hover_alpha_incr.StartToZero(this->hover_alpha_incr_steps, 0xFF);
+             }
++            return;
++        }
++
++        if(this->touch_pressed) {
++            this->touch_release_inside = inside;
++            if(this->hover != inside) {
++                this->hover = inside;
++                if(inside) {
++                    this->hover_alpha = 0;
++                    this->hover_alpha_incr.StartFromZero(this->hover_alpha_incr_steps, 0xFF);
++                } else {
++                    this->hover_alpha = 0xFF;
++                    this->hover_alpha_incr.StartToZero(this->hover_alpha_incr_steps, 0xFF);
++                }
++            }
+         }
+     }
+ }
+
+diff --git a/Plutonium/source/pu/ui/elm/elm_Menu.cpp b/Plutonium/source/pu/ui/elm/elm_Menu.cpp
+--- a/Plutonium/source/pu/ui/elm/elm_Menu.cpp
++++ b/Plutonium/source/pu/ui/elm/elm_Menu.cpp
+@@ -100,7 +100,8 @@ namespace pu::ui::elm {
+         this->prev_selected_item_alpha_incr = {};
+         this->on_selection_changed_cb = {};
+         this->cooldown_enabled = false;
+-        this->item_touched = false;
++        this->touch_pressed_item_idx = -1;
++        this->touch_last_item_idx = -1;
+         this->items_focus_clr = items_focus_clr;
+         this->move_status = MoveStatus::None;
+         this->font_name = GetDefaultFont(DefaultFontSize::MediumLarge);
+@@ -117,6 +118,9 @@ namespace pu::ui::elm {
+ 
+     void Menu::ClearItems() {
+         this->items.clear();
++        this->touch_drag.End();
++        this->touch_pressed_item_idx = -1;
++        this->touch_last_item_idx = -1;
+ 
+         for(auto &name_tex : this->loaded_name_texs) {
+             render::DeleteTexture(name_tex);
+@@ -245,38 +249,67 @@ namespace pu::ui::elm {
+             }
+         }
+         if(!touch_pos.IsEmpty()) {
+-            const auto x = this->GetProcessedX();
+-            auto cur_item_y = this->GetProcessedY();
+-            const auto item_count = this->GetItemCount();
+-            for(u32 i = this->advanced_item_count; i < (this->advanced_item_count + item_count); i++) {
+-                if(touch_pos.HitsRegion(x, cur_item_y, this->w, this->items_h)) {
+-                    this->item_touched = true;
+-                    this->prev_selected_item_idx = this->selected_item_idx;
+-                    this->selected_item_idx = i;
+-                    this->HandleOnSelectionChanged();
+-                    if(i == this->selected_item_idx) {
++            const u32 visible = this->GetItemCount();
++            const s32 hit = touch::HitTestRow(touch_pos.x, touch_pos.y,
++                this->GetProcessedX(), this->GetProcessedY(), this->w, this->items_h,
++                this->advanced_item_count, visible, this->items.size());
++            if(!this->touch_drag.IsActive()) {
++                if(hit >= 0 && touch_pos.IsPressed()) {
++                    this->touch_drag.Begin(touch_pos.y);
++                    this->touch_pressed_item_idx = hit;
++                    this->touch_last_item_idx = hit;
++                    if(hit != static_cast<s32>(this->selected_item_idx)) {
++                        this->prev_selected_item_idx = this->selected_item_idx;
++                        this->selected_item_idx = hit;
++                        this->HandleOnSelectionChanged();
+                         this->selected_item_alpha = 0xFF;
+                         this->selected_item_alpha_incr.StartToZero(this->item_alpha_incr_steps, 0xFF);
+-                    }
+-                    else if(static_cast<s32>(i) == this->prev_selected_item_idx) {
+                         this->prev_selected_item_alpha = 0;
+                         this->prev_selected_item_alpha_incr.StartFromZero(this->item_alpha_incr_steps, 0xFF);
+                     }
+-                    break;
+                 }
+-                cur_item_y += this->items_h;
++                return;
+             }
++            const s32 row_delta = this->touch_drag.Move(touch_pos.y, this->items_h);
++            if(this->touch_drag.IsDragging()) {
++                this->touch_last_item_idx = -1;
++                if(row_delta != 0) {
++                    const u32 first = touch::ScrollFirstItem(this->advanced_item_count, row_delta,
++                        this->items.size(), visible);
++                    if(first != this->advanced_item_count) {
++                        this->advanced_item_count = first;
++                        const s32 next = touch::KeepVisibleSelection(this->selected_item_idx,
++                            this->advanced_item_count, this->items.size(), visible);
++                        if(next != static_cast<s32>(this->selected_item_idx)) {
++                            this->prev_selected_item_idx = this->selected_item_idx;
++                            this->selected_item_idx = next;
++                            this->HandleOnSelectionChanged();
++                            this->selected_item_alpha = 0;
++                            this->selected_item_alpha_incr.StartFromZero(this->item_alpha_incr_steps, 0xFF);
++                            this->prev_selected_item_alpha = 0xFF;
++                            this->prev_selected_item_alpha_incr.StartToZero(this->item_alpha_incr_steps, 0xFF);
++                        }
++                        this->ReloadItemRenders();
++                    }
++                }
++            } else {
++                this->touch_last_item_idx = hit;
++            }
++            return;
+         }
+-        else if(this->item_touched) {
+-            if((this->selected_item_alpha >= 0xFF) && (this->prev_selected_item_alpha <= 0)) {
++        if(this->touch_drag.IsActive()) {
++            const bool is_tap = this->touch_drag.End();
++            if(is_tap && (this->touch_pressed_item_idx >= 0) &&
++               (this->touch_last_item_idx == this->touch_pressed_item_idx)) {
+                 if(this->cooldown_enabled) {
+                     this->cooldown_enabled = false;
+-                }
+-                else {
++                } else {
+                     this->RunSelectedItemCallback(TouchPseudoKey);
+                 }
+-                this->item_touched = false;
+             }
++            this->touch_pressed_item_idx = -1;
++            this->touch_last_item_idx = -1;
++            return;
+         }
+         else {
+             if(keys_down & HidNpadButton_Down) {
+
+diff --git a/Plutonium/source/pu/ui/elm/elm_Toggle.cpp b/Plutonium/source/pu/ui/elm/elm_Toggle.cpp
+--- a/Plutonium/source/pu/ui/elm/elm_Toggle.cpp
++++ b/Plutonium/source/pu/ui/elm/elm_Toggle.cpp
+@@ -75,7 +75,8 @@ namespace pu::ui::elm {
+     }
+ 
+     void Toggle::OnInput(const u64 keys_down, const u64 keys_up, const u64 keys_held, const TouchPoint touch_pos) {
+-        if((keys_down & this->key) || ((this->key == TouchPseudoKey) && touch_pos.HitsRegion(this->x, this->y, this->GetWidth(), this->GetHeight()))) {
++        if((keys_down & this->key) || ((this->key == TouchPseudoKey) && touch_pos.IsPressed() &&
++           touch_pos.HitsRegion(this->GetProcessedX(), this->GetProcessedY(), this->GetWidth(), this->GetHeight()))) {
+             this->checked = !this->checked;
+         }
+     }
+ }
+
+diff --git a/Plutonium/source/pu/ui/ui_Application.cpp b/Plutonium/source/pu/ui/ui_Application.cpp
+--- a/Plutonium/source/pu/ui/ui_Application.cpp
++++ b/Plutonium/source/pu/ui/ui_Application.cpp
+@@ -24,9 +24,11 @@ namespace pu::ui {
+             // Touch positions are based on a default 1280x720 size, need to scale them to our width/height
+             tch_pos = {
+                 (u32)((double)tch_state.touches[0].x * render::ScreenFactor),
+-                (u32)((double)tch_state.touches[0].y * render::ScreenFactor)
++                (u32)((double)tch_state.touches[0].y * render::ScreenFactor),
++                touch::IsTouchPressed(this->touch_active, true)
+             };
+         }
++        this->touch_active = tch_state.count > 0;
+         const auto sim_tch_pos = this->lyt->ConsumeSimulatedTouchPosition();
+         if(!sim_tch_pos.IsEmpty()) {
+             tch_pos = sim_tch_pos;
+@@ -130,6 +132,7 @@ namespace pu::ui {
+         this->ovl = nullptr;
+         this->lyt = nullptr;
+         this->loaded = false;
++        this->touch_active = false;
+         this->render_over_fn = {};
+         this->fade_alpha = 0xFF;
+         this->fade_alpha_increment_steps = DefaultFadeAlphaIncrementSteps;
+
+

@@ -6,6 +6,7 @@
 #include "v21_ui.hpp"
 
 #include <algorithm>
+#include <pu/ui/ui_TouchInput.hpp>
 #include <utility>
 
 extern model::theme theme;
@@ -52,7 +53,8 @@ namespace pu::ui::elm
         this->pselfact = 0;
         this->onselch = [&](){};
         this->icdown = false;
-        this->dtouch = false;
+        this->touchPressedItem = -1;
+        this->touchLastItem = -1;
         this->crossSiteRows = false;
         this->fcs = { 40, 40, 40, 255 };
         this->basestatus = 0;
@@ -179,6 +181,9 @@ namespace pu::ui::elm
         for(const auto &row : this->loadedbadges)
             for(auto texture : row) render::DeleteTexture(texture);
         this->itms.clear();
+        this->touchDrag.End();
+        this->touchPressedItem = -1;
+        this->touchLastItem = -1;
         this->loadednames.clear();
         this->loadedicons.clear();
         this->loadedrichnames.clear();
@@ -396,36 +401,73 @@ namespace pu::ui::elm
             }
             if(!Pos.IsEmpty())
             {
-                s32 cx = this->x;
-                s32 cy = this->y;
-                s32 cw = this->w;
-                s32 ch = this->isize;
-                s32 its = this->ishow;
-                if(its > this->itms.size()) its = this->itms.size();
-                if((its + this->fisel) > this->itms.size()) its = this->itms.size() - this->fisel;
-                for(s32 i = this->fisel; i < (this->fisel + its); i++)
+                s32 visible = this->ishow;
+                if(visible > (s32)this->itms.size()) visible = (s32)this->itms.size();
+                if((visible + this->fisel) > (s32)this->itms.size()) visible = (s32)this->itms.size() - this->fisel;
+                const s32 hit = touch::HitTestRow(Pos.x, Pos.y,
+                    this->GetProcessedX(), this->GetProcessedY(), this->w, this->isize,
+                    this->fisel, visible, this->itms.size());
+                if(!this->touchDrag.IsActive())
                 {
-                    if(((cx + cw) > Pos.x) && (Pos.x > cx) && ((cy + ch) > Pos.y) && (Pos.y > cy))
+                    if(hit >= 0 && Pos.IsPressed())
                     {
-                        this->dtouch = true;
-                        this->previsel = this->isel;
-                        this->isel = i;
-                        (this->onselch)();
-                        if(i == this->isel) this->selfact = 255;
-                        else if(i == this->previsel) this->pselfact = 0;
-                        break;
+                        this->touchDrag.Begin(Pos.y);
+                        this->touchPressedItem = hit;
+                        this->touchLastItem = hit;
+                        if(hit != this->isel)
+                        {
+                            this->previsel = this->isel;
+                            this->isel = hit;
+                            (this->onselch)();
+                            this->selfact = 255;
+                            this->pselfact = 0;
+                        }
                     }
-                    cy += this->isize;
+                    return;
                 }
+                const s32 rowDelta = this->touchDrag.Move(Pos.y, this->isize);
+                if(this->touchDrag.IsDragging())
+                {
+                    this->touchLastItem = -1;
+                    if(rowDelta != 0)
+                    {
+                        const s32 first = touch::ScrollFirstItem(this->fisel, rowDelta,
+                            this->itms.size(), visible);
+                        if(first != this->fisel)
+                        {
+                            this->fisel = first;
+                            const s32 next = touch::KeepVisibleSelection(this->isel,
+                                this->fisel, this->itms.size(), visible);
+                            if(next != this->isel)
+                            {
+                                this->previsel = this->isel;
+                                this->isel = next;
+                                (this->onselch)();
+                                this->selfact = 0;
+                                this->pselfact = 255;
+                            }
+                            ReloadItemRenders();
+                        }
+                    }
+                }
+                else
+                {
+                    this->touchLastItem = hit;
+                }
+                return;
             }
-            else if(this->dtouch)
+            if(this->touchDrag.IsActive())
             {
-                if((this->selfact >= 255) && (this->pselfact <= 0))
+                const bool isTap = this->touchDrag.End();
+                if(isTap && this->touchPressedItem >= 0 &&
+                   this->touchLastItem == this->touchPressedItem)
                 {
                     if(this->icdown) this->icdown = false;
                     else (this->onclick)();
-                    this->dtouch = false;
                 }
+                this->touchPressedItem = -1;
+                this->touchLastItem = -1;
+                return;
             }
             else
             {
