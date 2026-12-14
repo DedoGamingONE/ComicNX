@@ -21,8 +21,9 @@
 //    (a failed rename never overwrites the target, a failed .bad backup
 //    never loses the original);
 //  * device half (compiled only for the Switch, __SWITCH__): read the file,
-//    hand the bytes to the pure parser, write the .bad backup of a corrupt
-//    original, atomic tmp+rename commit. All device writes to the state
+//    recover an interrupted replacement, hand the bytes to the pure parser,
+//    write the .bad backup of a corrupt original, and replace the file via a
+//    tmp plus a recoverable rename sequence. All device writes to the state
 //    files go through persist::commitStore(); nothing else writes them.
 //
 // Storage root (spec section 0): sdmc:/switch/ComicNX/, one file per store
@@ -31,9 +32,10 @@
 //
 // THREADING: load/commit run on the UI thread only, at commit points (view
 // exits, explicit saves, gallery opens, app exit) - never on the render
-// thread and never from the netq worker (the state files are small, < 256 KB
-// worst case at cap, so a full rewrite per commit is fine and keeps the
-// layer atomic).
+// thread and never from the netq worker. State files are small, so each
+// commit writes a full tmp file and uses recoverable renames. The sequence
+// is not atomic across process interruption; loadStore repairs its
+// recovery file before parsing.
 
 #include <cstddef>
 #include <string>
@@ -158,19 +160,18 @@ namespace persist {
     // per distinct corruption event per session).
     loadState loadStore(StoreId id, std::vector<std::string>& itemsOut);
 
-    // Full store commit: if a previous loadStore flagged this store CORRUPT,
-    // the retained original bytes are written to <file>.bad.<n> FIRST (a
-    // free slot, never overwriting an existing backup). A failed backup
-    // write aborts the commit and keeps the event pending: the original is
-    // preserved until a backup succeeds and the next commit retries it. The
-    // new document is then written atomically (write <file>.tmp, rename
-    // over <file>). A failed rename aborts the commit too: the tmp is
-    // removed and the prior target stays byte-intact - there is NO
-    // direct-write fallback, because writing the target in place would
-    // delete/truncate it and break the atomic-commit contract. Both failure
-    // paths are host-proven through the injectable seam in persist_io.hpp
-    // (commitStoreWithOps). Returns false on any I/O failure; the in-memory
-    // state still applies for the session.
+    // Full store commit: recover an interrupted replacement first, then if
+    // a previous loadStore flagged this store CORRUPT, write the retained
+    // original bytes to <file>.bad.<n> before the rewrite. A failed backup
+    // write aborts the commit and keeps the event pending. The new document
+    // is written to <file>.tmp. Because SD rename does not replace an
+    // existing target, the current target is moved to <file>.replace-old
+    // before the tmp is installed. On install failure the old target is
+    // restored or retained under that recovery name for the next load.
+    // This is recoverable replacement, not an atomic exchange across process
+    // interruption. The host tests exercise the same flow through the
+    // injectable seam in persist_io.hpp. Returns false on I/O failure; the
+    // in-memory state still applies for the session.
     bool commitStore(StoreId id, const std::vector<std::string>& items);
 
 #endif // __SWITCH__

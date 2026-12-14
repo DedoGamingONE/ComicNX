@@ -53,7 +53,7 @@ namespace appsettings {
             // reassigns, and only together with a fresh document.
             bool load(const std::string &bytes);
 
-            // Current document bytes (compact JSON), for the atomic commit.
+            // Current document bytes (compact JSON), for the settings-store commit.
             std::string serialize() const;
 
             // Pinned-key access. A missing or non-bool member reads as the

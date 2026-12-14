@@ -67,7 +67,7 @@ static bool compFileExists(const std::string& path) {
 }
 static int compRename(const std::string& from, const std::string& to) {
     auto it = g_files.find(from);
-    if (it == g_files.end()) return -1;
+    if (it == g_files.end() || g_files.count(to)) return -1;
     g_files[to] = it->second;
     g_files.erase(it);
     return 0;
@@ -89,6 +89,7 @@ static std::string settingsFile() {
 // defaults and `state` carries the pending backup event when applicable.
 static persist::loadState composedLoad(appsettings::document& doc,
                                        persist::corruptState& state) {
+    persist::recoverStoreWithOps(persist::STORE_SETTINGS, kCompOps);
     std::string bytes;
     bool fileOk = false;
     std::map<std::string, std::string>::iterator it = g_files.find(settingsFile());
@@ -309,10 +310,14 @@ int main() {
         d.setEnglishOnly(true);
         CHECK(composedCommit(d, state), "english composed: first commit succeeds");
         persist::document pdoc;
-        CHECK(persist::parseEnvelope(g_files[settingsFile()], pdoc),
+        const bool envelopeOk = g_files.count(settingsFile()) != 0 &&
+            persist::parseEnvelope(g_files[settingsFile()], pdoc);
+        CHECK(envelopeOk,
               "english composed: the file on disk is the shared envelope");
+        const std::string settingsItem = pdoc.items.empty() ? std::string() : pdoc.items[0];
         document reloaded;
-        CHECK(reloaded.load(pdoc.items[0]), "english composed: the item is a parsable KV object");
+        CHECK(!settingsItem.empty() && reloaded.load(settingsItem),
+              "english composed: the item is a parsable KV object");
         CHECK(reloaded.englishOnly(), "english composed: ON persists across the composed round-trip");
         reloaded.setEnglishOnly(false);
         CHECK(composedCommit(reloaded, state), "english composed: second commit succeeds");
@@ -321,6 +326,40 @@ int main() {
         document reloaded2;
         CHECK(reloaded2.load(pdoc.items[0]), "english composed: final item parses");
         CHECK(!reloaded2.englishOnly(), "english composed: OFF persists across the round-trip");
+    }
+
+    // All three persistent keys survive a complete shared-store cycle.
+    {
+        g_files.clear();
+        g_writes.clear();
+        document settings;
+        persist::corruptState state;
+        CHECK(composedLoad(settings, state) == persist::loadState::MISSING,
+              "settings keys: first run starts with defaults");
+        settings.setEnglishOnly(true);
+        settings.setHideAiGenerated(true);
+        settings.setTheme("accent");
+        CHECK(composedCommit(settings, state),
+              "settings keys: commit all three changed values");
+
+        document loaded;
+        CHECK(composedLoad(loaded, state) == persist::loadState::OK,
+              "settings keys: committed envelope reloads");
+        CHECK(loaded.englishOnly(), "settings keys: English-only ON survives reload");
+        CHECK(loaded.hideAiGenerated(), "settings keys: hide-AI ON survives reload");
+        CHECK(loaded.themeName() == "accent", "settings keys: accent theme survives reload");
+
+        loaded.setEnglishOnly(false);
+        loaded.setHideAiGenerated(false);
+        loaded.setTheme("light");
+        CHECK(composedCommit(loaded, state),
+              "settings keys: second commit replaces the existing file");
+        document reloaded;
+        CHECK(composedLoad(reloaded, state) == persist::loadState::OK,
+              "settings keys: replaced envelope reloads");
+        CHECK(!reloaded.englishOnly(), "settings keys: English-only OFF survives reload");
+        CHECK(!reloaded.hideAiGenerated(), "settings keys: hide-AI OFF survives reload");
+        CHECK(reloaded.themeName() == "light", "settings keys: light theme survives reload");
     }
 
     // ---- toggle round-trip (the device commit flow) -------------------------

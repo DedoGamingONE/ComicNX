@@ -141,6 +141,8 @@ struct MemFs {
     std::vector<std::string> removes;         // removeFile paths, in order
     int renameCalls = 0;
     bool failRename = false;                  // rename always fails
+    bool failRenameOnce = false;              // fail the matching destination once
+    std::string failRenameTo;                 // fail rename to this exact path
     std::string failWritePath;                // writeFile fails on this exact path
     std::string failWritePrefix;              // writeFile fails on this prefix
 };
@@ -168,9 +170,12 @@ static bool memFileExists(const std::string& path) {
 
 static int memRename(const std::string& from, const std::string& to) {
     ++g_memfs->renameCalls;
-    if (g_memfs->failRename) return -1; // nonzero = failure (libc convention)
+    if (g_memfs->failRename || to == g_memfs->failRenameTo) {
+        if (g_memfs->failRenameOnce) g_memfs->failRenameTo.clear();
+        return -1;
+    }
     std::map<std::string, std::string>::iterator it = g_memfs->files.find(from);
-    if (it == g_memfs->files.end()) return -1;
+    if (it == g_memfs->files.end() || g_memfs->files.count(to)) return -1;
     g_memfs->files[to] = it->second;
     g_memfs->files.erase(it);
     return 0;
@@ -205,6 +210,7 @@ int main(int argc, char** argv) {
     CHECK(strEq(persist::storeFileName(persist::STORE_SETTINGS), "settings.json"), "settings file name");
     CHECK(strEq(persist::storeFileName(persist::STORE_DOWNLOADS), "downloads.json"), "downloads file name");
     CHECK(strEq(persist::storePath(persist::STORE_HISTORY), "sdmc:/switch/ComicNX/history.json"), "history path");
+    CHECK(strEq(persist::storePath(persist::STORE_SETTINGS), "sdmc:/switch/ComicNX/settings.json"), "settings path");
     CHECK(persist::storePath((persist::StoreId)99).empty(), "out-of-range store path is empty");
     CHECK(persist::storeCap(persist::STORE_HISTORY) == 1000, "history cap 1000");
     CHECK(persist::storeCap(persist::STORE_SEARCHES) == 100, "searches cap 100");
@@ -398,25 +404,23 @@ int main(int argc, char** argv) {
     }
 
     // -------------------------------------------------------------------
-    // failure-path commit mechanics (rework card t_6dfad69f): the injectable
-    // commit flow runs against the in-memory fs above with fault injection.
-    // Contract 1: a failed tmp-to-target rename NEVER falls back to a
-    // direct write on the existing target (that would delete/truncate the
-    // old file and break the G0 atomic-commit contract): the commit
-    // aborts, the tmp is cleaned up, the prior target stays byte-intact.
-    // Contract 2: a failed .bad backup write NEVER clears the pending
-    // original and continues with the rewrite: the commit aborts, the
-    // event stays pending, and a later commit retries (backup first, then
-    // the atomic rewrite).
+    // failure-path commit mechanics: the injectable commit flow runs against
+    // the in-memory fs above with fault injection. The SD rename operation
+    // does not replace an existing target, so commits move the old target to
+    // a recovery name before installing the tmp. On install failure, the old
+    // target is restored or retained for startup recovery. The .bad backup
+    // flow still aborts without clearing the original when its write fails.
     // -------------------------------------------------------------------
     {
         using namespace persist;
         const std::string target = storePath(STORE_HISTORY);
         const std::string tmpPath = target + ".tmp";
+        const std::string replaceOldPath = target + ".replace-old";
         const std::string bad1 = target + ".bad.1";
         const std::string oldBytes = "{\"schema\":1,\"items\":[\"PRIOR\"]}";
 
-        // baseline: happy path - the rename exchanges the new file in
+        // Existing SD targets cannot be overwritten by rename. Move the old
+        // file aside, install the tmp, and then remove the rollback file.
         {
             MemFs fs; g_memfs = &fs;
             fs.files[target] = oldBytes;
@@ -429,8 +433,10 @@ int main(int argc, char** argv) {
                   "commit: happy path target holds the new envelope");
             CHECK(fs.writes.size() == 1 && fs.writes[0] == tmpPath,
                   "commit: happy path writes only the tmp");
-            CHECK(fs.renameCalls == 1 && !fs.files.count(tmpPath),
-                  "commit: happy path renames once and the tmp is consumed");
+            CHECK(fs.renameCalls == 2 && !fs.files.count(tmpPath),
+                  "commit: replacement moves old target then installs tmp");
+            CHECK(!fs.files.count(replaceOldPath),
+                  "commit: successful replacement removes rollback file");
             CHECK(!state.pending, "commit: happy path leaves no pending event");
         }
 
@@ -451,6 +457,53 @@ int main(int argc, char** argv) {
             CHECK(fs.renameCalls == 1, "commit: failed rename attempted exactly once");
             CHECK(!fs.files.count(tmpPath) && !fs.removes.empty() && fs.removes[0] == tmpPath,
                   "commit: failed rename cleans the tmp up");
+        }
+
+        // A failed install restores the old target. If restoration also
+        // fails, the next load recovers the complete old file.
+        {
+            MemFs fs; g_memfs = &fs;
+            fs.files[target] = oldBytes;
+            fs.failRenameTo = target;
+            fs.failRenameOnce = true;
+            corruptState state;
+            std::vector<std::string> items;
+            items.push_back(kItemEh);
+            commitOutcome oc = commitStoreWithOps(STORE_HISTORY, items, state, kMemOps);
+            CHECK(oc == commitOutcome::RENAME_FAILED,
+                  "commit: failed install rename reports RENAME_FAILED");
+            CHECK(fs.files.count(target) == 1 && fs.files[target] == oldBytes,
+                  "commit: failed install restores the prior target");
+            CHECK(!fs.files.count(replaceOldPath) && !fs.files.count(tmpPath),
+                  "commit: successful rollback removes temporary files");
+        }
+        {
+            MemFs fs; g_memfs = &fs;
+            fs.files[target] = oldBytes;
+            fs.failRenameTo = target;
+            corruptState state;
+            std::vector<std::string> items;
+            items.push_back(kItemEh);
+            CHECK(commitStoreWithOps(STORE_HISTORY, items, state, kMemOps) ==
+                      commitOutcome::RENAME_FAILED,
+                  "commit: failed rollback leaves commit failed");
+            CHECK(!fs.files.count(target) && fs.files[replaceOldPath] == oldBytes,
+                  "commit: failed rollback retains old bytes under recovery name");
+            fs.failRenameTo.clear();
+            CHECK(recoverStoreWithOps(STORE_HISTORY, kMemOps),
+                  "recovery: restores the old target after an interrupted replacement");
+            CHECK(fs.files.count(target) == 1 && fs.files[target] == oldBytes &&
+                  !fs.files.count(replaceOldPath),
+                  "recovery: old target is restored and recovery file is consumed");
+        }
+        {
+            MemFs fs; g_memfs = &fs;
+            fs.files[target] = "NEW-ENVELOPE";
+            fs.files[replaceOldPath] = oldBytes;
+            CHECK(recoverStoreWithOps(STORE_HISTORY, kMemOps),
+                  "recovery: accepts installed target with stale rollback copy");
+            CHECK(fs.files[target] == "NEW-ENVELOPE" && !fs.files.count(replaceOldPath),
+                  "recovery: keeps installed target and removes stale rollback copy");
         }
 
         // contract 2: a failed .bad backup write NEVER clears the pending
