@@ -99,6 +99,9 @@ echo "== v2.2 UI design contract =="
 echo "== v2.1 hidden credits chord =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/credits_chord_test.cpp source/credits_chord.cpp -o "$bindir/credits_chord_test"
 "$bindir/credits_chord_test" || rc=$?
+echo "== v2.1 D-pad hold repeat =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/menu_repeat_test.cpp -o "$bindir/menu_repeat_test"
+"$bindir/menu_repeat_test" || rc=$?
 echo "== v2.1 SD asset manifest =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/assets_manifest_test.cpp source/assets_manifest.cpp -o "$bindir/assets_manifest_test"
 "$bindir/assets_manifest_test" || rc=$?

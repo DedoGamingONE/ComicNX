@@ -398,6 +398,11 @@ namespace pu::ui::elm
 
     void RichMenu::OnInput(const u64 Down, const u64 Up, const u64 Held, const pu::ui::TouchPoint Pos)
     {
+        const auto inputTime = std::chrono::steady_clock::now();
+        const bool repeatDown = this->dpadDownRepeat.update(
+            (Down & HidNpadButton_Down) != 0, (Held & HidNpadButton_Down) != 0, inputTime);
+        const bool repeatUp = this->dpadUpRepeat.update(
+            (Down & HidNpadButton_Up) != 0, (Held & HidNpadButton_Up) != 0, inputTime);
         if(!this->itms.empty())
         {
             if(basestatus == 1)
@@ -444,7 +449,7 @@ namespace pu::ui::elm
             }
             else
             {
-                if((Down & HidNpadButton_Down) || (Down & HidNpadButton_StickLDown) || (Held & HidNpadButton_StickRDown))
+                if(repeatDown || (Down & HidNpadButton_StickLDown) || (Held & HidNpadButton_StickRDown))
                 {
                     bool move = true;
                     if(Held & HidNpadButton_StickRDown)
@@ -493,7 +498,7 @@ namespace pu::ui::elm
                         }
                     }
                 }
-                else if((Down & HidNpadButton_Up) || (Down & HidNpadButton_StickLUp) || (Held & HidNpadButton_StickRUp))
+                else if(repeatUp || (Down & HidNpadButton_StickLUp) || (Held & HidNpadButton_StickRUp))
                 {
                     bool move = true;
                     if(Held & HidNpadButton_StickRUp)

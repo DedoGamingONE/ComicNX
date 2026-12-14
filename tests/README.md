@@ -17,6 +17,7 @@ tested paths — the exact code that ships on the Switch):
 | `v21_ui_test` | 31 | Pure UI contracts for menu options, status segments, hints and design behavior |
 | `v22_ui_contract_test` | 106 | Options panel geometry, tabs and four-way navigation, surface-token matrix, focus-ring contrast, live theme copy, touch hit-testing and scroll gesture threshold |
 | `credits_chord_test` | 22 | Hidden credits chord sequencing and entry guard |
+| `menu_repeat_test` | 17 | D-pad list scrolling: immediate press, initial hold delay, steady repeats and release reset for both directions |
 | `assets_manifest_test` | 52 | SD asset manifest validation and fallback path contract |
 | `theme_palette_test` | 77 | Semantic theme tokens and contrast requirements |
 | `net_queue_test` | 50 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
