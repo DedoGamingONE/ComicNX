@@ -105,3 +105,29 @@ if ! grep -q "$theme_marker" "$target"; then
     grep -q "$theme_marker" "$target" || { echo "error: $theme_patch_file did not apply cleanly" >&2; exit 1; }
     echo "applied $theme_patch_file to the Plutonium submodule (marker: $theme_marker)"
 fi
+
+touch_marker="comicnx-touch-input-patch"
+touch_target="Plutonium/Plutonium/include/pu/ui/ui_TouchInput.hpp"
+touch_patch="patches/plutonium-touch-input.patch"
+touch_patch_native="$repo_root_native/$touch_patch"
+if ! grep -q "$touch_marker" "$touch_target" 2>/dev/null; then
+    if [ ! -f "$touch_patch" ]; then
+        echo "error: missing $touch_patch" >&2
+        exit 1
+    fi
+
+    touch_applied=0
+    if git -C Plutonium rev-parse --git-dir >/dev/null 2>&1; then
+        if git -C Plutonium apply "$touch_patch_native"; then
+            touch_applied=1
+        elif git -C Plutonium apply --ignore-whitespace --whitespace=nowarn "$touch_patch_native"; then
+            touch_applied=1
+        fi
+    fi
+    if [ "$touch_applied" -eq 0 ]; then
+        patch -p1 -d Plutonium --no-backup-if-mismatch < "$touch_patch"
+    fi
+
+    grep -q "$touch_marker" "$touch_target" || { echo "error: $touch_patch did not apply cleanly" >&2; exit 1; }
+    echo "applied $touch_patch to the Plutonium submodule (marker: $touch_marker)"
+fi

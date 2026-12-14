@@ -13,6 +13,7 @@
 
 #pragma once
 #include <pu/ui/elm/elm_Element.hpp>
+#include <pu/ui/ui_TouchInput.hpp>
 #include <vector>
 #include <chrono>
 #include <functional>
@@ -70,7 +71,10 @@ namespace pu::ui::elm
             struct PendingThumb { s32 itemIndex; model::comic *comic; };
             void enqueueThumb(s32 itemIndex);
             std::map<int, PendingThumb> pendingThumbs;
-            bool dtouch;
+
+            touch::VerticalDrag touchDrag;
+            s32 touchPressedItem;
+            s32 touchLastItem;
             s32 x;
             s32 y;
             s32 w;

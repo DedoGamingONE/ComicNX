@@ -20,6 +20,8 @@
 #                         fallback decisions (t_50b5ae3b)
 #   - image_slot_test:    stale-frame guard: the pinned decision table for
 #                         every image slot (t_036c9bb4)
+#   - touch_input_test:    callback routing, coordinate hit testing, list drags,
+#                         and dialog-button hit regions
 # Needs only a host C++17 compiler. Exits non-zero if any suite fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -55,6 +57,12 @@ rc=0
 echo "== pctl gate logic (t_5faf9b8f) =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/test_pctl_gate.cpp -o "$bindir/test_pctl_gate"
 "$bindir/test_pctl_gate" || rc=$?
+
+echo "== touch input hit-testing and list gestures =="
+"$CXX" -std=c++17 -Wall -Wextra -IPlutonium/Plutonium/include \
+    tests/touch_input_test.cpp -o "$bindir/touch_input_test"
+"$bindir/touch_input_test" || rc=$?
+
 
 echo "== dialog layout geometry (t_b474c6f7, E2 margin proof t_799bba28, G4 height pass t_cee55378) =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude -IPlutonium/Plutonium/include \
