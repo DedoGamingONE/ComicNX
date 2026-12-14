@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Commit references are short SHAs from this repository's `master` history
 (github.com/DedoGamingONE/ComicNX).
 
+## [2.2.0] - 2026-12-14
+
+The v2.2.0 integration combines seven reviewed slices. The combined host
+suite and focused settings, prefetch, touch, theme, selection, and D-pad
+repeat checks passed. The owner-tested Switch build passed the device checklist.
+
+### Added
+
+- **Controller navigation and touch input** - Make options navigation and
+  focus selection clear, activate the item actually touched, allow tag-list
+  touch scrolling, and repeat held D-pad scrolling smoothly.
+- **Live theme updates** - Apply dark, light and accent themes across active
+  and cached surfaces while preserving visible selection in the options panel.
+- **Reader page prefetch** - Load upcoming pages and retarget the prefetch
+  queue on fast page turns.
+
+### Changed
+
+- **Persistent display preferences** - Save English-only, hide-AI and theme
+  settings across restarts.
+- **App version 2.1.0 -> 2.2.0** (release cut) - `APP_VERSION` remains the
+  single source of truth for NACP version, User-Agent and gate log.
+
 ## [2.1.0] - 2026-12-13
 
 The v2.1.0 integration includes the five reviewed slices below. The full
