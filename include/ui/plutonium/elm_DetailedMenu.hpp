@@ -17,6 +17,7 @@
 #include <chrono>
 #include <functional>
 #include <map>
+#include "menu_repeat.hpp"
 #include "web.hpp"
 #include "net_queue.hpp"
 
@@ -86,6 +87,8 @@ namespace pu::ui::elm
             bool crossSiteRows;
             int basestatus;
             std::chrono::time_point<std::chrono::steady_clock> basetime;
+            menu_repeat::Gate dpadDownRepeat;
+            menu_repeat::Gate dpadUpRepeat;
             std::function<void()> onclick;
             std::function<void()> onselch;
             std::vector<model::comic *> itms;

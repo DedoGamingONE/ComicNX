@@ -16,6 +16,7 @@ tested paths — the exact code that ships on the Switch):
 | `app_settings_test` | 147 | G4 + v2.1.0 settings: hide-AI, English-only, theme and verbose-timing defaults, envelope round-trip, first-run materialization, unknown-key preservation, corruption policy, non-bool normalization, dirty-flag semantics |
 | `v21_ui_test` | 31 | Pure UI contracts for menu options, status segments, hints and design behavior |
 | `credits_chord_test` | 22 | Hidden credits chord sequencing and entry guard |
+| `menu_repeat_test` | 17 | D-pad list scrolling: immediate press, initial hold delay, steady repeats and release reset for both directions |
 | `assets_manifest_test` | 52 | SD asset manifest validation and fallback path contract |
 | `theme_palette_test` | 77 | Semantic theme tokens and contrast requirements |
 | `net_queue_test` | 50 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
