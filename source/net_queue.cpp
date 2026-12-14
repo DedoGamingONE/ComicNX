@@ -3,6 +3,7 @@
 // Executor, so this file compiles and is unit-tested on a host too
 // (tests/net_queue_test.cpp wires a fake executor).
 #include "net_queue.hpp"
+#include "reader_prefetch.hpp"
 
 #include <algorithm>
 
@@ -53,15 +54,24 @@ namespace {
                 std::unique_lock<std::mutex> lk(s.m);
                 s.cv.wait(lk, [&]() { return s.stopped || !s.pending.empty(); });
                 if (s.stopped) return; // shutdown: drop whatever is still queued
-                // G5 (t_41a1cfee): interactive-first selection. A DL_PAGE
-                // job (download-manager page work) is picked ONLY when no
-                // other job is pending, so interactive listing/detail/image
-                // work slots in between download pages (spec section 4
-                // queue-depth rule) instead of queueing behind up to 8 of
-                // them. With no DL_PAGE job pending this is plain FIFO.
+                // Interactive work runs before speculative reader pages and
+                // DL_PAGE jobs. A DL_PAGE job (download-manager page work) is
+                // picked only when no other job is pending, preserving the
+                // existing interactive-first queue-depth rule.
                 size_t pick = 0;
-                for (size_t i = 1; i < s.pending.size(); i++) {
-                    if (s.pending[i].kind != JobKind::DL_PAGE) { pick = i; break; }
+                bool foundInteractive = false;
+                for (size_t i = 0; i < s.pending.size(); i++) {
+                    const Job& candidate = s.pending[i];
+                    if (candidate.kind != JobKind::DL_PAGE && !candidate.prefetch) {
+                        pick = i;
+                        foundInteractive = true;
+                        break;
+                    }
+                }
+                if (!foundInteractive) {
+                    for (size_t i = 0; i < s.pending.size(); i++) {
+                        if (s.pending[i].kind != JobKind::DL_PAGE) { pick = i; break; }
+                    }
                 }
                 job = s.pending[pick];
                 s.pending.erase(s.pending.begin() + (std::ptrdiff_t)pick);
@@ -87,6 +97,37 @@ namespace {
     void pushPending(State& s, const Job& j) {
         while (s.pending.size() >= MAX_PENDING) s.pending.pop_front();
         s.pending.push_back(j);
+    }
+
+    void removeReaderPrefetchLocked(State& s) {
+        s.pending.erase(std::remove_if(s.pending.begin(), s.pending.end(),
+            [](const Job& job) {
+                return job.kind == JobKind::IMG_RESOLVE && job.prefetch;
+            }), s.pending.end());
+    }
+
+    std::vector<int> addReaderPrefetchLocked(State& s, const model::comic& comic,
+                                              const std::vector<int>& pages) {
+        std::vector<int> seqs;
+        std::set<int> uniquePages;
+        for (int page : pages) {
+            if (page < 1 || !uniquePages.insert(page).second)
+                continue;
+            if (seqs.size() >= static_cast<size_t>(readerprefetch::LOOKAHEAD_PAGES) ||
+                s.pending.size() >= MAX_PENDING)
+                break;
+
+            Job job;
+            job.kind = JobKind::IMG_RESOLVE;
+            job.seq = s.nextSeq++;
+            job.site = static_cast<site::SiteId>(comic.site);
+            job.comic = comic;
+            job.page = page;
+            job.prefetch = true;
+            s.pending.push_back(job);
+            seqs.push_back(job.seq);
+        }
+        return seqs;
     }
 
 } // namespace
@@ -195,6 +236,40 @@ int enqueueImageResolve(model::comic comic, int page, bool thumb) {
     pushPending(s, j);
     s.cv.notify_all();
     return j.seq;
+}
+
+int enqueueReaderPage(model::comic comic, int page,
+                      const std::vector<int>& prefetchPages) {
+    State& s = state();
+    std::lock_guard<std::mutex> lk(s.m);
+    removeReaderPrefetchLocked(s);
+    Job job;
+    job.kind = JobKind::IMG_RESOLVE;
+    job.seq = s.nextSeq++;
+    job.site = static_cast<site::SiteId>(comic.site);
+    job.comic = std::move(comic);
+    job.page = page;
+    pushPending(s, job);
+    addReaderPrefetchLocked(s, job.comic, prefetchPages);
+    s.cv.notify_all();
+    return job.seq;
+}
+
+std::vector<int> retargetReaderPrefetch(const model::comic& comic,
+                                        const std::vector<int>& pages) {
+    State& s = state();
+    std::lock_guard<std::mutex> lk(s.m);
+    removeReaderPrefetchLocked(s);
+    std::vector<int> seqs = addReaderPrefetchLocked(s, comic, pages);
+    if (!seqs.empty())
+        s.cv.notify_all();
+    return seqs;
+}
+
+void cancelReaderPrefetch() {
+    State& s = state();
+    std::lock_guard<std::mutex> lk(s.m);
+    removeReaderPrefetchLocked(s);
 }
 
 // G5 (t_41a1cfee): full-gallery download manager page job. Same mechanics

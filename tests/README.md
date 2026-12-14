@@ -19,6 +19,9 @@ tested paths — the exact code that ships on the Switch):
 | `assets_manifest_test` | 52 | SD asset manifest validation and fallback path contract |
 | `theme_palette_test` | 77 | Semantic theme tokens and contrast requirements |
 | `net_queue_test` | 50 | D1 async job queue: worker thread, listing supersede, non-blocking poll, transport-error surfacing, abort/shutdown; + F1 low-speed guard boundary proof (t_8ab9a1fa, see below) incl. the t_356250aa completing-profile/curl-init checks |
+| `reader_prefetch_test` | 8 | Bounded five-page look-ahead plan, cached-page skips, gallery-end clamp and long-gallery bound |
+| `reader_prefetch_lifecycle_test` | 6 | First-successful-page gate, window retarget on page turns and session reset for a new gallery |
+| `reader_prefetch_queue_test` | 23 | Shared queue integration: atomic retarget, stale-job cancellation, interactive priority, single-worker cap, and no queue eviction or growth |
 | `test_pctl_gate` | 4 groups | C10 parental-controls gate decisions |
 | `test_dialog_layout` | 405 | D2+E2 dialog geometry: 1280x720 containment, real side margins, button-row wrapping + G4 height-pass hint-bar clearance proof (integration t_e66a64c6: merged 10-option Category menu) + v2.1.0 12-option Options menu and the two verbatim ALL-mode sort-block dialog bodies (`searchpath::sortToggleFor`) |
 | `text_fit_test` | 1586 | E2 header/status text fit: width/word-boundary/marker-floor guarantees over the longest real strings (see below); + F1 composed-line phase-bracket survival (t_8ab9a1fa, see below); + F1-rework pinned-real-TTF witness (t_356250aa) consuming the committed fixture with sha256 pins (t_d020d8f1) — retained as the UPPER-BOUND half of the contract (t_63fd27a8) |
@@ -71,6 +74,19 @@ g++ -std=c++17 -Wall -I include -I tests/host_stub \
     tests/net_queue_test.cpp source/net_queue.cpp source/search_path.cpp \
     source/site_eh.cpp -o build/net_queue_test
 ./build/net_queue_test
+
+g++ -std=c++17 -Wall -Wextra -I include \
+    tests/reader_prefetch_test.cpp -o build/reader_prefetch_test
+./build/reader_prefetch_test
+
+g++ -std=c++17 -Wall -Wextra -I include \
+    tests/reader_prefetch_lifecycle_test.cpp -o build/reader_prefetch_lifecycle_test
+./build/reader_prefetch_lifecycle_test
+
+g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub \
+    tests/reader_prefetch_queue_test.cpp source/net_queue.cpp source/search_path.cpp \
+    source/site_eh.cpp -o build/reader_prefetch_queue_test
+./build/reader_prefetch_queue_test
 
 g++ -std=c++17 -Wall -Wextra -I include -I tests/host_stub \
     tests/app_settings_test.cpp source/app_settings.cpp source/persist.cpp -o build/app_settings_test

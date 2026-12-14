@@ -116,6 +116,22 @@ echo "== image-slot stale-frame guard (t_036c9bb4) =="
     tests/image_slot_test.cpp source/image_slot.cpp -o "$bindir/image_slot_test"
 "$bindir/image_slot_test" || rc=$?
 
+echo "== asynchronous network queue and reader prefetch =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude -Itests/host_stub \
+    tests/net_queue_test.cpp source/net_queue.cpp source/search_path.cpp source/site_eh.cpp \
+    -o "$bindir/net_queue_test"
+"$bindir/net_queue_test" || rc=$?
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude \
+    tests/reader_prefetch_test.cpp -o "$bindir/reader_prefetch_test"
+"$bindir/reader_prefetch_test" || rc=$?
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude \
+    tests/reader_prefetch_lifecycle_test.cpp -o "$bindir/reader_prefetch_lifecycle_test"
+"$bindir/reader_prefetch_lifecycle_test" || rc=$?
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude -Itests/host_stub \
+    tests/reader_prefetch_queue_test.cpp source/net_queue.cpp source/search_path.cpp source/site_eh.cpp \
+    -o "$bindir/reader_prefetch_queue_test"
+"$bindir/reader_prefetch_queue_test" || rc=$?
+
 echo "== text fit bridge suite: real renderer metric path (t_63fd27a8) =="
 # Builds the vendored real chain (pinned FreeType/SDL2 + Plutonium's real
 # ttf_Font.cpp/sdl2_CustomTtf.c) and runs the witness THROUGH it. Hard-fails

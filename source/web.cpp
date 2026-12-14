@@ -164,6 +164,12 @@ namespace web {
             return path;
         return "";
     }
+    std::string findCachedPage(const model::comic& comic, int page) {
+        if(page < 1 || comic.id.empty())
+            return "";
+        const std::string dir = comicCacheDir(comic);
+        return site::eh::findCachedPath(dir, std::to_string(page), fs::imageCacheFilePresent);
+    }
     bool hasAllCachedPages(const model::comic &comic) {
         if(comic.pages <= 0 || comic.id.empty())
             return false;
