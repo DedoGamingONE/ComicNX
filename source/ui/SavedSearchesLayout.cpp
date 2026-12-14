@@ -31,22 +31,36 @@ namespace ui {
     }
 
     SavedSearchesLayout::SavedSearchesLayout() : pu::ui::Layout() {
-        this->SetBackgroundColor(theme.background);
+        this->SetBackgroundColor(theme.surfaceBg);
         // Match the 1280x720 renderer surface (see MainLayout.cpp)
         this->SetWidth(pu::ui::render::BaseScreenWidth);
         this->SetHeight(pu::ui::render::BaseScreenHeight);
-        this->topBarRect = Rectangle::New(0, 0, 1280, 100, theme.hoverColor);
+        this->topBarRect = Rectangle::New(0, 0, 1280, 100, theme.surfacePanel);
         this->topText = TextBlock::New(600, 30, "Saved searches");
         this->topText->SetFont(pu::ui::MakeDefaultFontName(40));
-        this->topText->SetColor(theme.textColor);
+        this->topText->SetColor(theme.textPrimary);
         this->topText->SetHorizontalAlign(HorizontalAlign::Center);
         // 12 rows of 44px (528px) fit the 120..676 band above the hint bar
         // (same geometry family as HistoryLayout / DetailLayout's tag menu)
-        this->menu = Menu::New(40, 120, 1200, theme.tagBg, pu::ui::Color(40, 40, 40, 0xFF), 44, 12);
+        this->menu = Menu::New(40, 120, 1200, theme.fillRow, theme.fillRowSelected, 44, 12);
+        this->menu->SetFocusRingColor(theme.focusRing);
+        this->menu->SetScrollbarColor(theme.textSecondary);
         this->Add(this->topBarRect);
         this->Add(this->topText);
         this->Add(this->menu);
         AddHintBar(*this, designui::HintSurface::Library);
+    }
+
+    void SavedSearchesLayout::applyTheme() {
+        this->SetBackgroundColor(theme.surfaceBg);
+        this->topBarRect->SetColor(theme.surfacePanel);
+        this->topText->SetColor(theme.textPrimary);
+        this->menu->SetItemsColor(theme.fillRow);
+        this->menu->SetItemsFocusColor(theme.fillRowSelected);
+        this->menu->SetFocusRingColor(theme.focusRing);
+        this->menu->SetScrollbarColor(theme.textSecondary);
+        for(auto &item : this->menu->GetItems()) item->SetColor(theme.textPrimary);
+        this->menu->ForceReloadItems();
     }
 
     void SavedSearchesLayout::loadItems() {
@@ -57,7 +71,7 @@ namespace ui {
         if(total == 0) {
             this->topText->SetText("Saved searches (empty)");
             MenuItem::Ref item = MenuItem::New("no saved searches yet - save one from the options dialog");
-            item->SetColor(theme.textColor);
+            item->SetColor(theme.textPrimary);
             this->menu->AddItem(item);
             this->menu->SetSelectedIndex(0);
             return;
@@ -71,7 +85,7 @@ namespace ui {
             std::string row = fitQuery(searches::displayQuery(e.query), 40)
                 + " (" + e.site + ", " + e.mode + ", " + history::formatAge(e.ts, now) + ")";
             MenuItem::Ref mi = MenuItem::New(row);
-            mi->SetColor(theme.textColor);
+            mi->SetColor(theme.textPrimary);
             mi->AddOnKey(std::bind(&SavedSearchesLayout::openSelected, this));
             this->menu->AddItem(mi);
             this->rowMap.push_back(i);

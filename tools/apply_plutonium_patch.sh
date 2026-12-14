@@ -38,14 +38,16 @@ if [ ! -f "$target" ]; then
     exit 1
 fi
 
+base_already=0
 if grep -q "$marker_current" "$target"; then
-    exit 0
+    base_already=1
 fi
 
-if [ ! -f "$patch_file" ]; then
-    echo "error: missing $patch_file" >&2
-    exit 1
-fi
+if [ "$base_already" -eq 0 ]; then
+    if [ ! -f "$patch_file" ]; then
+        echo "error: missing $patch_file" >&2
+        exit 1
+    fi
 
 # E2 (t_799bba28): reset files touched by an older patch revision so the
 # current one applies to the pristine pinned state (re-applying over a
@@ -79,3 +81,27 @@ fi
 
 grep -q "$marker_current" "$target" || { echo "error: $patch_file did not apply cleanly" >&2; exit 1; }
 echo "applied $patch_file to the Plutonium submodule (marker: $marker_current)"
+fi
+
+theme_marker="comicnx-theme-focus-ring-patch"
+theme_patch_file="patches/plutonium-theme-focus-ring.patch"
+theme_patch_native="$repo_root_native/$theme_patch_file"
+if ! grep -q "$theme_marker" "$target"; then
+    if [ ! -f "$theme_patch_file" ]; then
+        echo "error: missing $theme_patch_file" >&2
+        exit 1
+    fi
+    applied_theme=0
+    if git -C Plutonium rev-parse --git-dir >/dev/null 2>&1; then
+        if git -C Plutonium apply "$theme_patch_native"; then
+            applied_theme=1
+        elif git -C Plutonium apply --ignore-whitespace --whitespace=nowarn "$theme_patch_native"; then
+            applied_theme=1
+        fi
+    fi
+    if [ "$applied_theme" -eq 0 ]; then
+        patch -p1 -d Plutonium --no-backup-if-mismatch < "$theme_patch_file"
+    fi
+    grep -q "$theme_marker" "$target" || { echo "error: $theme_patch_file did not apply cleanly" >&2; exit 1; }
+    echo "applied $theme_patch_file to the Plutonium submodule (marker: $theme_marker)"
+fi

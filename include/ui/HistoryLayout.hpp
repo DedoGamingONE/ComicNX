@@ -22,6 +22,7 @@ namespace ui {
             // (re)build the list from the store (call on entry; keeps the
             // selection index across rebuilds)
             void loadItems();
+            void applyTheme();
         private:
             void openSelected();
             Rectangle::Ref topBarRect;

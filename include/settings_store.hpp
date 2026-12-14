@@ -39,11 +39,9 @@ namespace settingsstore {
 
     // Current persisted value of english_only (default off).
     bool englishOnly();
-    // Theme choice is one of dark/light/accent. A selected theme is persisted
-    // before the active palette changes.
+    // Theme choice is one of dark/light/accent. Returns true only after its
+    // write-through commit succeeds; on failure the in-memory choice rolls back.
     std::string themeName();
-    // Writes the selected theme through the shared settings store and returns
-    // false while restoring the prior in-memory value if the commit fails.
     bool setTheme(const std::string &name);
 
     // Verbose phase timing applies immediately to status assembly.

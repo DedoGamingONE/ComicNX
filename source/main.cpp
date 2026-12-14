@@ -11,49 +11,20 @@
 #include "settings_store.hpp"
 #include "history.hpp"
 #include "searches.hpp"
-#include "theme_palette.hpp"
+#include "theme_runtime.hpp"
 #include "ui/theme.hpp"
 
 using namespace swurl;
 model::theme theme;
 
-static pu::ui::Color themeColor(theming::Rgb rgb) {
-    return pu::ui::Color(rgb.r, rgb.g, rgb.b, 255);
-}
-
-static void setThemePalette(theming::Variant variant) {
-    const theming::Palette &p = theming::palette(variant);
-    theme.surfaceBg = themeColor(p.surfaceBg);
-    theme.surfacePanel = themeColor(p.surfacePanel);
-    theme.surfacePanelDim = themeColor(p.surfacePanelDim);
-    theme.fillRow = themeColor(p.fillRow);
-    theme.fillRowSelected = themeColor(p.fillRowSelected);
-    theme.textPrimary = themeColor(p.textPrimary);
-    theme.textSecondary = themeColor(p.textSecondary);
-    theme.accent = themeColor(p.accent);
-    theme.focusRing = themeColor(p.focusRing);
-    theme.statusOk = themeColor(p.statusOk);
-    theme.statusWarn = themeColor(p.statusWarn);
-    theme.statusInfo = themeColor(p.statusInfo);
-    theme.statusError = themeColor(p.statusError);
-    theme.accentVariant = variant == theming::Variant::Accent;
-    theme.background = theme.surfaceBg;
-    theme.textColor = theme.textPrimary;
-    theme.hoverColor = theme.surfacePanel;
-    theme.tagBg = theme.surfacePanelDim;
-}
-
 namespace ui {
-void applyThemePalette(const theming::Variant variant) {
-    setThemePalette(variant);
-}
-
 void prepareThemedDialog(pu::ui::Dialog::Ref &dialog) {
     dialog->SetDialogColor(theme.surfacePanel);
     dialog->SetOverColor(theme.fillRowSelected);
     dialog->SetTitleColor(theme.textPrimary);
     dialog->SetContentColor(theme.textSecondary);
     dialog->SetOptionColor(theme.textPrimary);
+    dialog->SetFocusRingColor(theme.focusRing);
 }
 }
 
@@ -80,7 +51,7 @@ void init(){
     theming::Variant selectedTheme = theming::Variant::Dark;
     if(!theming::parseVariant(settingsstore::themeName(), selectedTheme))
         selectedTheme = theming::Variant::Dark;
-    ui::applyThemePalette(selectedTheme);
+    theming::applyUiPalette(selectedTheme);
 
     PRINTF("INFO: preparing swurl\n");
     SessionManager::initialize();

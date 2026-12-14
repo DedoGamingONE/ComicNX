@@ -19,6 +19,7 @@ namespace ui {
             // D1: netq completion entry (MainApplication::pumpNet calls this
             // once per frame). Seq-matched: stale results are dropped here.
             void onNetResult(const netq::Result &res);
+            void applyTheme();
         private:
             void onItemClick();
             // D1 async helpers

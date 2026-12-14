@@ -9,6 +9,7 @@
 #include "settings_store.hpp"
 #include "image_slot.hpp"
 #include "theme_palette.hpp"
+#include "v22_ui_contract.hpp"
 
 #include <time.h>
 
@@ -26,13 +27,13 @@ namespace ui {
     model::comic comic;
 
     MainLayout::MainLayout() : pu::ui::Layout() {
-        this->SetBackgroundColor(theme.background);
+        this->SetBackgroundColor(theme.surfaceBg);
         // Plutonium's Layout container defaults to the 1920x1080 ScreenWidth/Height
         // constants, but the renderer draws at 1280x720 (see main.cpp): without this,
         // Center/Down-aligned elements are positioned against the wrong size
         this->SetWidth(pu::ui::render::BaseScreenWidth);
         this->SetHeight(pu::ui::render::BaseScreenHeight);
-        this->topBarRect = Rectangle::New(0, 0, 1280, 100, theme.hoverColor);
+        this->topBarRect = Rectangle::New(0, 0, 1280, 100, theme.surfacePanel);
         // Current Plutonium's Image takes a texture handle, loaded via SDL2_image
         this->logo = Image::New(14, 26, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/logo.png")));
         this->logo->SetWidth(111);
@@ -51,6 +52,8 @@ namespace ui {
         // RichMenu uses ItemSize/3 = 37 (MediumLarge) and ItemSize/4 = 27 (Small)
         this->comicMenu = RichMenu::New(40, 120, 1200, theme.fillRow, 111, 5);
         this->comicMenu->SetOnFocusColor(theme.fillRowSelected);
+        this->comicMenu->SetFocusRingColor(theme.focusRing);
+        this->comicMenu->SetScrollbarColor(theme.textSecondary);
         this->comicMenu->SetCallback(std::bind(&MainLayout::onItemClick, this));
         this->Add(this->topBarRect);    
         this->Add(this->logo);
@@ -58,6 +61,17 @@ namespace ui {
         this->Add(this->comicMenu);
         // issue #6: show the navigation buttons for easier navigation
         AddHintBar(*this, designui::HintSurface::Browse);
+    }
+
+    void MainLayout::applyTheme() {
+        this->SetBackgroundColor(theme.surfaceBg);
+        this->topBarRect->SetColor(theme.surfacePanel);
+        this->comicMenu->SetColor(theme.fillRow);
+        this->comicMenu->SetOnFocusColor(theme.fillRowSelected);
+        this->comicMenu->SetFocusRingColor(theme.focusRing);
+        this->comicMenu->SetScrollbarColor(theme.textSecondary);
+        this->comicMenu->SetSelectedIndex(this->comicMenu->GetSelectedIndex());
+        this->setHeaderText(this->headerLine);
     }
 
     void MainLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {
@@ -147,6 +161,7 @@ namespace ui {
     // (tests/text_fit_test.cpp); the width callback measures the REAL 40pt
     // font, so the fit is exact on-device.
     void MainLayout::setHeaderText(const std::string &line) {
+        this->headerLine = line;
         designui::StatusInput input;
         input.context = line;
         input.queueCount = (int)netq::pendingCount();
@@ -397,22 +412,19 @@ namespace ui {
         } else if(opts == 6) {
             int selected = mainApp->CreateShowDialog(
                 "Theme",
-                "Choose dark, light or accent.",
+                "Choose a theme. Theme changes apply immediately.",
                 {"dark", "light", "accent", "cancel"}, true, {}, ui::prepareThemedDialog);
             if(selected >= 0 && selected <= 2) {
-                const char *name = selected == 0 ? "dark" : (selected == 1 ? "light" : "accent");
-                if(!settingsstore::setTheme(name)) {
-                    mainApp->CreateShowDialog("Theme not saved",
-                        "Theme settings could not be saved. The current theme is unchanged.",
+                const auto variant = selected == 0 ? theming::Variant::Dark :
+                    (selected == 1 ? theming::Variant::Light : theming::Variant::Accent);
+                if(mainApp->applyTheme(variant)) {
+                    this->optionsLayout->refreshTheme();
+                    mainApp->CreateShowDialog("Theme selected", designv22::themeDialogCopy(),
                         {"OK"}, true, {}, ui::prepareThemedDialog);
-                    return;
+                } else {
+                    mainApp->CreateShowDialog("Theme not saved",
+                        "The current theme was not changed.", {"OK"}, true, {}, ui::prepareThemedDialog);
                 }
-                theming::Variant selectedTheme = theming::Variant::Dark;
-                if(theming::parseVariant(name, selectedTheme))
-                    ui::applyThemePalette(selectedTheme);
-                this->optionsLayout->refreshTheme();
-                mainApp->CreateShowDialog("Theme selected", designv22::themeDialogCopy(),
-                    {"OK"}, true, {}, ui::prepareThemedDialog);
             }
             return;
         } else if(opts == 7) {

@@ -10,7 +10,7 @@ namespace ui {
     extern MainApplication *mainApp;
 
     ImageLayout::ImageLayout() : pu::ui::Layout() {
-        this->SetBackgroundColor(theme.background);
+        this->SetBackgroundColor(theme.surfaceBg);
         // Match the 1280x720 renderer surface (see MainLayout.cpp for details)
         this->SetWidth(pu::ui::render::BaseScreenWidth);
         this->SetHeight(pu::ui::render::BaseScreenHeight);
@@ -20,7 +20,7 @@ namespace ui {
         this->pageInfo = TextBlock::New(5, 690, "?/?");
         this->pageInfo->SetHorizontalAlign(HorizontalAlign::Left);
         this->pageInfo->SetVerticalAlign(VerticalAlign::Down);
-        this->pageInfo->SetColor(theme.textColor);
+        this->pageInfo->SetColor(theme.textSecondary);
         // Small font so the counter fits inside the 44px hint bar; Down-aligned it is
         // drawn at the bottom of the layout, on top of the bar (added after it)
         this->pageInfo->SetFont(pu::ui::GetDefaultFont(pu::ui::DefaultFontSize::Small));
@@ -29,6 +29,10 @@ namespace ui {
         AddHintBar(*this, designui::HintSurface::Reader);
         this->Add(pageInfo);
         this->position = 1;
+    }
+    void ImageLayout::applyTheme() {
+        this->SetBackgroundColor(theme.surfaceBg);
+        this->pageInfo->SetColor(theme.textSecondary);
     }
     // D1 (RC-1): page resolve+download is a netq job now. E-hentai page URLs
     // need a token-resolution chain (gallery-grid + show-page GETs, paced

@@ -30,13 +30,12 @@ namespace ui {
     extern model::comic comic;
 
     DetailLayout::DetailLayout() : pu::ui::Layout() {
-        this->SetBackgroundColor(theme.background);
+        this->SetBackgroundColor(theme.surfaceBg);
         // Match the 1280x720 renderer surface (see MainLayout.cpp for details)
         this->SetWidth(pu::ui::render::BaseScreenWidth);
         this->SetHeight(pu::ui::render::BaseScreenHeight);
-        this->topBarRect = Rectangle::New(0, 0, 1280, 100, theme.hoverColor);
-        // 556px tall (not 620) so it ends at y=676, above the hint bar
-        this->focusRect = Rectangle::New(40, 120, 1200, 556, theme.hoverColor, 20);
+        this->topBarRect = Rectangle::New(0, 0, 1280, 100, theme.surfacePanel);
+        this->focusRect = Rectangle::New(630, 120, 610, 456, theme.surfacePanelDim, 20);
         this->cover = Image::New(200, 200, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/shrek.png")));
         this->logo = Image::New(14, 26, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/logo.png")));
         this->logo->SetWidth(111);
@@ -45,17 +44,16 @@ namespace ui {
         this->title->SetFont(pu::ui::MakeDefaultFontName(40));
         this->title->SetHorizontalAlign(HorizontalAlign::Center);
         this->title->SetVerticalAlign(VerticalAlign::Up);
-        this->title->SetColor(theme.textColor);
-        // The new Menu takes item + focus colors explicitly in its constructor; the old
-        // code set the item color to theme.tagBg after construction and left Plutonium's
-        // default focus color ({40, 40, 40, 255}) in place
+        this->title->SetColor(theme.textPrimary);
         // items_height 44 (not 50) so 10 items end at y=570, leaving room for the
         // pages/uploadDate lines and the hint bar below them
-        this->tagMenu = Menu::New(640, 130, 590, theme.tagBg, pu::ui::Color(40, 40, 40, 0xFF), 44, 10);
+        this->tagMenu = Menu::New(640, 130, 590, theme.fillRow, theme.fillRowSelected, 44, 10);
+        this->tagMenu->SetFocusRingColor(theme.focusRing);
+        this->tagMenu->SetScrollbarColor(theme.textSecondary);
         this->pages = TextBlock::New(640, 578, "loading...");
-        this->pages->SetColor(theme.textColor);
+        this->pages->SetColor(theme.textSecondary);
         this->uploadDate = TextBlock::New(640, 624, "loading...");
-        this->uploadDate->SetColor(theme.textColor);
+        this->uploadDate->SetColor(theme.textSecondary);
         this->Add(this->topBarRect);
         this->Add(this->focusRect);
         this->Add(this->cover);
@@ -68,6 +66,21 @@ namespace ui {
         // G5 (t_41a1cfee): Y starts the full-gallery download (spec section
         // 4); progress + the failure note show in My Downloads.
         AddHintBar(*this, designui::HintSurface::Detail);
+    }
+
+    void DetailLayout::applyTheme() {
+        this->SetBackgroundColor(theme.surfaceBg);
+        this->topBarRect->SetColor(theme.surfacePanel);
+        this->focusRect->SetColor(theme.surfacePanelDim);
+        this->title->SetColor(theme.textPrimary);
+        this->pages->SetColor(theme.textSecondary);
+        this->uploadDate->SetColor(theme.textSecondary);
+        this->tagMenu->SetItemsColor(theme.fillRow);
+        this->tagMenu->SetItemsFocusColor(theme.fillRowSelected);
+        this->tagMenu->SetFocusRingColor(theme.focusRing);
+        this->tagMenu->SetScrollbarColor(theme.textSecondary);
+        for(auto &item : this->tagMenu->GetItems()) item->SetColor(theme.textPrimary);
+        this->tagMenu->ForceReloadItems();
     }
     
     void DetailLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {
@@ -205,8 +218,7 @@ namespace ui {
         this->tagMenu->ClearItems();
         for(auto tag: comic.tags) {
             MenuItem::Ref item = MenuItem::New(tag.name);
-            item->SetColor(theme.textColor);
-            if(searchTag==tag) item->SetColor(theme.background);
+            item->SetColor(theme.textPrimary);
             item->AddOnKey(std::bind(&DetailLayout::onItemClick, this));
             this->tagMenu->AddItem(item);
         }
