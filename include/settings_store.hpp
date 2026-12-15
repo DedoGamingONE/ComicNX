@@ -39,6 +39,8 @@ namespace settingsstore {
 
     // Current persisted value of english_only (default off).
     bool englishOnly();
+    bool leftHanded();
+    void setLeftHanded(bool value);
     // Theme choice is one of dark/light/accent. Returns true only after its
     // write-through commit succeeds; on failure the in-memory choice rolls back.
     std::string themeName();

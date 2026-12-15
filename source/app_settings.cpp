@@ -21,6 +21,7 @@ namespace appsettings {
         _doc->AddMember(StringRef(kEnglishOnlyKey), false, _doc->GetAllocator());
         _doc->AddMember(StringRef(kThemeKey), Value("dark", _doc->GetAllocator()), _doc->GetAllocator());
         _doc->AddMember(StringRef(kVerbosePhaseTimingKey), false, _doc->GetAllocator());
+        _doc->AddMember(StringRef(kLeftHandedKey), false, _doc->GetAllocator());
         _storage.clear();
         _dirty = false;
     }
@@ -49,6 +50,11 @@ namespace appsettings {
         auto verbose = _doc->FindMember(StringRef(kVerbosePhaseTimingKey));
         if(verbose != _doc->MemberEnd() && !verbose->value.IsBool()) {
             verbose->value.SetBool(false);
+            _dirty = true;
+        }
+        auto left = _doc->FindMember(StringRef(kLeftHandedKey));
+        if(left != _doc->MemberEnd() && !left->value.IsBool()) {
+            left->value.SetBool(false);
             _dirty = true;
         }
         return true;
@@ -144,6 +150,23 @@ namespace appsettings {
         const bool current = verbosePhaseTiming();
         if(it == _doc->MemberEnd())
             _doc->AddMember(StringRef(kVerbosePhaseTimingKey), value, _doc->GetAllocator());
+        else
+            it->value.SetBool(value);
+        if(!hadBool || current != value)
+            _dirty = true;
+    }
+
+    bool document::leftHanded() const {
+        auto it = _doc->FindMember(StringRef(kLeftHandedKey));
+        return it != _doc->MemberEnd() && it->value.IsBool() && it->value.GetBool();
+    }
+
+    void document::setLeftHanded(bool value) {
+        auto it = _doc->FindMember(StringRef(kLeftHandedKey));
+        const bool hadBool = it != _doc->MemberEnd() && it->value.IsBool();
+        const bool current = leftHanded();
+        if(it == _doc->MemberEnd())
+            _doc->AddMember(StringRef(kLeftHandedKey), value, _doc->GetAllocator());
         else
             it->value.SetBool(value);
         if(!hadBool || current != value)

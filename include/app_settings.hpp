@@ -36,6 +36,7 @@ namespace appsettings {
     inline const char kEnglishOnlyKey[] = "english_only";
     inline const char kThemeKey[] = "theme";
     inline const char kVerbosePhaseTimingKey[] = "verbose_phase_timing";
+    inline const char kLeftHandedKey[] = "left_handed";
 
     class document {
         public:
@@ -76,6 +77,8 @@ namespace appsettings {
             bool setTheme(const std::string &value);
             bool verbosePhaseTiming() const;
             void setVerbosePhaseTiming(bool value);
+            bool leftHanded() const;
+            void setLeftHanded(bool value);
             bool dirty() const { return _dirty; }
 
         private:

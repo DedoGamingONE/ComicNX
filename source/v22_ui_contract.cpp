@@ -9,7 +9,7 @@ const std::vector<Item> kBrowseItems = {
     Item::All, Item::Search, Item::PopularToggle, Item::TagSearch, Item::Site
 };
 const std::vector<Item> kPreferencesItems = {
-    Item::HideAiToggle, Item::EnglishToggle, Item::Theme
+    Item::HideAiToggle, Item::EnglishToggle, Item::Theme, Item::LeftHandedToggle
 };
 const std::vector<Item> kLibraryItems = {
     Item::Downloads, Item::History, Item::SaveSearch, Item::SavedSearches
@@ -85,6 +85,7 @@ const char *itemLabel(Item item) {
         case Item::History: return "History";
         case Item::SaveSearch: return "Save current search";
         case Item::SavedSearches: return "Saved searches";
+        case Item::LeftHandedToggle: return "Left-handed controls";
     }
     return "";
 }

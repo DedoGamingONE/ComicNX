@@ -2,10 +2,12 @@
 
 #include <pu/Plutonium>
 #include "model.hpp"
+#include "browse_feed.hpp"
 #include "net_queue.hpp"
 #include "search_path.hpp"
 #include "searches.hpp"
 #include "credits_chord.hpp"
+#include "v30_ui_contract.hpp"
 #include "ui/plutonium/elm_DetailedMenu.hpp"
 #include "OptionsLayout.hpp"
 
@@ -54,11 +56,31 @@ namespace ui {
             bool search();
             bool getInput(std::string &out);
             void onItemClick();
+            void onItemSelection();
+            void updateChipVisuals();
+            browsefeed::Gate listingGate;
+            browsefeed::Interaction feedInteraction;
+            browsefeed::Request listingRequest;
             Rectangle::Ref topBarRect;
+            Rectangle::Ref navRail;
+            Rectangle::Ref chipStrip;
+            std::vector<ProgressBar::Ref> chipPills;
+            std::vector<TextBlock::Ref> chipLabels;
+            Rectangle::Ref chipFocusMarker;
+            designv30::ChipFocusState chipFocus;
+            Rectangle::Ref bottomDock;
+            Rectangle::Ref filterAction;
+            TextBlock::Ref filterLabel;
+            std::vector<TextBlock::Ref> dockLabels;
+            Rectangle::Ref dockSelectionMarker;
+            int selectedDock = 0;
+            int chipScrollOffset = 0;
             Image::Ref logo;
+            TextBlock::Ref logoFallback;
             std::vector<TextBlock::Ref> topSegments;
             OptionsLayout::Ref optionsLayout;
             RichMenu::Ref comicMenu;
+            std::vector<model::comic> pendingComics;
             std::vector<model::comic> comics;
             std::string searchString;
             model::searchMode mode = model::searchMode::ALL;
@@ -73,5 +95,10 @@ namespace ui {
             credits::ChordTracker creditsChord;
             int consecutiveTransportErrors = 0;
             std::string headerLine;
+            bool feedTouchActive = false;
+            int feedTouchStartX = -1, feedTouchStartY = -1;
+            int feedTouchLastX = -1, feedTouchLastY = -1;
+            bool feedTouchStartedOnCard = false;
+
     };
 }

@@ -10,6 +10,8 @@
 #include "image_slot.hpp"
 #include "theme_palette.hpp"
 #include "v22_ui_contract.hpp"
+#include "v30_ui_contract.hpp"
+#include "assets_runtime.hpp"
 
 #include <time.h>
 
@@ -34,10 +36,22 @@ namespace ui {
         this->SetWidth(pu::ui::render::BaseScreenWidth);
         this->SetHeight(pu::ui::render::BaseScreenHeight);
         this->topBarRect = Rectangle::New(0, 0, 1280, 100, theme.surfacePanel);
-        // Current Plutonium's Image takes a texture handle, loaded via SDL2_image
-        this->logo = Image::New(14, 26, pu::sdl2::TextureHandle::New(pu::ui::render::LoadImageFromFile("romfs:/logo.png")));
-        this->logo->SetWidth(111);
-        this->logo->SetHeight(48);
+        // Browse branding uses the existing closed-allowlist watermark slot,
+        // whose approved source is feature_02.png. Keep chrome usable when
+        // optional SD/ROMFS artwork is missing or fails to decode.
+        auto brandMark = assets_runtime::image("credits_watermark");
+        if(brandMark != nullptr) {
+            this->logo = Image::New(14, 26, pu::sdl2::TextureHandle::New(brandMark));
+            this->logo->SetWidth(111);
+            this->logo->SetHeight(48);
+            this->Add(this->logo);
+        } else {
+            this->logoFallback = TextBlock::New(14, 30, "ComicNX");
+            this->logoFallback->SetFont(pu::ui::MakeDefaultFontName(27));
+            this->logoFallback->SetColor(theme.textPrimary);
+            this->Add(this->logoFallback);
+        }
+
         // The status row uses independent text blocks so each semantic
         // segment keeps its palette role while sharing a centered baseline.
         for(int i = 0; i < 6; ++i) {
@@ -47,18 +61,76 @@ namespace ui {
             segment->SetHorizontalAlign(HorizontalAlign::Left);
             this->topSegments.push_back(segment);
         }
-        // ItemSize 111 (not 120) so 5 items (555px, ending at y=675) fit above the
-        // 44px hint bar, and the menu's derived font sizes stay registered defaults:
-        // RichMenu uses ItemSize/3 = 37 (MediumLarge) and ItemSize/4 = 27 (Small)
-        this->comicMenu = RichMenu::New(40, 120, 1200, theme.fillRow, 111, 5);
+        // Vertical cover feed: keep the list inside the v3 viewport so the
+        // left rail, chip row, and bottom dock never overlap its touch region.
+        const auto browseLayout = designv30::layoutFor(1280, 720, 0);
+        this->comicMenu = RichMenu::New(browseLayout.viewport.x,
+                                        browseLayout.viewport.y,
+                                        browseLayout.viewport.width - 22,
+                                        theme.fillRow, 220, browseLayout.columns);
+        this->comicMenu->SetNumberOfColumns(browseLayout.columns);
+        this->comicMenu->SetNumberOfItemsToShow(browseLayout.columns);
         this->comicMenu->SetOnFocusColor(theme.fillRowSelected);
         this->comicMenu->SetFocusRingColor(theme.focusRing);
         this->comicMenu->SetScrollbarColor(theme.textSecondary);
         this->comicMenu->SetCallback(std::bind(&MainLayout::onItemClick, this));
-        this->Add(this->topBarRect);    
-        this->Add(this->logo);
+        this->comicMenu->SetOnSelectionChanged(std::bind(&MainLayout::onItemSelection, this));
+        // v3 browse shell: fixed left rail and chip strip frame the existing
+        // asynchronous card renderer. Keep RichMenu as the card/thumbnail
+        // provider so G3 eligibility, cache and fetch behavior remain intact.
+        this->navRail = Rectangle::New(0, 100, 72, 500, theme.surfacePanel);
+        this->chipStrip = Rectangle::New(72, 100, 1208, 48, theme.surfaceBg);
+        this->chipLabels.clear();
+        const char *chips[] = {"All", "Tags", "Saved searches"};
+        for(int i = 0; i < 3; ++i) {
+            const auto bounds = designv30::chipBounds(i);
+            auto pill = ProgressBar::New(bounds.x, bounds.y, bounds.width, bounds.height, 1.0);
+            pill->SetRadius(20);
+            pill->SetBackgroundColor(theme.surfacePanel);
+            pill->SetProgressColor(theme.accent);
+            pill->SetProgress(0.0);
+            this->chipPills.push_back(pill);
+            auto chip = TextBlock::New(bounds.x, bounds.y + 5, chips[i]);
+            chip->SetFont(pu::ui::MakeDefaultFontName(27));
+            chip->SetColor(theme.textPrimary);
+            chip->SetHorizontalAlign(HorizontalAlign::Center);
+            this->chipLabels.push_back(chip);
+        }
+        const auto firstChip = designv30::chipBounds(0);
+        this->chipFocusMarker = Rectangle::New(
+            firstChip.x, firstChip.y + firstChip.height, firstChip.width, 3, theme.surfaceBg);
+        this->bottomDock = Rectangle::New(250, 600, 1010, 64, theme.surfacePanel);
+        this->dockSelectionMarker = Rectangle::New(376, 655, 104, 4, theme.accent);
+        const bool leftHanded = settingsstore::leftHanded();
+        this->filterAction = Rectangle::New(leftHanded ? 250 : 1152, 600, 88, 64, theme.accent);
+        this->filterLabel = TextBlock::New(leftHanded ? 294 : 1196, 617, "Filter");
+        this->filterLabel->SetFont(pu::ui::MakeDefaultFontName(27));
+        this->filterLabel->SetColor(theme.textPrimary);
+        this->filterLabel->SetHorizontalAlign(HorizontalAlign::Center);
+        const char *dockNames[] = {"Browse", "Saved", "Downloads", "History"};
+        const int dockX[] = {376, 628, 880, 1030};
+        for(int i = 0; i < 4; ++i) {
+            const int visualIndex = leftHanded ? 3 - i : i;
+            auto label = TextBlock::New(dockX[visualIndex], 617, dockNames[i]);
+            label->SetFont(pu::ui::MakeDefaultFontName(27));
+            label->SetColor(theme.textPrimary);
+            label->SetHorizontalAlign(HorizontalAlign::Center);
+            this->dockLabels.push_back(label);
+        }
+        this->Add(this->topBarRect);
+        this->Add(this->navRail);
+        this->Add(this->chipStrip);
+        for(auto &pill : this->chipPills) this->Add(pill);
+        this->Add(this->chipFocusMarker);
+        for(auto &chip : this->chipLabels) this->Add(chip);
+        this->Add(this->bottomDock);
+        this->Add(this->dockSelectionMarker);
+        this->Add(this->filterAction);
+        this->Add(this->filterLabel);
+        for(auto &label : this->dockLabels) this->Add(label);
         for(auto &segment : this->topSegments) this->Add(segment);
         this->Add(this->comicMenu);
+        this->updateChipVisuals();
         // issue #6: show the navigation buttons for easier navigation
         AddHintBar(*this, designui::HintSurface::Browse);
     }
@@ -66,15 +138,168 @@ namespace ui {
     void MainLayout::applyTheme() {
         this->SetBackgroundColor(theme.surfaceBg);
         this->topBarRect->SetColor(theme.surfacePanel);
+        this->bottomDock->SetColor(theme.surfacePanel);
+        this->filterAction->SetColor(theme.accent);
+        this->filterLabel->SetColor(theme.textPrimary);
+        for(auto &label : this->dockLabels) label->SetColor(theme.textPrimary);
         this->comicMenu->SetColor(theme.fillRow);
         this->comicMenu->SetOnFocusColor(theme.fillRowSelected);
         this->comicMenu->SetFocusRingColor(theme.focusRing);
         this->comicMenu->SetScrollbarColor(theme.textSecondary);
         this->comicMenu->SetSelectedIndex(this->comicMenu->GetSelectedIndex());
         this->setHeaderText(this->headerLine);
+        this->updateChipVisuals();
+    }
+
+    void MainLayout::updateChipVisuals() {
+        for(std::size_t i = 0; i < this->chipPills.size(); ++i) {
+            const auto bounds = designv30::chipBounds(static_cast<int>(i), this->chipScrollOffset);
+            this->chipPills[i]->SetX(bounds.x);
+            this->chipPills[i]->SetBackgroundColor(
+                static_cast<int>(i) == this->chipFocus.selected ? theme.fillRowSelected : theme.surfacePanel);
+            this->chipPills[i]->SetProgressColor(theme.accent);
+            this->chipLabels[i]->SetX(bounds.x);
+            this->chipLabels[i]->SetColor(theme.textPrimary);
+        }
+        this->chipFocusMarker->SetX(designv30::chipBounds(
+            this->chipFocus.selected, this->chipScrollOffset).x);
+        this->chipFocusMarker->SetColor(
+            this->chipFocus.focused ? theme.focusRing : theme.surfaceBg);
     }
 
     void MainLayout::onInput(u64 Down, u64 Up, u64 Held, pu::ui::TouchPoint Pos) {
+        auto routeChipAction = [this](designv30::ChipAction action) {
+            switch(action) {
+                case designv30::ChipAction::Browse:
+                    mode = model::searchMode::ALL;
+                    searchString.clear();
+                    searchTag = model::tag();
+                    page = 1;
+                    loadPage();
+                    break;
+                case designv30::ChipAction::Tags:
+                    dispatchOption(5);
+                    break;
+                case designv30::ChipAction::SavedSearches:
+                    mainApp->savedSearchesLayout->loadItems();
+                    mainApp->LoadLayout(mainApp->savedSearchesLayout);
+                    break;
+                case designv30::ChipAction::None:
+                default:
+                    break;
+            }
+        };
+        if(Down & HidNpadButton_Up) {
+            designv30::focusChipStrip(this->chipFocus);
+            this->updateChipVisuals();
+            return;
+        }
+        if(this->chipFocus.focused && (Down & HidNpadButton_Left)) {
+            designv30::moveChipFocus(this->chipFocus, -1);
+            this->updateChipVisuals();
+            return;
+        }
+        if(this->chipFocus.focused && (Down & HidNpadButton_Right)) {
+            designv30::moveChipFocus(this->chipFocus, 1);
+            this->updateChipVisuals();
+            return;
+        }
+        if(this->chipFocus.focused && (Down & HidNpadButton_A)) {
+            routeChipAction(designv30::activateFocusedChip(this->chipFocus));
+            return;
+        }
+        if((Down & HidNpadButton_Down) && this->chipFocus.focused)
+            designv30::blurChipStrip(this->chipFocus);
+        this->updateChipVisuals();
+        // Horizontal page swipes are accepted only from the rail/header, never
+        // from a card, chip strip, dock, or another layout's touch context.
+        if(Pos.IsPressed()) {
+            if(!this->feedTouchActive) {
+                this->feedTouchActive = true;
+                this->feedTouchStartX = Pos.x;
+                this->feedTouchStartY = Pos.y;
+                this->feedTouchStartedOnCard = Pos.x >= 88 && Pos.y >= 148 && Pos.y < 600;
+            }
+            this->feedTouchLastX = Pos.x;
+            this->feedTouchLastY = Pos.y;
+        } else if(this->feedTouchActive) {
+            const int dx = this->feedTouchLastX - this->feedTouchStartX;
+            const int dy = this->feedTouchLastY - this->feedTouchStartY;
+            const bool beganInChips = this->feedTouchStartY >= 100 && this->feedTouchStartY < 148 && this->feedTouchStartX >= 72;
+            if(beganInChips && std::abs(dx) >= 12) {
+                this->chipScrollOffset = std::max(0, std::min(218,
+                    this->chipScrollOffset - dx));
+                this->updateChipVisuals();
+            }
+            const bool beganInFeedChrome = this->feedTouchStartX < 88 || this->feedTouchStartY < 100;
+            if(beganInFeedChrome && designv30::classifyGesture(
+                    this->feedTouchStartedOnCard ? designv30::Context::Card : designv30::Context::Feed,
+                    dx, dy, this->feedTouchStartedOnCard) == designv30::Gesture::HorizontalPage) {
+                if(dx < 0) this->next();
+                else this->prev();
+            }
+            this->feedTouchActive = false;
+            this->feedTouchStartX = this->feedTouchStartY = -1;
+            this->feedTouchLastX = this->feedTouchLastY = -1;
+            this->feedTouchStartedOnCard = false;
+        }
+        if((Down & pu::ui::TouchPseudoKey) && Pos.IsPressed()) {
+            if(Pos.y >= 100 && Pos.y < 600 && Pos.x < 72) {
+                const int railSlot = (Pos.y - 100) / 125;
+                if(railSlot == 0) {
+                    mainApp->LoadLayout(mainApp->mainLayout);
+                } else if(railSlot == 1) {
+                    mainApp->savedSearchesLayout->loadItems();
+                    mainApp->LoadLayout(mainApp->savedSearchesLayout);
+                } else if(railSlot == 2) {
+                    mainApp->myDownloadsLayout->loadItems();
+                    mainApp->LoadLayout(mainApp->myDownloadsLayout);
+                } else {
+                    mainApp->historyLayout->loadItems();
+                    mainApp->LoadLayout(mainApp->historyLayout);
+                }
+                return;
+            }
+            // Put the existing tag-search flow in the right-hand lower thumb zone.
+            // This action is explicit and does not change query state until input
+            // is confirmed through the existing keyboard flow.
+            const bool leftHanded = settingsstore::leftHanded();
+            if(((leftHanded && Pos.x >= 250 && Pos.x < 338) || (!leftHanded && Pos.x >= 1152 && Pos.x < 1240)) && Pos.y >= 600 && Pos.y < 664) {
+                dispatchOption(5);
+                return;
+            }
+            const int slot = designv30::dockSlotAt(Pos.x, leftHanded);
+            if(Pos.y >= 600 && Pos.y < 664 && slot >= 0) {
+                if(slot >= 0 && slot < 4) {
+                    this->selectedDock = slot;
+                    this->dockSelectionMarker->SetX(324 + slot * 252);
+                }
+                if(slot == 0) mainApp->LoadLayout(mainApp->mainLayout);
+                else if(slot == 1) {
+                    mainApp->savedSearchesLayout->loadItems();
+                    mainApp->LoadLayout(mainApp->savedSearchesLayout);
+                } else if(slot == 2) {
+                    mainApp->myDownloadsLayout->loadItems();
+                    mainApp->LoadLayout(mainApp->myDownloadsLayout);
+                } else if(slot == 3) {
+                    mainApp->historyLayout->loadItems();
+                    mainApp->LoadLayout(mainApp->historyLayout);
+                }
+                return;
+            }
+            // The chip strip is an action surface, not decorative chrome.
+            // Saved-search activation reads the existing persisted collection.
+            if(Pos.y >= 100 && Pos.y < 148 && Pos.x >= 72) {
+                const int index = designv30::chipHitTest(Pos.x, this->chipScrollOffset);
+                if(index >= 0) {
+                    designv30::focusChipStrip(this->chipFocus);
+                    this->chipFocus.selected = index;
+                    this->updateChipVisuals();
+                    routeChipAction(designv30::activateFocusedChip(this->chipFocus));
+                }
+                return;
+            }
+        }
         const u64 stickClicks = HidNpadButton_StickL | HidNpadButton_StickR;
         const bool creditsActivated = this->creditsChord.update(
             credits::ChordTracker::Clock::now(),
@@ -98,6 +323,13 @@ namespace ui {
         }
         if(Down & HidNpadButton_X) {
             this->showOptions();
+        }
+        if((Down & HidNpadButton_R) && this->state == ListState::RESULTS && this->feedInteraction.canRetry()) {
+            if(this->feedInteraction.retry()) {
+                this->page = this->listingRequest.page;
+                this->loadPage();
+            }
+            return;
         }
         if((Down & HidNpadButton_Right) || (Down & HidNpadButton_ZR) || (Down & HidNpadButton_R)) {
             this->next();
@@ -131,15 +363,24 @@ namespace ui {
     }
     void MainLayout::displayPage() {
         PRINTF("DEBUG: %d/%d\n", page, maxPage);
-        comicMenu->ClearItems();
-        for(model::comic comic: comics) {
-            PRINTF("INFO: adding comic %s\n", comic.id.c_str());;
+        const int previousCount = (int)this->comics.size();
+        const int previousSelection = this->comicMenu->GetSelectedIndex();
+        const bool append = this->listingRequest.append;
+        if(!append) {
+            comicMenu->ClearItems();
+        }
+        for(const model::comic &comic: pendingComics) {
+            PRINTF("INFO: adding comic %s", comic.id.c_str());
             this->comicMenu->AddItem(new model::comic(comic));
         }
-        this->comicMenu->SetSelectedIndex(0);
+        pendingComics.clear();
+        if(!append)
+            this->comicMenu->SetSelectedIndex(0);
+        else if(previousCount > 0)
+            this->comicMenu->SetSelectedIndex(browsefeed::selectionAfterAppend(previousSelection, previousCount));
         // D1: header via the pure, host-tested builder (searchpath::
         // listingHeader). The old inline loop iterated sizeof(std::string)
-        // — the STRUCT size — over the query instead of its length (UB past
+        // the STRUCT size over the query instead of its length (UB past
         // the NUL); the tested builder is size()-bounded.
         // E2: rendered through setHeaderText (band-fitted, never mid-word).
         this->setHeaderText(searchpath::listingHeader(mode, searchString, searchTag, popular, page, maxPage));
@@ -236,25 +477,33 @@ namespace ui {
         req.aiExclude = settingsstore::hideAiGenerated();
         req.englishOnly = settingsstore::englishOnly();
         PRINTF("INFO: loading page %d from %s (async)...\n", this->page, site::siteName(site::activeId()));
+        const int dispatchedPage = page;
+        const bool append = dispatchedPage > 1;
+        if(append) this->feedInteraction.beginAppend();
         this->state = ListState::LOADING;
-        this->comics.clear();
-        // Card t_036c9bb4: the stale-frame guard - a listing load start
-        // BLANKs the grid's icon slots (the pinned image_slot decision);
-        // in-flight and failed rows render through the D1 null-icon guard,
-        // which stays intact.
-        if(imageslot::decide(imageslot::Screen::LISTING, imageslot::Event::LOAD_START_NEW) == imageslot::SlotOp::BLANK)
-            this->comicMenu->ClearItems();
+        if(!append) {
+            this->comics.clear();
+            this->pendingComics.clear();
+            if(imageslot::decide(imageslot::Screen::LISTING, imageslot::Event::LOAD_START_NEW) == imageslot::SlotOp::BLANK)
+                this->comicMenu->ClearItems();
+        }
         // maxPage <= 0 renders "(page: N)" without the total (loading state)
         this->setHeaderText(searchpath::listingHeader(mode, searchString, searchTag, popular, page, 0) + "  loading...");
         this->listingSeq = netq::enqueueListing(site::activeId(), req);
+        this->listingRequest = this->listingGate.begin(dispatchedPage, this->listingSeq);
     }
     // D1: netq completion entry (called by MainApplication::pumpNet once per
     // frame). LISTING results are seq-matched against the in-flight job:
     // superseded searches are dropped instead of racing the newest intent.
     void MainLayout::onNetResult(const netq::Result &res) {
         if(res.kind == netq::JobKind::LISTING) {
-            if(res.seq != this->listingSeq)
-                return; // stale (superseded by a newer page/search)
+            if(!this->listingGate.accepts(this->listingRequest.page, res.seq))
+                return; // stale or not the dispatched page
+            this->listingGate.finish();
+            if(this->listingRequest.append) {
+                this->feedInteraction.finishAppend();
+                this->feedInteraction.completeAppend(res.page.status == model::fetchStatus::OK);
+            }
             this->lastStatus = res.page.status;
             this->lastHttpStatus = res.page.httpStatus;
             this->lastStatusDetail = res.page.statusDetail;
@@ -264,7 +513,9 @@ namespace ui {
                 this->consecutiveTransportErrors = 0;
             switch(res.page.status) {
                 case model::fetchStatus::OK:
-                    this->comics = res.page.comics;
+                    this->pendingComics = res.page.comics;
+                    if(!this->listingRequest.append) this->comics.clear();
+                    this->comics.insert(this->comics.end(), res.page.comics.begin(), res.page.comics.end());
                     this->maxPage = res.page.maxPages;
                     this->state = ListState::RESULTS;
                     this->displayPage();
@@ -281,10 +532,18 @@ namespace ui {
                 default:
                     // RATE_LIMITED / HTTP_ERROR / TRANSPORT_ERROR / PARSE_ERROR:
                     // explicit error state with the bounded status message
-                    this->comics.clear();
-                    this->state = ListState::ERROR;
-                    this->comicMenu->ClearItems();
-                    this->showStatusLine();
+                    // Failed append requests keep already rendered cards. The
+                    // header exposes the retry binding on R; a fresh listing
+                    // failure still replaces the empty result surface.
+                    if(this->listingRequest.append) {
+                        this->state = ListState::RESULTS;
+                        this->setHeaderText(this->headerLine + "  [Append failed: press R to retry]");
+                    } else {
+                        this->comics.clear();
+                        this->state = ListState::ERROR;
+                        this->comicMenu->ClearItems();
+                        this->showStatusLine();
+                    }
                     PRINTF("WARN: listing failed: %s\n", searchpath::statusMessage(lastStatus, lastHttpStatus).c_str());
                     break;
             }
@@ -324,6 +583,7 @@ namespace ui {
             case designv22::Item::History: optionIndex = 9; break;
             case designv22::Item::SaveSearch: optionIndex = 10; break;
             case designv22::Item::SavedSearches: optionIndex = 11; break;
+            case designv22::Item::LeftHandedToggle: optionIndex = 12; break;
         }
         if(optionIndex != 6)
             mainApp->LoadLayout(mainApp->mainLayout);
@@ -398,6 +658,10 @@ namespace ui {
                     : "English-only browsing is off.",
                 {"OK"}, true, {}, ui::prepareThemedDialog);
             page = 1;
+        } else if(opts == 12) {
+            const bool next = !settingsstore::leftHanded();
+            settingsstore::setLeftHanded(next);
+            this->applyTheme();
         } else if(opts == 5) {
             // Manual tag search (issue #5): the user types a tag name instead of
             // picking one from a comic's tag list; there is no tag_id for it
@@ -517,8 +781,20 @@ namespace ui {
     bool MainLayout::search() {
         return getInput(searchString);
     }
+    void MainLayout::onItemSelection() {
+        if(this->state != ListState::RESULTS) return;
+        const int selected = this->comicMenu->GetSelectedIndex();
+        if(this->feedInteraction.nearEnd(selected, (int)this->comics.size(), this->page,
+                                         this->maxPage, this->listingGate.busy())) {
+            ++this->page;
+            this->loadPage();
+        }
+    }
     void MainLayout::onItemClick() {
-        comic = this->comics[this->comicMenu->GetSelectedIndex()];
+        const int selected = this->comicMenu->GetSelectedIndex();
+        if(selected < 0 || selected >= (int)this->comics.size()) return;
+        if(!this->feedInteraction.tapCard(selected, (int)this->comics.size())) return;
+        comic = this->comics[selected];
         mainApp->LoadLayout(mainApp->detailLayout);
         mainApp->detailLayout->showComicDetail();
     }

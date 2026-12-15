@@ -29,7 +29,7 @@ int main() {
         Item::PopularToggle, Item::TagSearch, Item::Site},
         "Browse tab order is fixed");
     expect(items(Tab::Preferences) == std::vector<Item>{Item::HideAiToggle,
-        Item::EnglishToggle, Item::Theme}, "Preferences tab order is fixed");
+        Item::EnglishToggle, Item::Theme, Item::LeftHandedToggle}, "Preferences tab order is fixed");
     expect(items(Tab::Library) == std::vector<Item>{Item::Downloads, Item::History,
         Item::SaveSearch, Item::SavedSearches}, "Library tab order is fixed");
     const Item displayedItems[] = {Item::All, Item::Search, Item::PopularToggle,
@@ -81,8 +81,8 @@ int main() {
     expect(moveCursor(browseLast, Direction::Down).row == 4,
         "down clamps at the last item instead of wrapping");
     expect(moveCursor(browseLast, Direction::Right).tab == Tab::Preferences &&
-           moveCursor(browseLast, Direction::Right).row == 2 &&
-           itemAt(moveCursor(browseLast, Direction::Right)) == Item::Theme,
+           moveCursor(browseLast, Direction::Right).row == 3 &&
+                      itemAt(moveCursor(browseLast, Direction::Right)) == Item::LeftHandedToggle,
         "right changes tab and clamps the preserved row to its final item");
     expect(moveCursor(Cursor{Tab::Preferences, 1}, Direction::Left).tab == Tab::Browse &&
            moveCursor(Cursor{Tab::Preferences, 1}, Direction::Left).row == 1 &&
@@ -91,8 +91,8 @@ int main() {
     expect(moveCursor(Cursor{Tab::Browse, 0}, Direction::Left).tab == Tab::Browse &&
            moveCursor(Cursor{Tab::Library, 3}, Direction::Right).tab == Tab::Library,
         "horizontal tab navigation clamps at both ends");
-    expect(moveCursor(Cursor{Tab::Preferences, 2}, Direction::Up).row == 1 &&
-           moveCursor(Cursor{Tab::Preferences, 2}, Direction::Down).row == 2,
+    expect(moveCursor(Cursor{Tab::Preferences, 3}, Direction::Up).row == 2 &&
+           moveCursor(Cursor{Tab::Preferences, 2}, Direction::Down).row == 3,
         "up and down navigate the action list on every tab");
 
     const Surface surfaces[] = {Surface::Lists, Surface::Rows, Surface::Dialogs,

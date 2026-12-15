@@ -41,6 +41,7 @@ namespace pu::ui::elm
             void SetItemSize(s32 ItemSize);
             s32 GetNumberOfItemsToShow();
             void SetNumberOfItemsToShow(s32 ItemsToShow);
+            void SetNumberOfColumns(s32 Columns);
             Color GetColor();
             void SetColor(Color Color);
             Color GetOnFocusColor();
@@ -79,7 +80,12 @@ namespace pu::ui::elm
             s32 y;
             s32 w;
             s32 isize;
-            s32 ishow;
+            // Keep viewport item and row counts separate for grid layout.
+            s32 itemWindowSize;
+            s32 rowWindowSize;
+            s32 columns;
+            s32 visibleItemCount() const { return this->itemWindowSize; }
+            s32 visibleRowCount() const { return this->rowWindowSize; }
             s32 previsel;
             s32 fisel;
             s32 isel;

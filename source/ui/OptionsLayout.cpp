@@ -264,8 +264,10 @@ void OptionsLayout::updateRows() {
         rowLabels_[slot]->SetY(y + 12);
         rowLabels_[slot]->SetText(designv22::itemLabel(tabItems[itemIndex]));
         rowValues_[slot]->SetY(y + 12);
-        const std::string value = designv22::itemValue(tabItems[itemIndex], popular_,
+        std::string value = designv22::itemValue(tabItems[itemIndex], popular_,
             settingsstore::hideAiGenerated(), settingsstore::englishOnly(), themeName);
+        if(tabItems[itemIndex] == designv22::Item::LeftHandedToggle)
+            value = settingsstore::leftHanded() ? "On" : "Off";
         rowValues_[slot]->SetText(value);
         if(value.empty()) {
             rowValues_[slot]->SetVisible(false);

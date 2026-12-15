@@ -4,6 +4,7 @@
 #include "search_path.hpp"
 #include "text_fit.hpp"
 #include "v21_ui.hpp"
+#include "browse_grid.hpp"
 
 #include <algorithm>
 #include <pu/ui/ui_TouchInput.hpp>
@@ -47,7 +48,9 @@ namespace pu::ui::elm
         this->clr = OptionColor;
         this->scb = { 110, 110, 110, 255 };
         this->isize = ItemSize;
-        this->ishow = ItemsToShow;
+        this->itemWindowSize = ItemsToShow;
+        this->rowWindowSize = ItemsToShow;
+        this->columns = 1;
         this->previsel = 0;
         this->isel = 0;
         this->fisel = 0;
@@ -101,7 +104,7 @@ namespace pu::ui::elm
 
     s32 RichMenu::GetHeight()
     {
-        return (this->isize * this->ishow);
+        return (this->isize * this->rowWindowSize);
     }
 
     s32 RichMenu::GetItemSize()
@@ -116,12 +119,25 @@ namespace pu::ui::elm
 
     s32 RichMenu::GetNumberOfItemsToShow()
     {
-        return this->ishow;
+        return this->itemWindowSize;
     }
 
     void RichMenu::SetNumberOfItemsToShow(s32 ItemsToShow)
     {
-        this->ishow = ItemsToShow;
+        this->itemWindowSize = std::max(0, ItemsToShow);
+        this->rowWindowSize = (this->itemWindowSize + this->columns - 1) / this->columns;
+        this->itemWindowSize = browsegrid::visibleItemCount(this->rowWindowSize, this->columns);
+    }
+
+    void RichMenu::SetNumberOfColumns(s32 Columns)
+    {
+        this->columns = browsegrid::columnCount(Columns);
+        this->itemWindowSize = browsegrid::visibleItemCount(this->rowWindowSize, this->columns);
+        this->fisel = (this->fisel / this->columns) * this->columns;
+        if(!this->itms.empty())
+            this->fisel = browsegrid::firstItemForSelection(
+                this->isel, this->itms.size(), this->rowWindowSize, this->columns);
+        ReloadItemRenders();
     }
 
     Color RichMenu::GetColor()
@@ -222,14 +238,19 @@ namespace pu::ui::elm
         {
             this->isel = Index;
             this->fisel = 0;
-            if(this->isel > 0)
+            if(this->columns > 1)
             {
-                u32 div = (this->itms.size() + this->ishow - 1) / this->ishow;
+                this->fisel = browsegrid::firstItemForSelection(
+                    this->isel, this->itms.size(), this->rowWindowSize, this->columns);
+            }
+            else if(this->isel > 0)
+            {
+                u32 div = (this->itms.size() + this->itemWindowSize - 1) / this->itemWindowSize;
                 for(u32 i = 0; i < div; i++)
                 {
-                    if((this->ishow * i) > this->isel)
+                    if((this->itemWindowSize * i) > this->isel)
                     {
-                        this->fisel = this->ishow * (i - 1);
+                        this->fisel = this->itemWindowSize * (i - 1);
                         break;
                     }
                 }
@@ -244,16 +265,23 @@ namespace pu::ui::elm
     {
         if(!this->itms.empty())
         {
-            s32 cx = X;
-            s32 cy = Y;
-            s32 cw = this->w;
-            s32 ch = this->isize;
-            s32 its = this->ishow;
-            if(its > this->itms.size()) its = this->itms.size();
-            if((its + this->fisel) > this->itms.size()) its = this->itms.size() - this->fisel;
+            const s32 cols = browsegrid::columnCount(this->columns);
+            const s32 cellWidth = cols > 1 ? std::max(1, (this->w - 20) / cols) : this->w;
+            const s32 firstItem = (this->fisel / cols) * cols;
+            const s32 totalRows = browsegrid::rowCount(this->itms.size(), cols);
+            const s32 firstRow = firstItem / cols;
+            const s32 visibleRows = std::max(0, std::min(this->rowWindowSize, totalRows - firstRow));
+            const s32 ch = this->isize;
+            s32 its = this->itemWindowSize;
+            if(its > (s32)this->itms.size() - firstItem) its = (s32)this->itms.size() - firstItem;
+
             if(this->loadednames.empty()) ReloadItemRenders();
-            for(s32 i = this->fisel; i < (its + this->fisel); i++)
+            for(s32 slot = 0; slot < its; slot++)
             {
+                const s32 i = firstItem + slot;
+                const s32 cx = X + (slot % cols) * cellWidth;
+                const s32 cy = Y + (slot / cols) * ch;
+                const s32 cw = cols > 1 ? cellWidth : this->w;
                 s32 clrr = this->clr.r;
                 s32 clrg = this->clr.g;
                 s32 clrb = this->clr.b;
@@ -264,7 +292,7 @@ namespace pu::ui::elm
                 s32 nb = clrb - 70;
                 if(nb < 0) nb = 0;
                 Color nclr(nr, ng, nb, this->clr.a);
-                auto loadedidx = i - this->fisel;
+                auto loadedidx = slot;
                 auto curname = this->loadednames[loadedidx];
                 auto curicon = this->loadedicons[loadedidx];
                 auto currichname = this->loadedrichnames[loadedidx];
@@ -374,9 +402,8 @@ namespace pu::ui::elm
                     }
                 }
                 Drawer->RenderTexture(curname, tx, ty);
-                cy += ch;
             }
-            if(this->ishow < this->itms.size())
+            if(this->itemWindowSize < this->itms.size())
             {
                 s32 sccr = this->scb.r;
                 s32 sccg = this->scb.g;
@@ -391,13 +418,13 @@ namespace pu::ui::elm
                 s32 scx = this->x + (this->w - 20);
                 s32 scy = this->y;
                 s32 scw = 20;
-                s32 sch = (this->ishow * this->isize);
+                s32 sch = (this->rowWindowSize * this->isize);
                 Drawer->RenderRectangleFill(this->scb, scx, scy, scw, sch);
-                s32 fch = ((this->ishow * sch) / this->itms.size());
-                s32 fcy = scy + (this->fisel * (sch / this->itms.size()));
-                Drawer->RenderRectangleFill(sclr, scx, fcy, scw, fch);
+                const auto thumb = browsegrid::scrollbarThumb(
+                    this->itms.size(), firstItem, visibleRows, cols, sch, scy);
+                Drawer->RenderRectangleFill(sclr, scx, thumb.y, scw, thumb.height);
             }
-            Drawer->RenderShadowSimple(cx, cy, cw, 5, 160);
+            Drawer->RenderShadowSimple(X, Y + (visibleRows * ch), this->w, 5, 160);
         }
     }
 
@@ -421,12 +448,15 @@ namespace pu::ui::elm
             }
             if(!Pos.IsEmpty())
             {
-                s32 visible = this->ishow;
-                if(visible > (s32)this->itms.size()) visible = (s32)this->itms.size();
-                if((visible + this->fisel) > (s32)this->itms.size()) visible = (s32)this->itms.size() - this->fisel;
-                const s32 hit = touch::HitTestRow(Pos.x, Pos.y,
-                    this->GetProcessedX(), this->GetProcessedY(), this->w, this->isize,
-                    this->fisel, visible, this->itms.size());
+                const s32 cols = browsegrid::columnCount(this->columns);
+                const s32 firstItem = (this->fisel / cols) * cols;
+                const s32 totalRows = browsegrid::rowCount(this->itms.size(), cols);
+                const s32 visibleRows = std::max(0, std::min(this->rowWindowSize,
+                    totalRows - (firstItem / cols)));
+                const s32 contentWidth = cols > 1 ? this->w - 20 : this->w;
+                const s32 hit = browsegrid::hitTest(Pos.x, Pos.y,
+                    this->GetProcessedX(), this->GetProcessedY(), contentWidth, this->isize,
+                    firstItem, visibleRows, cols, this->itms.size());
                 if(!this->touchDrag.IsActive())
                 {
                     if(hit >= 0 && Pos.IsPressed())
@@ -451,13 +481,13 @@ namespace pu::ui::elm
                     this->touchLastItem = -1;
                     if(rowDelta != 0)
                     {
-                        const s32 first = touch::ScrollFirstItem(this->fisel, rowDelta,
-                            this->itms.size(), visible);
+                        const s32 first = browsegrid::scrollFirstItem(this->fisel, rowDelta,
+                            this->itms.size(), visibleRows, cols);
                         if(first != this->fisel)
                         {
                             this->fisel = first;
-                            const s32 next = touch::KeepVisibleSelection(this->isel,
-                                this->fisel, this->itms.size(), visible);
+                            const s32 next = browsegrid::keepVisibleSelection(this->isel,
+                                this->fisel, this->itms.size(), visibleRows, cols);
                             if(next != this->isel)
                             {
                                 this->previsel = this->isel;
@@ -510,9 +540,25 @@ namespace pu::ui::elm
                     }
                     if(move)
                     {
-                        if(this->isel < (this->itms.size() - 1))
+                        if(this->columns > 1)
                         {
-                            if((this->isel - this->fisel) == (this->ishow - 1))
+                            const s32 next = browsegrid::stepVertical(
+                                this->isel, (s32)this->itms.size(), this->columns, 1);
+                            if(next != this->isel)
+                            {
+                                this->previsel = this->isel;
+                                this->isel = next;
+                                this->fisel = browsegrid::firstItemForSelection(
+                                    this->isel, this->itms.size(), this->rowWindowSize, this->columns);
+                                (this->onselch)();
+                                this->selfact = 0;
+                                this->pselfact = 255;
+                                ReloadItemRenders();
+                            }
+                        }
+                        else if(this->isel < (this->itms.size() - 1))
+                        {
+                            if((this->isel - this->fisel) == (this->itemWindowSize - 1))
                             {
                                 this->fisel++;
                                 this->isel++;
@@ -559,7 +605,23 @@ namespace pu::ui::elm
                     }
                     if(move)
                     {
-                        if(this->isel > 0)
+                        if(this->columns > 1)
+                        {
+                            const s32 next = browsegrid::stepVertical(
+                                this->isel, (s32)this->itms.size(), this->columns, -1);
+                            if(next != this->isel)
+                            {
+                                this->previsel = this->isel;
+                                this->isel = next;
+                                this->fisel = browsegrid::firstItemForSelection(
+                                    this->isel, this->itms.size(), this->rowWindowSize, this->columns);
+                                (this->onselch)();
+                                this->selfact = 0;
+                                this->pselfact = 255;
+                                ReloadItemRenders();
+                            }
+                        }
+                        else if(this->isel > 0)
                         {
                             if(this->isel == this->fisel)
                             {
@@ -585,9 +647,37 @@ namespace pu::ui::elm
                         {
                             this->isel = this->itms.size() - 1;
                             this->fisel = 0;
-                            if(this->itms.size() >= this->ishow) this->fisel = this->itms.size() - this->ishow;
+                            if(this->itms.size() >= this->itemWindowSize) this->fisel = this->itms.size() - this->itemWindowSize;
                             ReloadItemRenders();
                         }
+                    }
+                }
+                else if(this->columns > 1 && (Down & HidNpadButton_Left))
+                {
+                    const s32 next = browsegrid::stepHorizontal(
+                        this->isel, (s32)this->itms.size(), this->columns, -1);
+                    if(next != this->isel)
+                    {
+                        this->previsel = this->isel;
+                        this->isel = next;
+                        (this->onselch)();
+                        this->selfact = 0;
+                        this->pselfact = 255;
+                        ReloadItemRenders();
+                    }
+                }
+                else if(this->columns > 1 && (Down & HidNpadButton_Right))
+                {
+                    const s32 next = browsegrid::stepHorizontal(
+                        this->isel, (s32)this->itms.size(), this->columns, 1);
+                    if(next != this->isel)
+                    {
+                        this->previsel = this->isel;
+                        this->isel = next;
+                        (this->onselch)();
+                        this->selfact = 0;
+                        this->pselfact = 255;
+                        ReloadItemRenders();
                     }
                 }
                 else
@@ -617,22 +707,27 @@ namespace pu::ui::elm
         this->loadedbadges.clear();
         // Keep in-flight jobs for rows that remain visible. Jobs for rows
         // that left the window are discarded by the identity/window checks.
-        s32 its = this->ishow;
-        if(its > this->itms.size()) its = this->itms.size();
-        if((its + this->fisel) > this->itms.size()) its = this->itms.size() - this->fisel;
+        const s32 cols = browsegrid::columnCount(this->columns);
+        const s32 cellWidth = cols > 1 ? std::max(1, (this->w - 20) / cols) : this->w;
+        const s32 firstItem = (this->fisel / cols) * cols;
+        s32 its = this->itemWindowSize;
+        if(its > (s32)this->itms.size() - firstItem) its = (s32)this->itms.size() - firstItem;
+
         for(auto pending = this->pendingThumbs.begin(); pending != this->pendingThumbs.end();)
         {
             const PendingThumb &thumb = pending->second;
-            const bool visible = thumb.itemIndex >= this->fisel &&
-                thumb.itemIndex < this->fisel + its;
+            const bool visible = thumb.itemIndex >= firstItem &&
+                thumb.itemIndex < firstItem + its;
             const bool sameItem = thumb.itemIndex >= 0 &&
                 thumb.itemIndex < (s32)this->itms.size() &&
                 this->itms[thumb.itemIndex] == thumb.comic;
             if(!visible || !sameItem) pending = this->pendingThumbs.erase(pending);
             else ++pending;
         }
-        for(s32 i = this->fisel; i < (its + this->fisel); i++)
+        for(s32 slot = 0; slot < its; slot++)
         {
+            const s32 i = firstItem + slot;
+            const s32 cellX = this->x + (slot % cols) * cellWidth;
             model::comic *item = this->itms[i];
             /* icon (D1: async). The old code ran a BLOCKING web::getPath()
                resolve+download per visible item ON the render/input thread
@@ -681,8 +776,9 @@ namespace pu::ui::elm
             auto measureBadge = [&](const designui::Badge &badge) {
                 return (int)render::GetTextWidth(this->richfont, designui::utf8(badge.glyph));
             };
-            const s32 textStart = this->x + (thumbEligible && icontex != nullptr ? 151 : 25);
-            const s32 rightEdge = this->x + this->w - 20;
+            const s32 textStart = cellX + (thumbEligible && icontex != nullptr
+                ? (cols > 1 ? this->isize + 40 : 151) : 25);
+            const s32 rightEdge = cols > 1 ? cellX + cellWidth : this->x + this->w - 20;
             const int available = std::max(0, rightEdge - textStart);
             const int languageWidth = squareFitWidth(ricontex, this->isize / 3);
             const int idNaturalWidth = item->id.empty()
@@ -755,7 +851,7 @@ namespace pu::ui::elm
             return;
         if(this->itms[pt.itemIndex] != pt.comic)
             return;
-        s32 its = this->ishow;
+        s32 its = this->itemWindowSize;
         if(its > (s32)this->itms.size()) its = (s32)this->itms.size();
         if(pt.itemIndex < this->fisel || pt.itemIndex >= this->fisel + its)
             return; // scrolled away; the next reload re-probes the cache

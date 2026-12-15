@@ -130,9 +130,10 @@ int main() {
         CHECK(!d.englishOnly(), "default: english-only is OFF (v2.1.0, t_283e6efc)");
         CHECK(d.themeName() == "dark", "default: dark theme");
         CHECK(!d.verbosePhaseTiming(), "default: verbose phase timing is OFF");
+        CHECK(!d.leftHanded(), "default: handedness is right-handed");
         CHECK(!d.dirty(), "default: not dirty");
         // All pinned keys serialize in their insertion order.
-        CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":false,\"theme\":\"dark\",\"verbose_phase_timing\":false}",
+        CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":false,\"theme\":\"dark\",\"verbose_phase_timing\":false,\"left_handed\":false}",
               "default: serializes all pinned defaults (got %s)",
               d.serialize().c_str());
     }
@@ -211,7 +212,7 @@ int main() {
             CHECK(!d.hideAiGenerated(), "corrupt (%s): value reads the default (off)", bad[i]);
             CHECK(!d.englishOnly(), "corrupt (%s): english reads the default (off)", bad[i]);
             CHECK(!d.dirty(), "corrupt (%s): failed load resets dirty", bad[i]);
-            CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":false,\"theme\":\"dark\",\"verbose_phase_timing\":false}",
+            CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":false,\"theme\":\"dark\",\"verbose_phase_timing\":false,\"left_handed\":false}",
                   "corrupt (%s): document falls back to pinned defaults (got %s)",
                   bad[i], d.serialize().c_str());
         }
@@ -252,7 +253,7 @@ int main() {
         d.setEnglishOnly(true);
         CHECK(d.englishOnly(), "english: changed value reads back");
         CHECK(d.dirty(), "english: changed value marks dirty");
-        CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":true,\"theme\":\"dark\",\"verbose_phase_timing\":false}",
+        CHECK(d.serialize() == "{\"hide_ai_generated\":false,\"english_only\":true,\"theme\":\"dark\",\"verbose_phase_timing\":false,\"left_handed\":false}",
               "english: serializes alongside the other pinned keys (got %s)",
               d.serialize().c_str());
         // key independence: the english write never touches hide_ai_generated

@@ -23,7 +23,8 @@ enum class Item {
     Downloads,
     History,
     SaveSearch,
-    SavedSearches
+    SavedSearches,
+    LeftHandedToggle
 };
 enum class Surface { Lists, Rows, Dialogs, HintBar, OptionsModal, CreditsPage };
 enum class Role {

@@ -98,12 +98,21 @@ echo "== saved-searches store (t_cc2c8dc8) =="
     tests/searches_test.cpp source/searches.cpp source/persist.cpp \
     source/search_path.cpp source/site_eh.cpp -o "$bindir/searches_test"
 "$bindir/searches_test" tests/fixtures || rc=$?
+echo "== v3.0 browse grid geometry =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/browse_grid_test.cpp -o "$bindir/browse_grid_test"
+"$bindir/browse_grid_test" || rc=$?
+echo "== v3.0 touch-first UI policy =="
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/v30_ui_contract_test.cpp source/v30_ui_contract.cpp -o "$bindir/v30_ui_contract_test"
+"$bindir/v30_ui_contract_test" || rc=$?
+
 echo "== v2.1 UI contracts =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/v21_ui_test.cpp source/v21_ui.cpp -o "$bindir/v21_ui_test"
 "$bindir/v21_ui_test" || rc=$?
 echo "== v2.2 UI design contract =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/v22_ui_contract_test.cpp source/v22_ui_contract.cpp source/theme_palette.cpp -o "$bindir/v22_ui_contract_test"
 "$bindir/v22_ui_contract_test" || rc=$?
+"$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/browse_feed_test.cpp -o "$bindir/browse_feed_test"
+"$bindir/browse_feed_test" || rc=$?
 echo "== v2.1 hidden credits chord =="
 "$CXX" -std=c++17 -Wall -Wextra -Iinclude tests/credits_chord_test.cpp source/credits_chord.cpp -o "$bindir/credits_chord_test"
 "$bindir/credits_chord_test" || rc=$?

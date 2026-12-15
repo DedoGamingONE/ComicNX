@@ -24,6 +24,8 @@ namespace settingsstore {
 
 namespace {
 
+bool commitIfDirty();
+
     // default-constructed: every pinned key at its default (off)
     appsettings::document g_doc;
 
@@ -54,6 +56,15 @@ bool hideAiGenerated() {
 
 bool englishOnly() {
     return g_doc.englishOnly();
+}
+
+bool leftHanded() {
+    return g_doc.leftHanded();
+}
+
+void setLeftHanded(bool value) {
+    g_doc.setLeftHanded(value);
+    commitIfDirty();
 }
 
 std::string themeName() {

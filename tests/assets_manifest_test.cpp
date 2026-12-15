@@ -37,6 +37,7 @@ void testValidManifestAndClosedSlots() {
     check(parsed.entries.at("credits_splash") == "art/splash-owner.png", "credits path is retained");
     check(parsed.entries.at("hidden_reveal") == "reveal/cam.jpg", "hidden reveal path is retained");
     check(!parsed.warnings.empty(), "unknown slot emits a warning");
+
 }
 
 void testOptionalEntriesAndUnknownMembers() {
